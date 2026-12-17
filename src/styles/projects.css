@@ -2,7 +2,7 @@
 .works { padding: clamp(70px,8vw,195px) 0 0; }
 .works .chapter {
   font: 394 clamp(46px,12.5vw,292px)/1 var(--serif);
-  letter-spacing: -.032em; padding: 0 var(--edge) .52em;
+  letter-spacing: -.032em; margin-left: 0; padding: 0 var(--edge) .52em calc(var(--edge) - .04em);
 }
 .work {
   position: relative; display: grid; align-items: center;

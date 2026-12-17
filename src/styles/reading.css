@@ -44,7 +44,7 @@
 .related a:hover > span:first-child { text-decoration: underline var(--rust); text-decoration-thickness: .055em; text-underline-offset: .22em; }
 .reader.wide { --gutter: 7.1vw; --inner: 4.05vw; --outer: var(--edge); }
 .wide .leaf { padding-block: 2.45vw 2.55vw; }
-.wide .return { left: 14vw; top: 2.45vw; color: var(--ink); font-size: var(--body); }
+.wide .return { left: 14vw; top: 2.45vw; color: var(--ink); background: var(--paper); font-size: var(--body); }
 .wide .return:focus-visible { outline-color: var(--rust); }
 .wide .leaf-top { justify-content: end; min-height: 44px; }
 .wide .stamp { font: 400 var(--body)/1.4 var(--sans); letter-spacing: 0; }
@@ -64,7 +64,7 @@
   .reader, .reader.wide { --gutter: 1.6vw; --curve: 2.9vw; --inner: 4.8vw; --outer: 4.3vw; }
   .binding img { width: 25vw; right: .45vw; }
   .reader .leaf { padding-block: 3.55vw 12vw; }
-  .reader .return { top: 3.55vw; left: 8.35vw; color: var(--ink); font-size: clamp(14px,3.65vw,23px); }
+  .reader .return { top: 3.55vw; left: 8.35vw; color: var(--ink); background: var(--paper); font-size: clamp(14px,3.65vw,23px); }
   .reader .return:focus-visible { outline-color: var(--rust); }
   .reader .leaf-top { display: flex; flex-wrap: wrap; justify-content: end; min-height: 44px; }
   .reader .context { position: absolute; left: 6.75vw; top: calc(44px + 8vw); }

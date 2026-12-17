@@ -19,8 +19,8 @@ import '../styles/books.css';
       <ul class="shelf" aria-label="Bookshelf">
         {books.map(book => (
           <li>
-            <a class="pull" href={bookPath(book)} aria-label={book.title + ' by ' + book.author}>
-              <Book book={book} />
+            <a class="pull" href={bookPath(book)}>
+              <Book book={book} label />
             </a>
           </li>
         ))}

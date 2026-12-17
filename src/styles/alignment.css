@@ -1,0 +1,64 @@
+.experiment { margin: 4.25vw 0 3.1vw; }
+.films { position: relative; display: grid; gap: 1vw; }
+.film {
+  --cell: 12.5%; --offset: 0; --first: -8;
+  background: #070707; overflow: hidden; user-select: none;
+}
+.lower[role] { touch-action: pan-y pinch-zoom; cursor: grab; }
+.lower[data-dragging] { cursor: grabbing; }
+.track {
+  display: flex; transform: translateX(calc((var(--first) + var(--offset)) * var(--cell)));
+  transition: transform .33s var(--ease);
+}
+.lower[data-dragging] .track { transition: none; }
+.track span { flex: 0 0 var(--cell); aspect-ratio: 1.31; position: relative; overflow: clip; }
+.track span::before {
+  content: ''; position: absolute; width: 400%; aspect-ratio: 2;
+  left: calc(-100% * var(--col)); top: 50%; transform: translateY(calc(-25% - 50% * var(--row)));
+  background: url('/art/leap.webp') center/100% no-repeat;
+}
+.playhead {
+  position: absolute; inset: -1.05vw auto -1.05vw 44.5%; width: 2px;
+  background-color: var(--fire); pointer-events: none;
+}
+.playhead::before, .playhead::after {
+  content: ''; position: absolute; left: 50%; transform: translateX(-50%);
+  border-inline: clamp(5px,.5vw,12px) solid transparent;
+}
+.playhead::before { top: -8px; border-top: clamp(9px,.7vw,18px) solid var(--fire); }
+.playhead::after { bottom: -8px; border-bottom: clamp(9px,.7vw,18px) solid var(--fire); }
+.experiment figcaption, .sync-controls, #illustration { display: flex; align-items: center; }
+.experiment figcaption { justify-content: space-between; margin-top: 1.95vw; }
+#illustration { gap: 3.5vw; font-size: var(--small); }
+#illustration em { font: italic 400 1.15em/1 var(--serif); padding-top: .17em; }
+.sync-controls { font-size: var(--body); gap: 1.65vw; }
+.sync-controls button {
+  min-width: 44px; min-height: 44px; display: grid; place-items: center; position: relative;
+}
+.sync-controls .arrow { width: 1.15em; height: 1.15em; }
+.sync-controls [data-action=align], .sync-controls [data-action=reset] { margin-left: 1.4vw; }
+.sync-controls button::after {
+  content: ''; position: absolute; inset: auto 0 .03em; height: 2px;
+  background-color: transparent;
+}
+.experiment:not([data-aligned]) [data-action=align]::after,
+.experiment[data-aligned] [data-action=reset]::after { background-color: var(--fire); }
+.sync-controls button:hover { color: var(--rust); }
+.sync-controls button[aria-disabled=true] { opacity: .4; cursor: default; }
+@media (min-width: 761px) and (max-aspect-ratio: 1/1) {
+  .experiment { margin-block: 8vw 6vw; }
+  .film { --cell: 25%; }
+  .films { gap: 1.8vw; }
+  .experiment figcaption { margin-top: 4vw; }
+  .playhead { left: 37.5%; }
+}
+@media (max-width: 760px) {
+  .experiment { margin: 10.6vw 0 9vw; }
+  .film { --cell: 33.333333%; }
+  .films { gap: 2.7vw; }
+  .playhead { inset: -3vw auto -3vw 50%; width: 1.5px; }
+  .experiment figcaption { display: block; margin-top: 7.6vw; padding: 0 1vw; }
+  #illustration, .sync-controls { width: 100%; justify-content: space-between; }
+  #illustration { font-size: clamp(14px, 3.7vw, 21px); }
+  .sync-controls { margin-top: 7vw; font-size: clamp(18px,4.65vw,24px); padding: 0 2vw; }
+}

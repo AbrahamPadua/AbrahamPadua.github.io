@@ -1,0 +1,46 @@
+---
+import Page from '../../layouts/Page.astro';
+import Alignment from '../../components/Alignment.astro';
+import Arrow from '../../components/Arrow.astro';
+import { entries, type Entry } from '../../content/entries';
+import { entryPath } from '../../content/profile';
+import '../../styles/reading.css';
+
+export function getStaticPaths() {
+  return entries.map((entry) => ({ params: { slug: entry.slug }, props: { entry } }));
+}
+interface Props { entry: Entry }
+const { entry } = Astro.props;
+const { title, label, description, paragraphs, related, context, subject } = entry;
+const wide = subject === 'attention';
+const back = subject ? (subject === 'speech' ? '/' : '/?subject=' + subject) : '/#archive';
+---
+<Page title={title} description={description}>
+  <article class:list={['reader', { wide }]} data-entry={entry.slug}>
+    <div class="binding" aria-hidden="true">
+      <img src="/art/gutter.webp" alt="" width="1024" height="1536" />
+    </div>
+    <a class="return" href={back}><Arrow direction="back" /> {subject ? 'All subjects' : 'Archive'}</a>
+    <div class="leaf">
+      <div class="leaf-top">
+        {context && <p class="context">{context}</p>}
+        <p class="stamp">{label}</p>
+      </div>
+      <div class="reading">
+        <h1>{title}</h1>
+        <p class="lead">{description}</p>
+        {paragraphs?.map((p) => <p class="passage">{p}</p>)}
+      </div>
+      {wide && <Alignment />}
+      <nav class="related" aria-label="Related entries">
+        <span>See also</span>
+        {related.map((link) => (
+          <a href={entryPath(link.slug)}>
+            <span>{link.label}&nbsp;<Arrow /></span>
+            {link.code && <span class="stamp">{link.code}</span>}
+          </a>
+        ))}
+      </nav>
+    </div>
+  </article>
+</Page>

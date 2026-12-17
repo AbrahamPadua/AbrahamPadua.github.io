@@ -1,0 +1,35 @@
+---
+import Arrow from './Arrow.astro';
+import '../styles/alignment.css';
+const frames = Array.from({ length: 24 }, (_, index) => index % 8);
+---
+<figure class="experiment" aria-labelledby="illustration">
+  <p id="sync-help" class="sr-only">Two film strips show the same cat jumping. Drag the lower strip, use the arrow keys, or choose Align to match the frames.</p>
+  <div class="films">
+    {[false, true].map((lower) =>
+      <div class:list={['film', { lower }]}>
+        <div class="track" aria-hidden="true">
+          {frames.map((index) => (
+            <span style={`--col:${index % 4};--row:${Math.floor(index/4)}`}></span>
+          ))}
+        </div>
+      </div>
+    )}
+    <div class="playhead" aria-hidden="true"></div>
+  </div>
+  <figcaption>
+    <p id="illustration">Illustration only. <em>One cat.</em></p>
+    <div class="sync-controls" hidden>
+      <button type="button" aria-label="Shift one frame left" data-action="left"><Arrow direction="back"/></button>
+      <button type="button" aria-label="Shift one frame right" data-action="right"><Arrow direction="forward"/></button>
+      <button type="button" data-action="align">Align</button>
+      <button type="button" data-action="reset">Reset</button>
+    </div>
+    <span role="status" class="sr-only"></span>
+  </figcaption>
+</figure>
+<script>
+  import { setupAlignment } from '../scripts/alignment';
+  const figure = document.querySelector<HTMLElement>('.experiment');
+  if (figure) setupAlignment(figure);
+</script>

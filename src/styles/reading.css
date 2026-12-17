@@ -1,0 +1,81 @@
+.reader {
+  --gutter: 34.8vw; --curve: 3.2vw;
+  --inner: 8.8vw; --outer: 5.4vw;
+  min-height: calc(100svh - var(--header)); margin: 0;
+  display: grid; position: relative;
+  background-color: black; overflow: clip; isolation: isolate;
+}
+.binding { position: absolute; inset: 0 auto 0 0; width: calc(var(--gutter) + var(--curve)); overflow: clip; }
+.binding img { position: absolute; width: max(38vw,100%); height: 100%; max-width: none; right: .35vw; top: 0; filter: saturate(.78); }
+.return {
+  display: inline-flex; align-items: center; gap: .4em; min-height: 44px;
+  font-size: var(--hero-size); color: var(--paper); position: absolute;
+  left: var(--edge); top: 1.45vw; z-index: 1;
+}
+.return:focus-visible { outline-color: var(--fire); }
+.return:hover { text-decoration: underline var(--fire); text-underline-offset: .2em; }
+.leaf {
+  margin-left: var(--gutter);
+  padding: 5.05vw var(--outer) 5.2vw var(--inner);
+  position: relative; isolation: isolate;
+  display: flex; flex-direction: column; min-width: 0;
+}
+.leaf::before {
+  content: ''; position: absolute; inset: -12% 0 -24% 0; z-index: -1;
+  background: var(--paper);
+  border-radius: calc(2.1 * var(--curve)) 0 0 calc(2.1 * var(--curve)) / 48% 0 0 52%;
+  box-shadow: -6px 0 18px #2408009c, inset 5px 0 22px -8px #4f340c47;
+}
+.leaf-top, .related a { display: flex; justify-content: space-between; align-items: center; gap: 1em; }
+.context { color: var(--rust); font: 410 clamp(25px,2.95vw,62px)/1.12 var(--serif); }
+.stamp { font: 400 var(--small)/1.3 var(--mono); letter-spacing: .04em; }
+.leaf-top + .reading { margin-top: 3.95vw; }
+.reading h1 { font: 425 min(6.08vw,150px)/.99 var(--serif); letter-spacing: -.041em; margin-left: -.03em; text-wrap: balance; }
+.lead { font-size: clamp(20px,2.245vw,48px); line-height: 1.35; margin-top: 2.75vw; letter-spacing: .015em; }
+.passage { font-size: var(--body); margin-top: 1.25em; max-width: 55ch; }
+.reader:not(.wide) .reading { padding-bottom: 7vw; }
+.related { font-size: var(--body); margin-top: auto; }
+.reader:not(.wide) .related { border-top: 1.5px solid var(--ink); padding-top: 2.6vw; }
+.related a {
+  min-height: 44px; padding-top: .22em;
+  font: 400 clamp(25px,2.62vw,64px)/1.2 var(--serif); letter-spacing: -.012em;
+}
+.related a .arrow { width: .85em; height: .85em; }
+.related a:hover > span:first-child { text-decoration: underline var(--rust); text-decoration-thickness: .055em; text-underline-offset: .22em; }
+.reader.wide { --gutter: 7.1vw; --inner: 4.05vw; --outer: var(--edge); }
+.wide .leaf { padding-block: 2.45vw 2.55vw; }
+.wide .return { left: 14vw; top: 2.45vw; color: var(--ink); font-size: var(--body); }
+.wide .return:focus-visible { outline-color: var(--rust); }
+.wide .leaf-top { justify-content: end; min-height: 44px; }
+.wide .stamp { font: 400 var(--body)/1.4 var(--sans); letter-spacing: 0; }
+.wide .reading { margin: 2.46vw 0 0 3vw; }
+.wide .lead { max-width: 74.4vw; font-size: clamp(20px,2.175vw,48px); margin-top: 1.1vw; letter-spacing: .02em; }
+.wide .related { display: flex; gap: 2.5vw; align-items: center; }
+.wide .related a { font-size: 1.13em; }
+.wide .related a span { text-decoration: underline; text-underline-offset: .24em; text-decoration-thickness: .055em; }
+.wide .related a:hover span { text-decoration-color: var(--rust); }
+@media (min-width: 761px) and (max-aspect-ratio: 1/1) {
+  .reader.wide .reading { margin-top: 6vw; }
+  .reader .reading h1 { font-size: 8vw; }
+  .reader .lead { font-size: 2.9vw; margin-top: 4vw; }
+  .wide .related { margin-top: 0; }
+}
+@media (max-width: 760px) {
+  .reader, .reader.wide { --gutter: 1.6vw; --curve: 2.9vw; --inner: 4.8vw; --outer: 4.3vw; }
+  .binding img { width: 25vw; right: .45vw; }
+  .reader .leaf { padding-block: 3.55vw 12vw; }
+  .reader .return { top: 3.55vw; left: 8.35vw; color: var(--ink); font-size: clamp(14px,3.65vw,23px); }
+  .reader .return:focus-visible { outline-color: var(--rust); }
+  .reader .leaf-top { display: flex; flex-wrap: wrap; justify-content: end; min-height: 44px; }
+  .reader .context { position: absolute; left: 6.75vw; top: calc(44px + 8vw); }
+  .reader .stamp { font-size: clamp(13px,3.45vw,22px); }
+  .reader .reading { margin: 10vw 0 0 2vw; }
+  .reader:not(.wide) .reading { margin-top: max(92px,19vw); }
+  .reading h1 { font-size: 12.5vw; letter-spacing: -.038em; }
+  .reader .lead { max-width: 100%; margin-top: 4.25vw; font-size: clamp(17px,4.3vw,26px); line-height: 1.36; letter-spacing: .015em; }
+  .reader:not(.wide) .related { padding: 5vw 0 0 2vw; }
+  .related a { flex-wrap: wrap; gap: .3em; }
+  .related a .stamp { width: 100%; }
+  .reader.wide .reading { margin-top: 6.5vw; }
+  .reader.wide .related { margin-top: 0; padding-left: 1vw; gap: 4.5vw; }
+}

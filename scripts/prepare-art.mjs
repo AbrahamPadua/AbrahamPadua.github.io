@@ -13,5 +13,5 @@ const render = async (id, width, quality, suffix = '') => {
 };
 await Promise.all([
   render('brain', 1586, 93), render('brain', 1000, 90, '-small'),
-  render('paper', 1586, 94), render('leap', 1600, 86),
+  render('paper', 1586, 94), render('leap', 1600, 86), render('gutter', 1024, 91),
 ]);

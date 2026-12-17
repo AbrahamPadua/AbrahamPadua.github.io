@@ -27,7 +27,20 @@ try {
     const png = await page.screenshot({scale:'css'});
     return sharp(png).greyscale().raw().toBuffer();
   };
-  let original = await comparison();
+  // Software GL can take longer than the nominal turn, especially when
+  // entering a newly compiled shader. Require two identical frames before
+  // attributing any change to a press. A held leaf also comes to rest.
+  async function settled(label) {
+    let previous = await comparison();
+    for(let attempt=0;attempt<12;attempt++) {
+      await page.waitForTimeout(215);
+      const next = await comparison();
+      if(previous.equals(next)) return next;
+      previous = next;
+    }
+    assert.fail(label+' did not settle');
+  }
+  let original = await settled('arrival');
   const issues=[];
   const fanShift = {speech:0,music:44,attention:63}[subject];
   const positions=[['fan',1200+fanShift,712],['above',1180+fanShift,532],['stem',915,816],['fold',582,383]];
@@ -49,7 +62,7 @@ try {
       await page.locator('[data-subject='+id+']').waitFor();
       await page.waitForTimeout(1250);
       current=id;
-      original=await comparison();
+      original=await settled(id+' spread');
     }
     const cx=x+width*u/1586, cy=y+height*v/992;
     const clip={x:Math.round(cx-158),y:Math.round(cy-133),width:316,height:266};
@@ -57,7 +70,7 @@ try {
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:cx,y:cy}]});
     await page.waitForTimeout(840);
     await page.screenshot({path:folder+tag+'-'+name+'-on.png',clip});
-    const now=await comparison();
+    const now=await settled(name+' press');
     let peak=0, changed=0, far=0, distance=0, near=0, leaked=0;
     for(let i=0;i<now.length;i++){
       const diff=Math.abs(now[i]-original[i]);
@@ -79,6 +92,7 @@ try {
     if(peak<14 || near<16 || changed<75 || far>3 || leaked>0) issues.push(name);
     await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
     await page.waitForTimeout(660);
+    assert.ok((await settled(name+' release')).equals(original),name+' left a change after release');
   }
   assert.deepEqual(issues,[]);
 } finally {

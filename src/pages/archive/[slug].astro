@@ -7,6 +7,7 @@ import Related from '../../components/Related.astro';
 import Arrow from '../../components/Arrow.astro';
 import { entries, type Entry } from '../../content/entries';
 import '../../styles/reading.css';
+import '../../styles/page-turn.css';
 
 export function getStaticPaths() {
   return entries.map((entry) => ({ params: { slug: entry.slug }, props: { entry } }));
@@ -17,7 +18,7 @@ const { title, label, description, paragraphs, related, context, subject } = ent
 const wide = subject === 'attention';
 const back = subject ? (subject === 'audiosweep' ? '/' : '/?subject=' + subject) : '/#archive';
 ---
-<Page title={title} description={description}>
+<Page title={title} description={description} chapter={subject}>
   <TrailNav slug={entry.slug} />
   {entry.work ? <Project entry={entry} /> :
   <article class:list={['reader', { wide }]} data-entry={entry.slug}>

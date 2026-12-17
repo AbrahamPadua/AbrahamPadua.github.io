@@ -20,6 +20,8 @@ Use the whole opening for parallax. Tilt the binding and let the front edges tra
 
 The orange slivers mark other subjects on pointer entry. Pause over a bookmark for 135 ms to pull up its illustrated page. Moving back onto plain paper closes the preview and restores the previous selection. Allow 105 ms for a direct move to a neighboring bookmark. A quick crossing leaves the current page alone. Keep the three text links as the keyboard and touch route to the same content.
 
+Audiosweep opens with a point and three outward rings, Music with a record, and Visual attention with a sequence of photographs. Follow a link and the page swings out from the position of its bookmark. The introduction and index fade in place, leaving the masthead still. Use a native cross-document view transition. Never delay navigation to run the effect.
+
 One selection moves adjacent sheets. A change can interrupt the previous selection. Native scrolling separates the pages into the archive, without pinning. Keep project links usable while sheets move. The reader gets a warm, still page with a trace of orange at the bound edge. Keyboard, pointer and touch reach the same links. Give short controls 44 px targets wherever space allows.
 
 Use a still first frame, a reduced-motion path with immediate state changes and the same content without WebGL. No essential gesture. Give the illustration step controls, Align and Reset. Preserve a plain library list and direct links to every entry. Restore selection and reading position on return.

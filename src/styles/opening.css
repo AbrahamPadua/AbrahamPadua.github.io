@@ -122,13 +122,32 @@
 [data-plate=audiosweep] { clip-path: polygon(28% 10%,32.7% 10%,33% 17%,29.6% 29%,27% 42%,26.5% 48%,28% 61%,27.4% 70%,26% 70%,22.3% 48%,23.2% 34%,26.4% 21%); }
 [data-plate=music] { clip-path: polygon(44% 7%,49.5% 6%,51% 17%,49% 31%,48% 45%,43% 49%,44% 26%); }
 [data-plate=attention] { clip-path: polygon(62% 6%,68% 7%,70% 15%,69% 25%,66% 37%,66% 48%,61% 50%,62% 28%); }
-[data-subject=audiosweep][data-expanded] [data-plate=audiosweep] { clip-path: polygon(22% 9%,37% 9%,37% 21%,32% 34%,29% 50%,28% 71%,25.5% 71%,18% 47%,18% 30%); }
-[data-subject=music] [data-plate=music] { clip-path: polygon(41% 4%,54% 3%,57% 13%,57% 34%,49% 52%,46% 69%,42% 62%,41% 44%,40% 29%); }
-[data-subject=attention] [data-plate=attention] { clip-path: polygon(58% 6%,66% 1%,74% 6%,76% 28%,70% 47%,66% 48%,62% 62%,60% 58%,58% 35%); }
+/* Follow the measured orange silhouettes from crown to tip. The open
+   page must also contain its folded target under a stationary pointer. */
+[data-subject=audiosweep][data-expanded] [data-plate=audiosweep] {
+  clip-path: polygon(26% 8%,37% 8%,38.3% 15%,34.5% 25%,31.5% 38%,30% 46%,28.5% 54%,
+    28.7% 62%,28% 71%,25.5% 71%,24% 61%,21.8% 53%,18.6% 47%,18.5% 37%,20.6% 32%,
+    20.1% 27%,23% 18%,22.2% 12%);
+}
+[data-subject=music] [data-plate=music] {
+  clip-path: polygon(42% 3.5%,52% 1%,56.7% 3%,57.5% 25%,54% 37%,51.5% 46%,48% 58%,
+    46.9% 67%,44.7% 67%,43.4% 52%,42.5% 49%,42.5% 33%,40.2% 22%,40.5% 10%);
+}
+[data-subject=attention] [data-plate=attention] {
+  clip-path: polygon(61.5% 4.5%,70% 1%,75% 2%,77.9% 5%,79% 21%,78.4% 29%,75% 37%,
+    72.3% 49%,67.4% 59%,65.5% 65%,65.1% 71.5%,62.8% 71.5%,62.2% 59%,
+    60.5% 50%,60.6% 36%,60% 19%);
+}
 [data-subject=music] [data-plate=attention] {
   clip-path: polygon(64% 7%,72% 8%,74% 21%,72% 36%,70% 47%,63% 46%,64% 29%);
 }
 [data-subject=attention] [data-plate=music] {
-  clip-path: polygon(41% 6%,49% 6%,49.5% 25%,48% 45%,41% 43%,42% 25%);
+  clip-path: polygon(42% 6%,49% 6%,49.5% 25%,48% 45%,43% 43%,42% 25%);
 }
 .opening[data-departed] .plate-links { display:none; }
+/* Keep type out of the camera move into the sculpture. */
+@media (prefers-reduced-motion: no-preference) {
+  .opening[data-turning] { view-transition-name: book-cover; }
+  .opening[data-turning] .introduction { view-transition-name: book-intro; }
+  .opening[data-turning] .subjects { view-transition-name: book-index; }
+}

@@ -78,7 +78,6 @@ img, canvas { display: block; max-width: 100%; }
   .menu { display: block; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  @view-transition { navigation: auto; }
   ::view-transition-group(*) { animation-duration: .42s; animation-timing-function: var(--ease); }
   ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
 }

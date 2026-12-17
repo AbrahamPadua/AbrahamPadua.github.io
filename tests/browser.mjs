@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { serve } from './serve.mjs';
+import { watchTurn, checkTurn } from './page-turn.mjs';
 
 const { base, close } = await serve();
 const launch = (...args) => chromium.launch({
@@ -157,6 +158,41 @@ test('Save-Data skips the renderer', async t => {
   assert.deepEqual(await js3d(p),[]);
 });
 
+test('a bookmark hovered during loading opens, dismisses and leaves keyboard navigation intact', async t => {
+  let release;
+  const gate=new Promise(resolve=>{ release=resolve; });
+  const p=await tab(t,'/',motion,chrome,async page=>{
+    await watchTurn(page);
+    await page.route('**/relief.bin',async route=>{
+      await gate;
+      await route.continue();
+    });
+  });
+  await p.mouse.move(510,302);
+  await p.waitForTimeout(250);
+  release();
+  await p.locator('[data-renderer=three][data-expanded]').waitFor({timeout:22000});
+  await p.keyboard.press('Escape');
+  assert.equal(await attr(p,'.opening','data-expanded'),null);
+  await p.mouse.move(731,260);
+  await selected(p,'music');
+  await p.mouse.wheel(0,160);
+  await selected(p,'audiosweep');
+  assert.equal(new URL(p.url()).search,'');
+  await p.mouse.move(50,470);
+  await p.evaluate(()=>scrollTo(0,0));
+  await visible(p,'.opening:not([data-departed])');
+  // Delay the destination styles too. The transition opt-in must already
+  // be present when Chrome checks the incoming document.
+  await p.route('**/*.css',async route=>{
+    await new Promise(resolve=>setTimeout(resolve,240));
+    await route.continue();
+  });
+  await p.locator('[data-id=audiosweep] .subject-link').press('Enter');
+  await p.waitForURL('**/archive/honors-thesis/');
+  await checkTurn(p);
+});
+
 test('a phone tap turns pages then releases them, and vertical touch still scrolls', async t => {
   const p = await tab(t,'/',{...phone,...motion},chrome,watchGL);
   await p.locator('[data-renderer=three] canvas').waitFor({timeout:20000});
@@ -175,7 +211,7 @@ test('a phone tap turns pages then releases them, and vertical touch still scrol
 
 test('a tap on each illustrated page follows its link with and without WebGL', async t=>{
   for(const pref of [motion, {reducedMotion:'reduce'}]) {
-    const p=await tab(t,'/',{...phone,...pref});
+    const p=await tab(t,'/',{...phone,...pref},chrome,watchTurn);
     for (const [id,x,y,entry] of [
       ['audiosweep',134,418,'honors-thesis'],
       ['music',201,325,'brain-dj'],
@@ -198,6 +234,7 @@ test('a tap on each illustrated page follows its link with and without WebGL', a
       assert.ok(orange>80,id+' page is away from its tap target');
       await p.touchscreen.tap(x,y);
       await p.waitForURL('**/archive/'+entry+'/');
+      await checkTurn(p, pref===motion);
       if(id!=='attention') {
         await p.goBack();
         await selected(p,id);

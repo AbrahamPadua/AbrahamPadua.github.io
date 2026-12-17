@@ -5,17 +5,24 @@ import '@fontsource-variable/newsreader/standard-italic.css';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import '../styles/core.css';
 import { person } from '../content/profile';
+import type { Entry } from '../content/entries';
 import Header from '../components/Header.astro';
-interface Props { title?: string; description?: string; noindex?: boolean }
+interface Props { title?: string; description?: string; noindex?: boolean; chapter?: Entry['subject'] }
 const { title, description = `${person.name}, ${person.role.toLowerCase()} at ${person.school}. ${person.interests} Research, software and an archive of what I’m learning.`, noindex } = Astro.props;
 const heading = title ? title + ' · ' + person.name : person.name;
 const canonical = !noindex && Astro.site && new URL(Astro.url.pathname, Astro.site).href;
 ---
 <!doctype html>
-<html lang="en">
+<html lang="en" data-chapter={Astro.props.chapter}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Opt in before the first paint, even on a cold stylesheet cache. -->
+    <style is:inline>
+      @media (prefers-reduced-motion: no-preference) {
+        @view-transition { navigation: auto; }
+      }
+    </style>
     <title>{heading}</title>
     <meta name="description" content={description} />
     <meta name="author" content={person.name} />

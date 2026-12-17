@@ -57,7 +57,10 @@ export function setupOpening(opening: HTMLElement) {
       sculpture = await mount(opening, atStart, gl, unavailable);
       if (reduced.matches || failed) { fallback(); return; }
       sculpture.visible(inView);
-      if (indexNow !== atStart || expanded) sculpture.select(indexNow,expanded);
+      // A pointer may already be resting on the first bookmark when
+      // the optional renderer finishes loading over the still.
+      if (previewing && indexNow === 0) choose(indexNow, 'preview');
+      else if (indexNow !== atStart) sculpture.select(indexNow, previewing);
     } catch (error) {
       if (import.meta.env.DEV) console.warn('Using still artwork', error);
       unavailable();
@@ -86,9 +89,10 @@ export function setupOpening(opening: HTMLElement) {
   compact.addEventListener('change', () => showNote(!compact.matches));
   footnote.addEventListener('click', () => showNote(note.hidden));
 
-  function choose(index: number, update = true, lift = false) {
+  function choose(index: number, intent: 'select' | 'preview' | 'activate' | 'restore' = 'select') {
     clearTimeout(hoverTimer);
-    previewing = !update && lift;
+    previewing = intent === 'preview';
+    const lift = previewing || intent === 'activate';
     const id = subjects[index].id;
     opening.dataset.subject = id;
     const liftFirst = lift && index===0 && !!sculpture;
@@ -102,7 +106,7 @@ export function setupOpening(opening: HTMLElement) {
       else name.removeAttribute('aria-current');
       links[i].hidden = i !== index;
     });
-    if (update) {
+    if (intent === 'select' || intent === 'activate') {
       const url = new URL(location.href);
       if (index === 0) url.searchParams.delete('subject');
       else url.searchParams.set('subject', id);
@@ -111,7 +115,7 @@ export function setupOpening(opening: HTMLElement) {
   }
   function restore() {
     const id = new URL(location.href).searchParams.get('subject');
-    choose(Math.max(0, subjects.findIndex((subject) => subject.id === id)), false);
+    choose(Math.max(0, subjects.findIndex((subject) => subject.id === id)), 'restore');
   }
   // The URL remembers deliberate selections. A hover only borrows the
   // spread until the pointer returns to ordinary paper or leaves the book.
@@ -125,12 +129,22 @@ export function setupOpening(opening: HTMLElement) {
   window.addEventListener('blur', closePreview);
   opening.addEventListener('pointerleave', closePreview);
   opening.addEventListener('pointercancel', closePreview);
-  opening.addEventListener('keydown', e => {
+  window.addEventListener('keydown', e => {
     if (e.key === 'Escape') closePreview();
   });
   // These are ordinary links over the real paper openings. A passing
   // pointer doesn't flip chapters. Holding on a bookmark brings it forward.
   const plates = [...opening.querySelectorAll<HTMLAnchorElement>('[data-plate]')];
+  // Give the outgoing book its own snapshot only for these three links.
+  // The browser still owns the navigation, the history entry and Back.
+  window.addEventListener('pageswap', event => {
+    const url = event.activation?.entry?.url;
+    if (!event.viewTransition || reduced.matches || !inView || !url ||
+        !plates.some(plate => plate.href === url)) return;
+    opening.setAttribute('data-turning','');
+    const clearTurn = () => opening.removeAttribute('data-turning');
+    event.viewTransition.finished.then(clearTurn, clearTurn);
+  });
   plates.forEach((plate,i) => {
     let touch=false;
     plate.addEventListener('pointerenter',e=>{
@@ -138,7 +152,7 @@ export function setupOpening(opening: HTMLElement) {
       if(touch || reduced.matches || e.buttons) return;
       clearTimeout(hoverTimer);
       hoverTimer=window.setTimeout(()=>{
-        if (plate.matches(':hover')) choose(i,false,true);
+        if (plate.matches(':hover')) choose(i, 'preview');
       },135);
     });
     plate.addEventListener('pointerleave',()=>{
@@ -150,13 +164,9 @@ export function setupOpening(opening: HTMLElement) {
     plate.addEventListener('click',event=>{
       clearTimeout(hoverTimer);
       if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-      if(touch && indexNow!==i) {
-        event.preventDefault();
-        choose(i,true,true);
-        return;
-      }
+      if (touch && indexNow!==i) event.preventDefault();
       // Remember this subject on Back without adding a preview to history.
-      choose(i,true,true);
+      choose(i, 'activate');
     });
   });
   let active = true;

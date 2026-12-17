@@ -1,0 +1,114 @@
+---
+import { books, bookPath, latest, years, events } from '../content/books';
+import { monthName } from '../content/current';
+import Book from './Book.astro';
+import Arrow from './Arrow.astro';
+import '../styles/books.css';
+---
+<section class="library sheet" id="library" aria-labelledby="library-title">
+  <header class="library-head">
+    <h2 class="chapter" id="library-title">Library</h2>
+    <div class="book-views" role="group" aria-label="Library view" hidden>
+      {['Shelf', 'Timeline', 'List'].map(label =>
+        <button type="button" aria-controls={'books-' + label.toLowerCase()} aria-pressed={label === 'Shelf'} data-view={label.toLowerCase()}>{label}</button>
+      )}
+    </div>
+  </header>
+  <div class="book-panel" id="books-shelf" data-panel="shelf">
+    <div class="case" class:list={[{ solo: books.length === 1 }]}>
+      <ul class="shelf" aria-label="Bookshelf">
+        {books.map(book => (
+          <li>
+            <a class="pull" href={bookPath(book)} aria-label={book.title + ' by ' + book.author}>
+              <Book book={book} />
+            </a>
+          </li>
+        ))}
+      </ul>
+      {books.length === 1 &&
+        <div class="solo-caption">
+          <p>{latest(books[0]).status}</p>
+          <h3><a href={bookPath(books[0])}>{books[0].title}&nbsp;<Arrow /></a></h3>
+          <p>{books[0].author}</p>
+        </div>
+      }
+    </div>
+    <div class="shelf-base">
+      <button type="button" id="show-spines" aria-pressed="false" hidden>
+        <svg aria-hidden="true" viewBox="0 0 25 22" width="23" height="21" stroke="currentColor" fill="none" stroke-width="1.4"><path d="M2 2h4v18H2z M10 2h4v18h-4z M17 3l3-1 4 17-3 1z" /></svg>
+        Spine view
+      </button>
+      <a class="fold-link" href="#curriculum">Curriculum <Arrow direction="down" /></a>
+    </div>
+  </div>
+  <div class="book-panel" id="books-timeline" data-panel="timeline" hidden>
+    {years.map(year => (
+      <section class="timeline-year">
+        <h3>{year}</h3>
+        <ol>
+          {events.filter(event => event.month.startsWith(year)).map(event =>
+            <li>
+              <time class="meta" datetime={event.month}>{monthName(event.month)}</time>
+              <a href={bookPath(event.book)}>{event.book.title}&nbsp;<Arrow /></a>
+              <p>{event.book.author}</p>
+              <span>{[event.status, event.format].filter(Boolean).join(' · ')}</span>
+            </li>
+          )}
+        </ol>
+      </section>
+    ))}
+  </div>
+  <div class="book-panel" id="books-list" data-panel="list">
+    <ul aria-label="Books by title">
+      {[...books].sort((a,b) => a.title.localeCompare(b.title)).map(book =>
+        <li class="book-line">
+          <a href={bookPath(book)}>{book.title}&nbsp;<Arrow /></a>
+          <span>{book.author}</span>
+          <span>{book.subject}</span>
+          <span>{latest(book).status}</span>
+        </li>
+      )}
+    </ul>
+  </div>
+</section>
+<script>
+  const library = document.querySelector<HTMLElement>('.library')!;
+  const views = library.querySelector<HTMLElement>('.book-views')!;
+  const panels = library.querySelectorAll<HTMLElement>('[data-panel]');
+  const modes = library.querySelectorAll<HTMLButtonElement>('[data-view]');
+  const spines = library.querySelector<HTMLButtonElement>('#show-spines')!;
+  const shelf = library.querySelector<HTMLElement>('.shelf')!;
+  const books = [...library.querySelectorAll<HTMLAnchorElement>('.pull')];
+  function syncViews() {
+    const view = new URL(location.href).searchParams.get('view');
+    const selected = view === 'list' || view === 'timeline' ? view : 'shelf';
+    panels.forEach(panel => panel.hidden = selected !== panel.dataset.panel);
+    modes.forEach(button => button.setAttribute('aria-pressed', String(selected === button.dataset.view)));
+  }
+  modes.forEach(button => button.addEventListener('click', () => {
+    if (button.getAttribute('aria-pressed') === 'true') return;
+    const url = new URL(location.href);
+    url.hash = 'library';
+    if (button.dataset.view === 'shelf') url.searchParams.delete('view');
+    else url.searchParams.set('view',button.dataset.view!);
+    history.pushState({}, '', url);
+    syncViews();
+  }));
+  spines.addEventListener('click', () => {
+    const on = shelf.classList.toggle('spines');
+    spines.setAttribute('aria-pressed', String(on));
+  });
+  shelf.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    const index = books.indexOf(event.target as HTMLAnchorElement);
+    if (index < 0) return;
+    event.preventDefault();
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? books.length - 1 :
+      Math.max(0, Math.min(books.length - 1, index + (event.key === 'ArrowLeft' ? -1 : 1)));
+    books[next].focus();
+  });
+  syncViews();
+  window.addEventListener('popstate', syncViews);
+  window.addEventListener('pageshow', syncViews);
+  spines.hidden = views.hidden = false;
+</script>

@@ -1,0 +1,35 @@
+---
+import { books, latest, type Book as Record } from '../../content/books';
+import { monthName } from '../../content/current';
+import Page from '../../layouts/Page.astro';
+import Book from '../../components/Book.astro';
+import Arrow from '../../components/Arrow.astro';
+import '../../styles/books.css';
+export function getStaticPaths() {
+  return books.map(book => ({ params: { book: book.slug }, props: { book } }));
+}
+interface Props { book: Record }
+const { book } = Astro.props;
+const { title, author, publisher, subject, links, notes } = book;
+const { status, month, format } = latest(book);
+---
+<Page title={title} description={`${title} by ${author}. ${status} · ${monthName(month)}. Abraham Padua’s library.`}>
+  <article class="book-detail">
+    <div class="jacket"><Book book={book} eager /></div>
+    <div class="book-copy">
+      <a href="/#library" class="back-shelf"><Arrow direction="back" /> Library</a>
+      <h1>{title}</h1>
+      <p class="writer">{author}</p>
+      <dl>
+        <div><dt>Status</dt><dd>{[status,format].filter(Boolean).join(' · ')}</dd></div>
+        <div><dt>As of</dt><dd><time datetime={month}>{monthName(month)}</time></dd></div>
+        <div><dt>Subject</dt><dd>{subject}</dd></div>
+        <div><dt>Cover</dt><dd><a href={publisher.url}>{publisher.name}&nbsp;<Arrow /></a></dd></div>
+      </dl>
+      {notes?.length && <section><h2>My notes</h2>{notes.map(note => <p>{note}</p>)}</section>}
+      {links?.length && <nav aria-label="Related entries">
+        <h2>See also</h2>{links.map(link => <a href={link.href}>{link.label}&nbsp;<Arrow /></a>)}
+      </nav>}
+    </div>
+  </article>
+</Page>

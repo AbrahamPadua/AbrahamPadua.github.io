@@ -1,0 +1,15 @@
+---
+import type { Book } from '../content/books';
+interface Props { book: Book; eager?: boolean }
+const { book, eager = false } = Astro.props;
+const { width, height, src } = book.cover;
+---
+<div class="binding-book" style={`--proportion:${width/height};--name:book-${book.slug}`} aria-hidden="true">
+  <div class="volume">
+    <div class="spine"><span>{book.title}</span><span>{book.author}</span></div>
+    <div class="cover">
+      <img src={src} width={width} height={height} alt="" loading={eager ? 'eager':'lazy'} decoding="async" />
+    </div>
+    <div class="pages"></div>
+  </div>
+</div>

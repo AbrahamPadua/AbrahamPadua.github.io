@@ -1,7 +1,7 @@
 .sheet { padding-inline: var(--edge); background: var(--paper); color: var(--ink); }
 .chapter {
   font: 399 clamp(60px,7.4vw,172px)/.98 var(--serif);
-  letter-spacing: -.048em; margin-left: -.04em; text-wrap: balance;
+  letter-spacing: -.032em; margin-left: -.04em; text-wrap: balance;
 }
 .meta { font: 400 var(--caption)/1.4 var(--mono); letter-spacing: -.01em; }
 .archive-intro { padding-block: clamp(44px,5.2vw,108px) clamp(84px,10vw,225px); }

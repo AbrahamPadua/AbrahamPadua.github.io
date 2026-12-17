@@ -5,4 +5,19 @@ export default defineConfig({
   trailingSlash: 'always',
   site: process.env.SITE_URL || undefined,
   devToolbar: { enabled: false },
+  vite: {
+    build: {
+      rollupOptions: {
+        output: {
+          // These chunks are reachable only through the optional 3D import.
+          manualChunks(id) {
+            const module = id.replaceAll('\\', '/');
+            if (module.includes('/node_modules/gsap/')) return 'motion';
+            if (module.endsWith('/three/build/three.core.js')) return 'three-core';
+            if (module.includes('/node_modules/three/')) return 'three-renderer';
+          },
+        },
+      },
+    },
+  },
 });

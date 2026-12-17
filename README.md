@@ -1,6 +1,6 @@
 # Abraham Padua
 
-A personal archive about the brain, perception and consciousness. The homepage opens like a book. Speech, Music and Visual attention lead to individual entries. Four short reading paths connect the work to courses and research.
+A personal archive about the brain, perception and consciousness. The homepage opens like a book. Audiosweep, Music and Visual attention lead to individual entries. Four short reading paths connect the work to courses and research.
 
 [Design E](discovery/README.md) · [Design system](DESIGN.md) · [Browser review](docs/review/README.md) · [Reading history](docs/reading.md)
 

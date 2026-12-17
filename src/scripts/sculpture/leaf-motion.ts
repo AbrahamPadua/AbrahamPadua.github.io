@@ -169,10 +169,10 @@ function makeRims(table: ArrayBuffer, edges: ArrayBuffer, compact: boolean, meas
         if(!knots) continue;
         for(const k of knots) {
           const j=k*10;
-          const voice=open.x*(1+shifts[j+9]*expand);
-          const px=positions[k*3]+voice*shifts[j]+open.y*shifts[j+3]+open.z*shifts[j+6];
-          const py=positions[k*3+1]+voice*shifts[j+1]+open.y*shifts[j+4]+open.z*shifts[j+7];
-          const pz=positions[k*3+2]+voice*shifts[j+2]+open.y*shifts[j+5]+open.z*shifts[j+8];
+          const first=open.x*(1+shifts[j+9]*expand);
+          const px=positions[k*3]+first*shifts[j]+open.y*shifts[j+3]+open.z*shifts[j+6];
+          const py=positions[k*3+1]+first*shifts[j+1]+open.y*shifts[j+4]+open.z*shifts[j+7];
+          const pz=positions[k*3+2]+first*shifts[j+2]+open.y*shifts[j+5]+open.z*shifts[j+8];
           const dx=width/2+m[0]*px+m[4]*py+m[8]*pz-cx;
           const dy=height/2-m[1]*px-m[5]*py-m[9]*pz-cy;
           const d=dx*dx+dy*dy;
@@ -243,7 +243,7 @@ export function createLeafMotion(
       onUpdate:request,onComplete:()=>{state.arrival=0;request();}});
   }
   function hover(x: number, y: number, dx: number, dy: number, camera: Matrix4) {
-    const pick=find(x,y,camera,shared.uOpen.value,shared.uSpeech.value);
+    const pick=find(x,y,camera,shared.uOpen.value,shared.uLift.value);
     if(!pick || pick.distance>=contactRadius) {
       close();
       return pick?.distance ?? Infinity;

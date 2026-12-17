@@ -5,7 +5,7 @@ export interface Entry {
   context?: string;
   description: string;
   paragraphs?: string[];
-  subject?: 'attention' | 'speech' | 'music';
+  subject?: 'attention' | 'audiosweep' | 'music';
   work?: 'headphones' | 'maze' | 'pulse';
   credit?: string;
   date?: string;
@@ -20,7 +20,7 @@ export const entries: Entry[] = [
     related: [{ slug: 'gazeagent', label: 'GazeAgent' }],
   },
   {
-    slug: 'independent-study', title: 'Independent study', label: 'COGS 199', subject: 'speech',
+    slug: 'independent-study', title: 'Independent study', label: 'COGS 199',
     context: 'Speech',
     description: 'I built a parametric speech generator and designed an ERP study that would keep the audio identical while changing only what listeners are told produced it.',
     related: [{ slug: 'cogs-189', label: 'Brain-Computer Interfaces', code: 'COGS 189' }],
@@ -88,14 +88,16 @@ export const entries: Entry[] = [
       'Built a Python audio renderer, then ported it to a Meta Quest app (Unity, C#) with automated checks that compare the two versions and audit each test sound’s onset, direct-to-reverberant ratio and level.',
     ],
     related: [
-      { slug: 'honors-thesis', label: 'Honors thesis', code: 'de Sa Lab' },
+      { slug: 'honors-thesis', label: 'Audiosweep', code: 'Honors thesis' },
       { slug: 'cogs-101a', label: 'Sensation and Perception', code: 'COGS 101A' },
     ],
   },
   {
-    slug: 'honors-thesis', title: 'Honors thesis', label: 'COGS 190A', context: 'de Sa Lab',
-    description: 'My honors thesis asks a narrower question, whether training changes how the learned delay works with the direct-to-reverberant ratio (DRR), a distance cue hearing already uses.',
+    slug: 'honors-thesis', title: 'Audiosweep', label: 'Honors thesis', subject: 'audiosweep',
+    context: 'de Sa Lab · COGS 190A',
+    description: 'A click starts a sweep outward from the listener, and each object sounds when the sweep reaches it, so nearer things sound sooner and listeners have to learn that delay as a distance cue.',
     paragraphs: [
+      'My honors thesis asks a narrower question, whether training changes how the learned delay works with the direct-to-reverberant ratio (DRR), a distance cue hearing already uses.',
       'Wrote four observer models (both cues kept, one weighted estimate, one cue at a time, whichever cue is clearer on each trial), to be fit by maximum likelihood with lapse rates and compared on held-out conflict trials.',
     ],
     related: [{ slug: 'sona', label: 'SONA' }],

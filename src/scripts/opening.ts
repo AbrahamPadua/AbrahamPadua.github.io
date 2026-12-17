@@ -21,7 +21,7 @@ export function setupOpening(opening: HTMLElement) {
     const small = opening.querySelector('source')!;
     const url = '/art/' + id + '.webp';
     if (still.getAttribute('src') !== url) {
-      small.srcset = id === 'speech' ? '/art/speech-small.webp' : url;
+      small.srcset = id === 'audiosweep' ? '/art/audiosweep-small.webp' : url;
       still.src = url;
     }
   }
@@ -91,9 +91,9 @@ export function setupOpening(opening: HTMLElement) {
     previewing = !update && lift;
     const id = subjects[index].id;
     opening.dataset.subject = id;
-    const openSpeech = lift && index===0 && !!sculpture;
-    if (index !== indexNow || expanded!==openSpeech) sculpture?.select(index,lift);
-    expanded = openSpeech;
+    const liftFirst = lift && index===0 && !!sculpture;
+    if (index !== indexNow || expanded!==liftFirst) sculpture?.select(index,lift);
+    expanded = liftFirst;
     opening.toggleAttribute('data-expanded',expanded);
     indexNow = index;
     if (!sculpture) poster();

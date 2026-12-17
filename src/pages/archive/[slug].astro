@@ -15,7 +15,7 @@ interface Props { entry: Entry }
 const { entry } = Astro.props;
 const { title, label, description, paragraphs, related, context, subject } = entry;
 const wide = subject === 'attention';
-const back = subject ? (subject === 'speech' ? '/' : '/?subject=' + subject) : '/#archive';
+const back = subject ? (subject === 'audiosweep' ? '/' : '/?subject=' + subject) : '/#archive';
 ---
 <Page title={title} description={description}>
   <TrailNav slug={entry.slug} />

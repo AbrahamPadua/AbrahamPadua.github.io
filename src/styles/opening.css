@@ -76,7 +76,8 @@
   }
   .subjects {
     inset: auto var(--edge) clamp(29px, 4.4svh, 63px);
-    grid-template-columns: 1fr .88fr 1.48fr;
+    grid-template-columns: repeat(3, max-content);
+    justify-content: space-between;
     --topic: clamp(18px, 4.99vw, 27px);
     --link: clamp(15px, 3.9vw, 21px);
   }
@@ -118,10 +119,10 @@
 .plate-links, .plate-links a { position: absolute; inset: 0; }
 .plate-links a { pointer-events: auto; }
 .plate-links a:focus-visible { outline: none; }
-[data-plate=speech] { clip-path: polygon(28% 10%,32.7% 10%,33% 17%,29.6% 29%,27% 42%,26.5% 48%,28% 61%,27.4% 70%,26% 70%,22.3% 48%,23.2% 34%,26.4% 21%); }
+[data-plate=audiosweep] { clip-path: polygon(28% 10%,32.7% 10%,33% 17%,29.6% 29%,27% 42%,26.5% 48%,28% 61%,27.4% 70%,26% 70%,22.3% 48%,23.2% 34%,26.4% 21%); }
 [data-plate=music] { clip-path: polygon(44% 7%,49.5% 6%,51% 17%,49% 31%,48% 45%,43% 49%,44% 26%); }
 [data-plate=attention] { clip-path: polygon(62% 6%,68% 7%,70% 15%,69% 25%,66% 37%,66% 48%,61% 50%,62% 28%); }
-[data-subject=speech][data-expanded] [data-plate=speech] { clip-path: polygon(22% 9%,37% 9%,37% 21%,32% 34%,29% 50%,28% 71%,25.5% 71%,18% 47%,18% 30%); }
+[data-subject=audiosweep][data-expanded] [data-plate=audiosweep] { clip-path: polygon(22% 9%,37% 9%,37% 21%,32% 34%,29% 50%,28% 71%,25.5% 71%,18% 47%,18% 30%); }
 [data-subject=music] [data-plate=music] { clip-path: polygon(41% 4%,54% 3%,57% 13%,57% 34%,49% 52%,46% 69%,42% 62%,41% 44%,40% 29%); }
 [data-subject=attention] [data-plate=attention] { clip-path: polygon(58% 6%,66% 1%,74% 6%,76% 28%,70% 47%,66% 48%,62% 62%,60% 58%,58% 35%); }
 [data-subject=music] [data-plate=attention] {

@@ -2,7 +2,7 @@
 uniform vec3 uOpen;
 uniform vec3 uChapters;
 uniform float uScroll;
-uniform float uSpeech;
+uniform float uLift;
 // A closed bookmark is just another sheet. Its fore-edge needs to stay
 // joined as a different chapter pulls the two neighboring pages apart.
 bool isOpenSeam(float i) {
@@ -16,8 +16,8 @@ uniform sampler2D uSpreads;
 vec3 movePage(float i, float t) {
   vec2 size = vec2(textureSize(uSpreads,0));
   vec2 uv = (vec2(i,t*(size.y/3.-1.))+.5)/size;
-  vec4 speech = texture2D(uSpreads,uv);
-  vec3 a = speech.xyz * uOpen.x * (1.+speech.w*uSpeech);
+  vec4 first = texture2D(uSpreads,uv);
+  vec3 a = first.xyz * uOpen.x * (1.+first.w*uLift);
   vec3 b = texture2D(uSpreads,uv+vec2(0.,1./3.)).xyz * uOpen.y;
   vec3 c = texture2D(uSpreads,uv+vec2(0.,2./3.)).xyz * uOpen.z;
   // On departure, separate small gatherings around their lower hinges.

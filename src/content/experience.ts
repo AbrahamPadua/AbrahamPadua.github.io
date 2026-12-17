@@ -14,14 +14,14 @@ export const appointments = [
   },
   {
     lab: 'de Sa Lab', role: 'Honors Thesis Researcher',
-    date: 'Fall 2026', title: 'Honors thesis', slug: 'honors-thesis',
+    date: 'Fall 2026', title: 'Audiosweep', slug: 'honors-thesis',
     words: 'My honors thesis asks a narrower question, whether training changes how the learned delay works with the direct-to-reverberant ratio (DRR), a distance cue hearing already uses.',
   },
 ];
 
 export const toolbox = [
   { area: 'Programming', tools: 'Python (NumPy, SciPy, Pandas, MNE-Python, PyTorch), MATLAB (EEGLAB), C# and Unity, C/C++, JavaScript/TypeScript', link: 'SONA', slug: 'sona' },
-  { area: 'Research methods', tools: 'Psychophysics, observer models, maximum-likelihood fitting, model comparison on held-out data, parameter recovery, EEG/ERP study design', link: 'Honors thesis', slug: 'honors-thesis' },
+  { area: 'Research methods', tools: 'Psychophysics, observer models, maximum-likelihood fitting, model comparison on held-out data, parameter recovery, EEG/ERP study design', link: 'Audiosweep', slug: 'honors-thesis' },
   { area: 'Signal processing', tools: 'Spectral and time-frequency analysis, digital filter design, EEG preprocessing (ICA, epoching), IMU-based synchronization, spatial audio, Praat, WORLD vocoder', link: 'Visual attention', slug: 'visual-attention' },
   { area: 'Machine learning', tools: 'Supervised classification, CNNs, cross-validation, Gaussian Process Factor Analysis, dynamic time warping', link: 'Umwelt Lab', slug: 'umwelt-lab' },
   { area: 'Hardware', tools: 'EEG systems (wet and dry electrodes), EMG sensors, eye-tracking systems, VR systems, IMUs, Arduino, Raspberry Pi, oscilloscope, soldering', link: 'Brain DJ Interface', slug: 'brain-dj' },

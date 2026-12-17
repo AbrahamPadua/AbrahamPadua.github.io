@@ -47,23 +47,23 @@ try {
   assert.ok(outside>23 && outside<40,'Visible travel across the margins');
   assert.ok(inside>0 && inside<outside*.16,'Fine movement on the paper');
   const home=page.url();
-  for (const [id,x,y] of [['speech',509,302],['music',731,260],['attention',973,266]]) {
+  for (const [id,x,y] of [['audiosweep',509,302],['music',731,260],['attention',973,266]]) {
     await page.mouse.move(x,y);
     await page.waitForTimeout(820);
     assert.equal(await subject(),id);
-    assert.equal(await opening.evaluate(el=>el.hasAttribute('data-expanded')),id==='speech');
+    assert.equal(await opening.evaluate(el=>el.hasAttribute('data-expanded')),id==='audiosweep');
     await page.mouse.move(830,483);
     await page.waitForTimeout(720);
-    assert.equal(await subject(),'speech',id+' closes over unlinked paper');
+    assert.equal(await subject(),'audiosweep',id+' closes over unlinked paper');
     assert.equal(await opening.getAttribute('data-expanded'),null);
     assert.equal(page.url(),home);
   }
   await page.mouse.move(735,250);
   await page.mouse.move(830,483);
   await page.waitForTimeout(250);
-  assert.equal(await subject(),'speech','A quick pass does not open a bookmark');
+  assert.equal(await subject(),'audiosweep','A quick pass does not open a bookmark');
   for(const [id,u,v,slug] of [
-    ['speech',418,343,'independent-study'],['music',731,260,'brain-dj'],['attention',1048,282,'visual-attention'],
+    ['audiosweep',418,343,'honors-thesis'],['music',731,260,'brain-dj'],['attention',1048,282,'visual-attention'],
   ]) {
     await canvas.waitFor({timeout:22000});
     await page.waitForTimeout(550);
@@ -92,7 +92,7 @@ try {
   await canvas.waitFor({timeout:22000});
   for (const [x,y,id] of [
     [722,249,'music'],[969,265,'attention'],[723,244,'music'],
-    [527,246,'speech'],[749,240,'music'],[1012,266,'attention'],
+    [527,246,'audiosweep'],[749,240,'music'],[1012,266,'attention'],
   ]) {
     await page.mouse.move(x,y,{steps:5});
     await page.waitForTimeout(920);

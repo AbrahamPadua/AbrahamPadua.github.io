@@ -71,7 +71,7 @@ test('keyboard, footnote, saved subject, chapter link and browser history', asyn
   assert.equal(await attr(p,'.note-mark','aria-expanded'),'false');
   await p.keyboard.press('Space');
   await visible(p,'.note');
-  await p.locator('[data-id=speech] .subject-name').press('ArrowRight');
+  await p.locator('[data-id=audiosweep] .subject-name').press('ArrowRight');
   await selected(p,'music');
   assert.equal(new URL(p.url()).searchParams.get('subject'),'music');
   await p.keyboard.press('ArrowRight');
@@ -82,10 +82,10 @@ test('keyboard, footnote, saved subject, chapter link and browser history', asyn
   await selected(p,'attention');
   assert.equal((await js3d(p)).length,0);
   await p.locator('[data-id=attention] .subject-name').press('ArrowRight');
-  await selected(p,'speech');
+  await selected(p,'audiosweep');
   assert.equal(new URL(p.url()).searchParams.has('subject'),false);
-  await p.locator('[data-id=speech] .subject-link').click();
-  await p.waitForURL('**/archive/independent-study/');
+  await p.locator('[data-id=audiosweep] .subject-link').click();
+  await p.waitForURL('**/archive/honors-thesis/');
 });
 
 test('the wave, stationary hover, parallax, release, scroll, idle, motion preference and context loss', async t => {
@@ -138,7 +138,7 @@ test('no WebGL keeps all three subjects and avoids the 3D chunks', async t => {
     const p = await tab(t,'/',motion,browser);
     assert.equal(await p.evaluate(()=>!!document.createElement('canvas').getContext('webgl2')),false);
     await p.waitForTimeout(500);
-    for (const id of ['music','attention','speech']) {
+    for (const id of ['music','attention','audiosweep']) {
       await p.locator('[data-id='+id+'] .subject-name').click();
       await selected(p,id);
       await p.locator('.sculpture img').evaluate(img=>img.decode());
@@ -177,12 +177,12 @@ test('a tap on each illustrated page follows its link with and without WebGL', a
   for(const pref of [motion, {reducedMotion:'reduce'}]) {
     const p=await tab(t,'/',{...phone,...pref});
     for (const [id,x,y,entry] of [
-      ['speech',134,418,'independent-study'],
+      ['audiosweep',134,418,'honors-thesis'],
       ['music',201,325,'brain-dj'],
       ['attention',214,362,'visual-attention'],
     ]) {
       if (pref===motion) await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
-      if (id!=='speech') {
+      if (id!=='audiosweep') {
         await p.locator('[data-id='+id+'] .subject-name').tap();
         await selected(p,id);
         if (pref===motion) await p.waitForTimeout(1000);

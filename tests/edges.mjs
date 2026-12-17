@@ -17,7 +17,7 @@ try {
   const page = await browser.newPage({viewport:{width:1586,height:992}, hasTouch:true,deviceScaleFactor:1.5});
   page.on('pageerror',console.error);
   page.on('console', m=>{if(['error','warning'].includes(m.type())) console.log(m.text().slice(0,350));});
-  const subject = process.argv[3] || 'speech';
+  const subject = process.argv[3] || 'audiosweep';
   await page.goto(root+'/?subject='+subject);
   await page.locator('[data-renderer=three] canvas').waitFor({timeout:25000});
   await page.waitForTimeout(3800);
@@ -42,16 +42,16 @@ try {
   }
   let original = await settled('arrival');
   const issues=[];
-  const fanShift = {speech:0,music:44,attention:63}[subject];
+  const fanShift = {audiosweep:0,music:44,attention:63}[subject];
   const positions=[['fan',1200+fanShift,712],['above',1180+fanShift,532],['stem',915,816],['fold',582,383]];
   // Two close presses on opposite sides of the overhanging fold. Its
   // neighboring stack is inside the brush radius but must stay still.
   // Retest the inner fan after Music opens and the fan moves sideways.
   if (!process.argv[3]) positions.push(
-    ['overhang',1215,562,'speech',[1202,616,1234,656]],
-    ['underneath',1215,620,'speech',[1202,527,1234,560]],
-    ['stem-side',930,773,'speech',[975,737,1004,775]],
-    ['fan-side',994,762,'speech',[911,743,939,787]],
+    ['overhang',1215,562,'audiosweep',[1202,616,1234,656]],
+    ['underneath',1215,620,'audiosweep',[1202,527,1234,560]],
+    ['stem-side',930,773,'audiosweep',[975,737,1004,775]],
+    ['fan-side',994,762,'audiosweep',[911,743,939,787]],
     ['music-inner',1100,708,'music'],
     ['attention-fan',1215,662,'attention'],
   );

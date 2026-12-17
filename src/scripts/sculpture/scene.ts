@@ -45,7 +45,7 @@ export async function mount(
   const scene = new Scene();
   const motion = {
     x: 0, y: 0, scroll: 0, spread: 0, markers: 0,
-    speech: +(initial === 0), music: +(initial === 1), attention: +(initial === 2),
+    first: +(initial === 0), music: +(initial === 1), attention: +(initial === 2),
   };
   const open = new Vector3();
   const light = new Vector2();
@@ -55,7 +55,7 @@ export async function mount(
     uOpen: { value: open }, uChapters: { value: new Vector3(...bookmarks) },
     uScroll: { value: 0 }, uLight: { value: light },
     uPaper: { value: paper }, uFilm: { value: film },
-    uSpeech: { value: 0 }, uMarkers: { value: 0 },
+    uLift: { value: 0 }, uMarkers: { value: 0 },
   };
   const geometry = makeLeaves(table, compact);
   const material = new ShaderMaterial({ uniforms, vertexShader: chapter+'\n'+vertexShader, fragmentShader, side: DoubleSide });
@@ -78,10 +78,10 @@ export async function mount(
   function render() {
     frame = 0;
     if (disposed || !active || document.hidden || context.isContextLost()) return;
-    open.set(motion.speech, motion.music, motion.attention);
+    open.set(motion.first, motion.music, motion.attention);
     light.set(motion.x, motion.y);
     uniforms.uScroll.value = motion.scroll;
-    uniforms.uSpeech.value = motion.spread;
+    uniforms.uLift.value = motion.spread;
     uniforms.uMarkers.value = motion.markers * (1-Math.min(1,motion.scroll*8));
     pages.update(motion.scroll);
     // The paper projects toward the viewer. Move the binding with the
@@ -202,7 +202,7 @@ export async function mount(
   return {
     select(index, expand = false) {
       pages.close();
-      gsap.to(motion, { spread: +(index===0 && expand), speech: +(index === 0), music: +(index === 1), attention: +(index === 2),
+      gsap.to(motion, { spread: +(index===0 && expand), first: +(index === 0), music: +(index === 1), attention: +(index === 2),
         duration: expand ? .58 : .5, ease: 'power2.inOut', overwrite: 'auto', onUpdate: request,
         onComplete() {
           // A closing spread can put a different fold under a still pointer.

@@ -20,8 +20,8 @@ try {
   ` });
   const sculpture = page.locator('.sculpture canvas');
   const renders = new Map();
-  for (const id of ['speech','music','attention']) {
-    if (id !== 'speech') {
+  for (const id of ['audiosweep','music','attention']) {
+    if (id !== 'audiosweep') {
       await page.locator('[data-id='+id+'] .subject-name').evaluate(el => el.click());
       await page.waitForTimeout(390);
       await sculpture.screenshot({ path: '.impeccable/review/turn-' + id + '.png' });
@@ -33,8 +33,8 @@ try {
     const result = await sharp(source).webp({ quality: 92, effort: 6, smartSubsample: true })
       .toFile('public/art/' + id + '.webp');
     if (result.width !== 1586 || result.height !== 992) throw Error('Wrong camera framing');
-    if (id === 'speech') await sharp(source).resize(1000).webp({ quality: 90, effort: 6 })
-      .toFile('public/art/speech-small.webp');
+    if (id === 'audiosweep') await sharp(source).resize(1000).webp({ quality: 90, effort: 6 })
+      .toFile('public/art/audiosweep-small.webp');
     console.log(id, result.width, result.height, Math.round(result.size/1024), 'KB');
   }
 } finally { await browser.close(); }

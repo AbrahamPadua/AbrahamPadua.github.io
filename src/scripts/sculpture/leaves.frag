@@ -8,7 +8,7 @@ varying vec4 vPage;
 varying vec3 vWorld;
 varying vec2 vShade;
 varying float vExposure;
-uniform float uSpeech;
+uniform float uLift;
 uniform float uMarkers;
 uniform vec3 uOpen;
 
@@ -24,15 +24,17 @@ vec3 inkOnPaper(vec3 color, vec2 paper, float index) {
   float x = paper.x;
   float t = paper.y;
   if (index == uChapters.x) {
-    // An ornamental voice waveform. No recordings or study data.
-    vec2 v = vec2((x-.51)*.98, (t-.28) * 4.32 + .13 * x);
-    float bar = floor(v.x * 37.);
-    float height = .014 + .165 * exp(-.027 * bar * bar)
-      + .12*exp(-.06 * (bar+8.)*(bar+8.)) + .084*exp(-.18*(bar-8.)*(bar-8.));
-    height *= .65 + .42 * cos(bar*2.38);
-    float ink = (1.-smoothstep(height-.007,height+.007,abs(v.y)))
-      * (1.-smoothstep(.22,.43,abs(fract(v.x*37.)-.5))) * line(v.x,-.35,.37,.013);
-    color = mix(color, vec3(.052,.046,.042), ink * smoothstep(.18,.86,uSpeech));
+    // Audiosweep. Three inked wave fronts and a point for the listener.
+    vec2 v = vec2(x-.5, (t-.258)*3.55 + .13*(x-.5));
+    float r = length(v);
+    float aa = clamp(fwidth(r)*.65,.002,.016);
+    float ink = (1.-smoothstep(.032-aa,.032+aa,r)) * smoothstep(.15,.43,uLift);
+    for (int j=1; j<=3; j++) {
+      float d = abs(r - .108*float(j));
+      float start = .30 + .15*float(j);
+      ink += (1.-smoothstep(.009-aa,.009+aa,d)) * smoothstep(start,start+.22,uLift);
+    }
+    color = mix(color, vec3(.052,.046,.042), min(1.,ink));
   }
   if (index == uChapters.z) {
     // Three contact prints, inked directly onto the curving orange leaf.

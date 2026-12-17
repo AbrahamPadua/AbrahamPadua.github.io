@@ -10,7 +10,7 @@ export const person = {
   cv: '/abraham-padua-cv.pdf',
 };
 export const subjects = [
-  { id: 'speech', name: 'Speech', slug: 'independent-study', label: 'Independent study' },
+  { id: 'audiosweep', name: 'Audiosweep', slug: 'honors-thesis', label: 'Honors thesis' },
   { id: 'music', name: 'Music', slug: 'brain-dj', label: 'Brain DJ Interface' },
   { id: 'attention', name: 'Visual attention', slug: 'visual-attention', label: 'Project Aria' },
 ] as const;

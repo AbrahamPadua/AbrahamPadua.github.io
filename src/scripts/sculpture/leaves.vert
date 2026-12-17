@@ -2,10 +2,28 @@ attribute vec4 page;
 uniform vec3 uOpen;
 uniform vec3 uChapters;
 uniform float uScroll;
+uniform sampler2D uBends;
+uniform float uTouch;
 varying vec2 vUv;
 varying vec4 vPage;
 varying vec3 vWorld;
 varying vec2 vShade;
+varying vec2 vTurn;
+
+// The base of each strip stays in the binding. Towards the fore-edge it
+// bends, twists in depth and presents a little of the reverse to the light.
+vec3 flex(vec4 leaf, float t) {
+  float hinge = 1. - smoothstep(.48,.995,t);
+  float thumb = exp(-9. * (t-uTouch)*(t-uTouch));
+  float corner = 1. - .62 * t + thumb * .16;
+  float curl = leaf.w * (thumb * .62 + .38);
+  return vec3(
+    (leaf.x * corner + leaf.z * (.92 - t * 1.6 + .35 * sin(t * 9.2))) * hinge,
+    (leaf.y * (1. - .44*t) + leaf.z * sin(4. * t) - 5. * curl) * (.16 + .84 * hinge),
+    (44. * curl + .42 * leaf.y + 1.45 * leaf.z) * hinge
+  );
+}
+vec4 motionAt(float i) { return texelFetch(uBends, ivec2(int(i), 0), 0); }
 
 // Open at one seam. The outside leaves travel with the stack, the next
 // six turn more sharply. Both edges stay joined at the lower binding.
@@ -53,10 +71,12 @@ void main() {
   float s = page.z;
   float leaf = page.w;
   vec3 p = position;
-  vec3 right = movePage(i, t);
+  vec4 bend = motionAt(i);
+  vec3 right = movePage(i, t) + flex(bend, t);
   vec3 offset = right;
+  vTurn = vec2(0., bend.w);
   if (leaf > .5) {
-    vec3 left = movePage(i - 1., t);
+    vec3 left = movePage(i - 1., t) + flex(motionAt(i - 1.), t);
     float amount = i == uChapters.x ? uOpen.x : (i == uChapters.y ? uOpen.y : uOpen.z);
     float ripple = sin(s * 3.14159265);
     float wide = step(40., i);
@@ -88,13 +108,27 @@ void main() {
     // A turning sheet exposes its unprinted face and the neighbor beneath.
     // Keep the rest of the block nearly edge-on to the viewer.
     if (s > -.8) {
-      vec3 next = movePage(i + 1., t);
+      vec4 nextBend = motionAt(i+1.);
+      vec3 next = movePage(i + 1., t) + flex(nextBend, t);
       vec3 gap = next - right;
       bool seam = i+1. == uChapters.x || i+1. == uChapters.y || i+1. == uChapters.z;
       bool cut = mod(i + 1.,18.) < .5;
       float closed = seam ? 0. : (cut ? 1. - smoothstep(.0,.24,uScroll) : 1.);
+      float f = clamp(s / .115, 0., 1.);
+      float reveal = seam ? 0. : smoothstep(.6, 6.5, nextBend.x-bend.x) * (1.-smoothstep(.46,.92,t));
       float advance = mix(clamp(s * 11.,0.,1.),1.,closed);
       offset += gap * advance;
+      // Give each lifted strip a curled, opaque face. Keep the exposed
+      // part independent of the narrow cut edge and the deeper scroll cut.
+      vTurn.x = reveal;
+      offset -= gap * (reveal * (1.-f) * closed);
+      offset.x -= reveal * (1.-f) * 6.4;
+      float corner = reveal * exp(-t*10.);
+      float curl = sin(3.14159*f);
+      offset.x += reveal * f * 3.7 + corner * curl * (2.4 + 3.7*sin(i*1.8));
+      offset.z += reveal * curl * 9.;
+      offset.y += reveal * curl * (1. - t) * 2.5;
+      offset.y -= corner * (f*f * (17. + 6. * sin(i*2.3)) + 5. * sin(i*3.7));
       offset.x += sin(max(0.,s) * 3.14159) * 58. * uScroll;
     }
     vec3 distances = abs(vec3(i+.5) - uChapters);
@@ -103,6 +137,8 @@ void main() {
     float fall = (1.-smoothstep(.28,.76,t));
     vShade = vec2(shadow * fall, warm * fall);
   }
+  // Keep the crown of the arch inside the camera during a high lift.
+  offset.y -= max(0., offset.y) * smoothstep(383.,501.,p.y) * .54;
   p += offset;
   vWorld = (modelMatrix * vec4(p, 1.)).xyz;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);

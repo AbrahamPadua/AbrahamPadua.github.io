@@ -12,6 +12,7 @@ try {
   page.on('console', event => { if (['warning','error'].includes(event.type())) console.warn(event.text()); });
   await page.goto(base + '/');
   await page.waitForSelector('[data-renderer="three"]');
+  await page.waitForTimeout(4250); // Let the finite arrival wave pass.
   await page.addStyleTag({ content: `
     :root { --header: 100px; }
     .sculpture { width:1586px; height:992px; top:0; left:0; transform:none; }

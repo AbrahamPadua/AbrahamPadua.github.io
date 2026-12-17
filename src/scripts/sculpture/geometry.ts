@@ -6,7 +6,7 @@ import { BufferGeometry, Float32BufferAttribute } from 'three';
 export const width = 1586;
 export const height = 992;
 export const bookmarks = [27, 57, 86];
-const count = 126;
+export const count = 126;
 const columns = 318;
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -24,6 +24,21 @@ function bend(x: number, t: number) {
   const front = Math.exp(-Math.pow((433 - x) / 124, 2));
   const rear = Math.exp(-Math.pow((1023 - x) / 159, 2));
   return outer * (front * lobe + (1 - front) * waves + rear * (32 - t * 44));
+}
+
+// Pick in the original book, so a moving page never chases the pointer or
+// oscillates along the silhouette. Invert the bend in two short iterations.
+export function makePicker(table: ArrayBuffer) {
+  const bounds = new Uint16Array(table, 0, columns * 2);
+  return (x: number, y: number, slop: number) => {
+    if (x < 163 - slop || x > 1423 + slop) return;
+    const c = clamp(Math.round(x / 5), 36, 280);
+    const top = bounds[2 * c], bottom = bounds[2 * c + 1];
+    if (y < top - slop || y > bottom + slop) return;
+    const t = clamp((y - top) / Math.max(1, bottom - top), 0, 1);
+    const base = x - bend(x - bend(x, t), t);
+    return { index: clamp((base - 163) / 10, 1, count - 2), t };
+  };
 }
 
 export function makeLeaves(table: ArrayBuffer, compact: boolean) {
@@ -54,14 +69,16 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean) {
   function sheet(i: number, kind = 0) {
     const divider = kind > 0;
     const base = position.length / 3;
-    const ribs = divider ? (kind > 1 ? 10 : (compact ? 20 : 44)) : (compact ? 4 : 6);
+    // Extra vertices near the edge describe the curl of a riffling page.
+    const cuts = compact ? [-1, -.5, 0, .05, .115, .36, 1] : [-1, -.5, 0, .028, .065, .115, .23, .42, .68, 1];
+    const ribs = divider ? (kind > 1 ? 10 : (compact ? 20 : 44)) : cuts.length - 1;
     for (let j = 0; j <= segments; j++) {
       const t = j / segments;
       const rim = rims[i][j];
       for (let k = 0; k <= ribs; k++) {
         // Duplicate the boundary so the fore-edge and the unprinted side
         // remain distinct even at partially covered MSAA samples.
-        const d = divider ? k / ribs : (k < 2 ? -1 + k * .5 : Math.pow((k - 2) / (ribs - 2), 1.6));
+        const d = divider ? k / ribs : cuts[k];
         const p = (k === 0 || divider) ? rim : rims[i + 1][j];
         const s = divider ? 0 : Math.max(0, d);
         const arc = Math.sin(Math.PI * s);

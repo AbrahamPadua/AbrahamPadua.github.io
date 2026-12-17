@@ -16,6 +16,8 @@ Black #000000 holds the sculpture. Warm paper #F5F4F0 and ink #111111 carry the 
 
 ## Reading and motion
 
-One selection moves adjacent sheets. Subtle pointer response, then rest. A change can interrupt the previous selection. Native scrolling separates the pages into the archive, without pinning. Keep project links usable while sheets move. The reader gets a warm, still page with a trace of orange at the bound edge. Keyboard, pointer and touch reach the same links. Give short controls 44 px targets wherever space allows.
+Keep the light and parallax responsive to the whole opening. A single traveling wave lifts the 126 paper strips in succession on arrival. Crossing into the sculpture riffles through fifteen leaves. Moving across it draws the open pages along, with the corners turning first and the binding holding still. A tap opens and releases the pages. The wave can run back through the book on departure. Leave it at rest between gestures.
+
+One selection moves adjacent sheets. A change can interrupt the previous selection. Native scrolling separates the pages into the archive, without pinning. Keep project links usable while sheets move. The reader gets a warm, still page with a trace of orange at the bound edge. Keyboard, pointer and touch reach the same links. Give short controls 44 px targets wherever space allows.
 
 Use a still first frame, a reduced-motion path with immediate state changes and the same content without WebGL. No essential gesture. Give the illustration step controls, Align and Reset. Preserve a plain library list and direct links to every entry. Restore selection and reading position on return.

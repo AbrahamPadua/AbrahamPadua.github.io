@@ -3,8 +3,10 @@ varying vec2 vUv;
 varying vec4 vPage;
 varying vec3 vWorld;
 varying vec2 vShade;
+varying float vExposure;
 void main() {
   vUv = uv;
+  vExposure = 0.;
   vPage = page;
   float i = page.x;
   float t = page.y;
@@ -21,25 +23,32 @@ void main() {
     offset = mix(left, right, s);
     float breadth = max(0., right.x - left.x);
     float fly = leaf - 1.;
-    float deployed = smoothstep(.0,32.,breadth) * wide;
-    float sweep = pow(max(0.,1.-t/.84),.78);
+    float deployed = smoothstep(.0,.24,amount) * (1.-smoothstep(.36,.91,t)) * wide;
+    float sweep = (1.-smoothstep(.0,.859,t))*(.91+.09*cos(9.*t));
     float trim = i == uChapters.y ? 34. : 0.;
     offset.z += ripple * (2. + breadth * .12);
     // The unbound part of each leaf lifts clear of the corrugated block.
     // A common swept surface keeps the leaves strictly in stack order.
-    float depth = 542. - fly * 34. + 27. * ripple - 17. * t;
+    float depth = 487. - fly * 26. + 23. * ripple - 23. * t;
     offset.z = mix(offset.z, depth - p.z, deployed);
-    float height = 7. + wide * (16. - trim + 14. * sin(5.3 * s - 2.) + 5. * sin(18. * s));
+    float height = 7. + wide * (20. - trim + 12. * sin(5.3 * s - 2.) + 4. * sin(17. * s));
     offset.y += ripple * height * exp(-t * 7.) * amount;
     offset.y += ripple * 7. * sin(t * 14.) * amount;
     offset.x += ripple * 3. * sin(t * 23.) * amount;
-    if (fly > .5) {
-      // Light catches each returned edge as the page behind it turns.
-      float splay = (1. + .10 * sin(t * 13. - fly * .41)) * sweep;
-      offset.x += amount * s * (fly * 32. * splay);
-      offset.y -= amount * s * (fly * (11. + 3. * fly) * splay);
-      offset.y += amount * (sin(3.14159*s) * 11. - smoothstep(.87,1.,s)*12.) * exp(-t * 14.);
-      offset.z -= (1.-s) * 15. * deployed;
+    if (wide > .5) {
+      // Round the free corner of each sheet. Its curled edge appears in
+      // the gap underneath the previous one, then tapers into the hinge.
+      float end = max(0.,1.-t/(.057+.014*fly));
+      float arc = sqrt(max(0.,1.-end*end));
+      float rolled = 32. * (1.-arc);
+      float splay = (1. + .092 * sin(t * 13. - fly * .41)) * sweep;
+      float room = (34. + 5.*sin(12.*t-1.)) * splay;
+      float extension = fly * room * (.23 + .77 * arc);
+      offset.x += amount * (s * (extension - rolled*s*s) - 6.2*deployed*(1.-s)*(1.-s));
+      offset.y -= amount * s * fly * (8. + 2.55 * fly) * sweep * (1.-smoothstep(.16,.61,t));
+      offset.y += amount * s * s * rolled * .22;
+      offset.z -= (1.-s) * 15. * deployed * step(.5,fly);
+      vExposure = amount*room / max(1.,breadth + amount*extension);
     }
     vShade = vec2(amount, breadth);
   } else {
@@ -66,4 +75,7 @@ void main() {
   p += offset;
   vWorld = (modelMatrix * vec4(p, 1.)).xyz;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+  // Keep the folded tip above the underlying relief, even at oblique
+  // angles. The stack gets one depth offset so its internal order holds.
+  if (leaf>.5 && i>40.) gl_Position.z -= .061 * gl_Position.w;
 }

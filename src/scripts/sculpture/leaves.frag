@@ -7,6 +7,7 @@ varying vec2 vUv;
 varying vec4 vPage;
 varying vec3 vWorld;
 varying vec2 vShade;
+varying float vExposure;
 uniform float uSpeech;
 uniform float uMarkers;
 uniform vec3 uOpen;
@@ -41,7 +42,8 @@ vec3 inkOnPaper(vec3 color, vec2 paper, float index) {
     vec2 uv = vec2((mod(f, 4.) + fract(u)) / 4., 1. - (floor(f/4.) + .1 + .8 * y) / 2.);
     vec3 photo = texture2D(uFilm, uv, -.55).rgb;
     float mask = line(u,0.,3.,.007) * line(y,0.,1.,.007);
-    color = mix(color, vec3(.056,.047,.041) + photo * .91, mask);
+    float frame = line(fract(u),.011,.989,.012);
+    color = mix(color, vec3(.043,.038,.036) + photo * frame * .985, mask);
   }
   if (index == uChapters.y) {
     // Striped grooves of a record, purely a typographic illustration.
@@ -49,7 +51,7 @@ vec3 inkOnPaper(vec3 color, vec2 paper, float index) {
     float r = length(delta);
     float deep = line(r,.125,.393,.006);
     float shine = abs(dot(normalize(delta+vec2(.001)),vec2(.35,-.935)));
-    vec3 record = vec3(.055 + .078 * pow(shine, 9.) + .025*sin(r * 250.));
+    vec3 record = vec3(.059 + .117 * pow(shine, 8.) + .034*sin(r * 250.));
     color = mix(color, record, deep);
     color = mix(color, vec3(.13,.08,.06), 1. - smoothstep(.012,.025,r));
   }
@@ -71,14 +73,20 @@ void main() {
     float cover = 1. - .91 * exp(-across * 5.4);
     float warm = .86 + .068 * diffuse + fiber * .103;
     if (vPage.w > 1.5) {
-      float edge = .1 + .8 * smoothstep(.85,1.,d);
-      float tint = .92 + .038 * diffuse + .08 * cos(t*9.+vPage.w) + fiber*.06;
-      color = mix(vec3(.115,.071,.054),vec3(1.,.95,.912),edge) * tint;
-      color += vec3(.195) * smoothstep(.968,1.,d);
+      // Shade only the exposed width of this face. Its cut edge is
+      // bright, the neighboring page casts a narrow warm contact shadow.
+      float gap = (1.-d) / max(.03,vExposure);
+      float lit = .23+.64*(1.-smoothstep(.0,1.31,gap));
+      float binding = 1.-smoothstep(.41,.86,t)*.37;
+      float edge = 1.-smoothstep(.0,.09,gap);
+      float tint = .92+.075*diffuse+.052*cos(t*11.+vPage.w)+fiber*.042;
+      color = vec3(1.,.954,.907) * lit * tint * binding;
+      color += vec3(.18,.18,.16) * edge;
     } else {
-      color = inkOnPaper(vec3(1.11,.379,.024), vec2(d,t), i);
-      color *= (warm + .08 * sin(d*3.14) + .047 * sin(t*14.)) * cover;
-      color *= 1. - .23 * t * t;
+      color = inkOnPaper(vec3(1.11,.381,.025), vec2(d,t), i);
+      float pulp = grain(floor(vec2(118. * d + 1.6 * sin(108.*t),407.*t)));
+      color *= (warm + .08 * sin(d*3.14) + .047 * sin(t*14.) + .046*pulp) * cover;
+      color *= 1. - .28 * t * t;
       color += vec3(.22,.168,.105) * (1.-smoothstep(.0,.012,thickness));
     }
     color *= mix(.4, 1., smoothstep(0., .54, vShade.x));

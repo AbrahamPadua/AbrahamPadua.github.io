@@ -34,6 +34,13 @@
 .lead { font-size: clamp(20px,2.245vw,48px); line-height: 1.35; margin-top: 2.75vw; letter-spacing: .015em; }
 .passage { font-size: var(--body); margin-top: 1.25em; max-width: 55ch; }
 .reader:not(.wide) .reading { padding-bottom: 7vw; }
+.trail-nav:not([hidden]) ~ .reader {
+  min-height: calc(100svh - var(--header) - clamp(62px,5.1vw,95px));
+}
+@media (min-width: 761px) {
+  .trail-nav:not([hidden]) ~ .reader:not(.wide) .leaf { padding-block: 3vw; }
+  .trail-nav:not([hidden]) ~ .reader:not(.wide) .reading { padding-bottom: 4vw; }
+}
 .related { font-size: var(--body); margin-top: auto; }
 .reader:not(.wide) .related { border-top: 1.5px solid var(--ink); padding-top: 2.6vw; }
 .related a {

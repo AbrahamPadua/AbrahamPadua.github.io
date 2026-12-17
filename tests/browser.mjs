@@ -13,7 +13,7 @@ const phone = { viewport:{width:390,height:844}, hasTouch:true, isMobile:true };
 const motion = { reducedMotion:'no-preference' };
 const desktop = { viewport:{width:1440,height:900}, reducedMotion:'reduce' };
 const errors = [];
-const heavy = /(three-(?:core|renderer)\.|scene\.|motion\.|relief\.bin|paper\.webp)/;
+const heavy = /(three-(?:core|renderer)\.|scene\.|motion\.|relief\.bin|edges\.bin|paper\.webp)/;
 after(async () => { await chrome.close(); close(); assert.deepEqual(errors, []); });
 
 async function tab(t, path = '/', options = {}, browser = chrome, before) {
@@ -292,6 +292,23 @@ test('follow each curated trail to the end and return to the index',async t=>{
     assert.equal(new URL(p.url()).hash,'#thoughts');
     assert.equal(pages.size,id==='echolocation'?3:2);
   }
+});
+
+test('a compact trail shows the position and can go back one entry', async t=>{
+  const p=await tab(t,'/archive/sona/?via=echolocation',{...phone,viewport:{width:320,height:640}});
+  const nav=p.locator('.trail-nav:visible');
+  assert.match(await nav.innerText(),/2 \/ 3/);
+  assert.ok((await nav.boundingBox()).y < 100);
+  for (const el of await nav.locator('div a').all()) {
+    const {width,height}=await el.boundingBox();
+    assert.ok(width>=44 && height>=44);
+  }
+  await nav.locator('[rel=prev]').tap();
+  await p.waitForURL('**/archive/cogs-101a/?via=echolocation');
+  await p.locator('.related a').tap();
+  await p.waitForURL('**/archive/sona/?via=echolocation');
+  await nav.locator('.exit-path').tap();
+  await p.waitForURL('**/#thoughts');
 });
 
 test('cat frames align by keyboard or mouse, announce bounds and reset', async t=>{

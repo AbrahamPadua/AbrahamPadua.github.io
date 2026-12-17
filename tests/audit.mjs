@@ -13,6 +13,7 @@ const links = new Set(), anchors = new Map();
 const widths = [320, 375, 390, 430, 540, 760, 768, 820, 1024, 1280, 1440, 1920];
 const routes = (await readdir('dist',{ recursive:true })).filter(p => p.endsWith('.html'))
   .map(p => '/' + p.replaceAll('\\','/').replace(/index\.html$/, '')).sort();
+const views = new Set(routes);
 
 try {
   const context = await browser.newContext({ reducedMotion:'reduce' });
@@ -21,7 +22,7 @@ try {
   page.on('pageerror', e => issue('script error',page.url(),e.message));
   page.on('console', m => { if (['error','warning'].includes(m.type())) issue('console',page.url(),m.text().slice(0,200)); });
   page.on('response', r => { if (r.status() >= 400) issue('network',r.status(),r.url()); });
-  for (const route of routes) {
+  for (const route of views) {
     await page.setViewportSize({width:1440, height:900});
     await page.goto(base+route,{waitUntil:'load'});
     const results = await page.evaluate(async () => {
@@ -33,7 +34,7 @@ try {
       await Promise.all(images.map(async img => { img.loading='eager'; await img.decode().catch(()=>{}); }));
       const broken = images.filter(img => !img.naturalWidth).map(img => img.src);
       const heavy = performance.getEntriesByType('resource').map(r => r.name)
-        .filter(url=>/(relief.bin|paper.webp|three-core\.|three-renderer\.|scene\.|motion\.)/.test(url));
+        .filter(url=>/(relief.bin|edges.bin|paper.webp|three-core\.|three-renderer\.|scene\.|motion\.)/.test(url));
       return { ids, hrefs, h1, broken, heavy, title: document.title,
         desc: document.querySelector('meta[name=description]')?.content };
     });
@@ -42,13 +43,19 @@ try {
     if (new Set(results.ids).size !== results.ids.length) issue(route,'duplicate IDs');
     if (results.broken.length) issue(route,'broken image',results.broken);
     if (results.heavy.length) issue(route,'3D download under reduced motion',results.heavy);
-    results.hrefs.forEach(h => links.add(h));
+    // Trailed versions expose different navigation, including a pair of
+    // compact arrows for the middle step on a narrow phone.
+    for (const href of results.hrefs) {
+      links.add(href);
+      const url = new URL(href);
+      if (url.origin===base && url.searchParams.has('via')) views.add(url.pathname+url.search);
+    }
     anchors.set(route,new Set(results.ids));
     for (const width of widths) {
       await page.setViewportSize({ width, height: width < 761 ? 810 : 900 });
       const drift = await page.evaluate(async () => {
         await document.fonts.ready;
-        const check = 'h1,h2,h3,summary,.primary a,.return,.email,.route-line,.subject-link,.subject-name,.project-lead,.lead,.book-line,.copy';
+        const check = 'h1,h2,h3,summary,.primary a,.trail-nav a,.trail-nav p,.return,.email,.route-line,.subject-link,.subject-name,.project-lead,.lead,.book-line,.copy';
         const list = [...document.querySelectorAll(check)].filter(el=>{
           const r=el.getBoundingClientRect();
           return r.width > 0 && (r.left < -4 || r.right > innerWidth+3 || el.scrollWidth - el.clientWidth > 3 && el.clientWidth > 0);
@@ -73,7 +80,7 @@ try {
   }
   report.widths = widths;
   await writeFile(out+'audit.json',JSON.stringify(report,null,2));
-  console.log('Chrome',report.engine,report.pages.length,'routes ×',widths.length,'widths,',report.links,'internal links,',report.issues.length,'issues');
+  console.log('Chrome',report.engine,routes.length,'routes and',views.size-routes.length,'trail views ×',widths.length,'widths,',report.links,'internal links,',report.issues.length,'issues');
   if (report.issues.length) {
     console.error(JSON.stringify(report.issues.slice(0,10),null,2));
     process.exitCode=1;

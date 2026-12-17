@@ -18,6 +18,7 @@ const wide = subject === 'attention';
 const back = subject ? (subject === 'speech' ? '/' : '/?subject=' + subject) : '/#archive';
 ---
 <Page title={title} description={description}>
+  <TrailNav slug={entry.slug} />
   {entry.work ? <Project entry={entry} /> :
   <article class:list={['reader', { wide }]} data-entry={entry.slug}>
     <div class="binding" aria-hidden="true">
@@ -39,5 +40,4 @@ const back = subject ? (subject === 'speech' ? '/' : '/?subject=' + subject) : '
     </div>
   </article>
   }
-  <TrailNav slug={entry.slug} />
 </Page>

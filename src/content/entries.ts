@@ -68,7 +68,9 @@ export const entries: Entry[] = [
   },
   {
     slug: 'cogs-181', title: 'Neural Networks and Deep Learning', label: 'COGS 181',
-    context: 'Winter 2026', description: 'UC San Diego · Completed',
+    context: 'Winter 2026',
+    description: 'Individual project comparing EEGNet and ShallowConvNet for motor-imagery decoding on a public dataset.',
+    paragraphs: ['UC San Diego · Completed'],
     related: [{ slug: 'umwelt-lab', label: 'Umwelt Lab' }],
   },
   {

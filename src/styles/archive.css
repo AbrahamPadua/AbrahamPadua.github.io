@@ -23,7 +23,7 @@
 .mind em { font-weight: 365; }
 .mind p span { white-space: nowrap; }
 .now dd a { text-wrap: balance; }
-.now { padding-block: 0 clamp(96px,11vw,256px); }
+.now { padding-block: 0 clamp(96px,11vw,256px); scroll-margin-top: clamp(28px,4vw,72px); }
 .now .chapter { font-size: clamp(52px,5.3vw,115px); }
 .now time { display: block; margin-top: 1.2em; color: var(--quiet); }
 .now dl > div { display: grid; grid-template-columns: 28% 1fr; align-items: baseline; padding-block: 1.52vw; border-top: 1px solid var(--rule); }

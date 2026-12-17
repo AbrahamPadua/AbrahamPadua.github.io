@@ -15,6 +15,6 @@ Abraham selected **E · Paper Brain**. His name appears once, on its own. “See
 
 ## Archive
 
-[Earlier proposals](round-3.md) · [Type and site references](references/README.md) · [Interaction references](references/studies/README.md)
+[Design review](Abraham-Padua-Design.pdf) · [Type and site references](references/README.md) · [Interaction references](references/studies/README.md)
 
-The older rounds preserve the process, including the retired publication title. All review material stays outside the site build.
+The earlier studies remain in the local project. All review material stays outside the site build.

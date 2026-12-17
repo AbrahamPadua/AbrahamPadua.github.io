@@ -1,0 +1,24 @@
+---
+import type { Entry } from '../content/entries';
+import Related from './Related.astro';
+import Plate from './Plate.astro';
+import Arrow from './Arrow.astro';
+import '../styles/projects.css';
+interface Props { entry: Entry }
+const { entry } = Astro.props;
+const { work, date, title, label, description, paragraphs, credit, related, subject } = entry;
+---
+<article class:list={['project', work, { dark: work === 'maze' }]}>
+  <div class="project-intro">
+    <div class="route-line">
+      <a href={subject === 'music' ? '/?subject=music' : '/#work'}><Arrow direction="back" /> {subject === 'music' ? 'Music' : 'Selected works'}</a>
+      <span class="meta">{date}</span>
+    </div>
+    <h1>{title}</h1>
+    <p class="byline">{credit ?? label}</p>
+    <p class="project-lead">{description}</p>
+    {paragraphs?.map((p, i) => <p class:list={['project-text',{ citation: credit && i > 0 }]}>{p}</p>)}
+    <Related links={related} />
+  </div>
+  <div class="project-image"><Plate work={work!} detail /></div>
+</article>

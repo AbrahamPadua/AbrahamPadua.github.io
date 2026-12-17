@@ -1,0 +1,22 @@
+---
+import Plate from './Plate.astro';
+import Arrow from './Arrow.astro';
+import { entryById } from '../content/entries';
+import { entryPath } from '../content/profile';
+import '../styles/projects.css';
+const projects = ['umwelt-lab','brain-dj','sona'].map(entryById);
+---
+<section class="works dark" id="work" aria-labelledby="works-title">
+  <h2 id="works-title" class="chapter">Selected works</h2>
+  {projects.map(({title,slug,description,work,date,credit}) =>
+    <article class:list={['work',work]}>
+      <div class="work-word">
+        <p class="meta">{date}</p>
+        <h3><a href={entryPath(slug)}>{title}&nbsp;<Arrow /></a></h3>
+        <p>{description}</p>
+        {credit && <small>{credit}</small>}
+      </div>
+      <div class="work-plate"><Plate work={work!} /></div>
+    </article>
+  )}
+</section>

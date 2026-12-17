@@ -2,6 +2,7 @@
 import Page from '../../layouts/Page.astro';
 import Alignment from '../../components/Alignment.astro';
 import TrailNav from '../../components/TrailNav.astro';
+import Project from '../../components/Project.astro';
 import Related from '../../components/Related.astro';
 import Arrow from '../../components/Arrow.astro';
 import { entries, type Entry } from '../../content/entries';
@@ -17,6 +18,7 @@ const wide = subject === 'attention';
 const back = subject ? (subject === 'speech' ? '/' : '/?subject=' + subject) : '/#archive';
 ---
 <Page title={title} description={description}>
+  {entry.work ? <Project entry={entry} /> :
   <article class:list={['reader', { wide }]} data-entry={entry.slug}>
     <div class="binding" aria-hidden="true">
       <img src="/art/gutter.webp" alt="" width="1024" height="1536" />
@@ -36,5 +38,6 @@ const back = subject ? (subject === 'speech' ? '/' : '/?subject=' + subject) : '
       <Related links={related} />
     </div>
   </article>
+  }
   <TrailNav slug={entry.slug} />
 </Page>

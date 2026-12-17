@@ -1,0 +1,27 @@
+---
+import Pulse from './Pulse.astro';
+import type { Entry } from '../content/entries';
+interface Props { work: NonNullable<Entry['work']>; detail?: boolean }
+const { work, detail = false } = Astro.props;
+const data = {
+  maze: { width: 1536, height: 1024, slice: 800, alt: 'An orange ball among the curved walls of a paper maze.' },
+  headphones: { width: 1254, height: 1254, slice: 720, alt: 'Black and silver headphones with an orange cable.' },
+};
+const asset = work === 'pulse' ? undefined : data[work];
+---
+{asset ?
+  <figure class="plate">
+    <img
+      src={`/art/${work}.webp`}
+      srcset={`/art/${work}-small.webp ${asset.slice}w, /art/${work}.webp ${asset.width}w`}
+      sizes={work === 'maze' && detail ? '(max-width: 760px) 100vw, 120vh' : '(max-width: 760px) 100vw, 55vw'}
+      width={asset.width}
+      height={asset.height}
+      alt={asset.alt}
+      loading={detail ? 'eager' : 'lazy'}
+      decoding="async"
+    />
+    {detail && <figcaption>Editorial illustration</figcaption>}
+  </figure>
+  : <Pulse playable={detail}/>
+}

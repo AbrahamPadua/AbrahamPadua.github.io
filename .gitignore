@@ -1,0 +1,36 @@
+node_modules/
+dist/
+.astro/
+.impeccable/build/
+.impeccable/review/
+.impeccable/*.log
+.cache/
+.env
+.env.*
+!.env.example
+test-results/
+playwright-report/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Local design studies, superseded comps and process notes.
+discovery/round-*.md
+discovery/SEE-ALSO-Review.pdf
+discovery/concepts/*
+!discovery/concepts/name-only/
+discovery/references/**/*.jpg
+discovery/references/**/*.png
+assets/sources/
+assets/plates/*.txt
+
+# Amazon, academic and other source exports are never web content.
+private/
+*.zip
+*.csv
+*.tsv
+*.xlsx
+*.pdf
+!discovery/Abraham-Padua-Design.pdf
+!public/abraham-padua-cv.pdf

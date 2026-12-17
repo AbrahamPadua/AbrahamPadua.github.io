@@ -1,0 +1,21 @@
+# Abraham Padua
+
+Paper Brain is the selected direction. The name stands alone. “See also” belongs beneath an entry and introduces a specific, editable connection.
+
+## Visual contract
+
+[Desktop](discovery/concepts/name-only/E-Paper-brain-footnote.png) · [Phone](discovery/concepts/name-only/E-Paper-brain-mobile.png) · [Open](discovery/concepts/name-only/E-Paper-brain-open.png) · [Reading](discovery/concepts/name-only/E-Paper-brain-interior.png) · [Illustration](discovery/concepts/name-only/E-Paper-brain-visual-attention.png) · [Phone detail](discovery/concepts/name-only/E-Paper-brain-visual-attention-mobile.png)
+
+The sculpture acts as a book. The marker can move to any chapter and has no anatomical significance. On a 1586 × 992 screen the outer margin is 43 px, the name has a 32 px cap height and the three quiet links sit at the right. Leave the left fifth clear for Abraham’s role and interests. The paper occupies roughly two thirds of the width, centered a little right of the midpoint. The subjects sit along the lower edge. At phone widths the light grazes a close crop, with the name and Menu on one line above the bio and large touch targets below the image.
+
+## Type and color
+
+Set the name in Geist semibold, navigation and body in Geist regular. Use Newsreader for the interests, subject names, reading titles and a short italic aside. Reserve IBM Plex Mono for dates and course identifiers. Reading measure is 55–70 characters. Keep a 4 px spacing unit, 16–24 px gaps within a passage, 40–64 px between passages and more room at a change of subject.
+
+Black #000000 holds the sculpture. Warm paper #F5F4F0 and ink #111111 carry the archive. The bookmark, underlines and active controls on black use #FF4D00. For small orange text on paper use #B63800. An underline, shape or word also communicates the selection.
+
+## Reading and motion
+
+One selection moves adjacent sheets. Subtle pointer response, then rest. A change can interrupt the previous selection. Native scrolling separates the pages into the archive, without pinning. Keep project links usable while sheets move. The reader gets a warm, still page with a trace of orange at the bound edge. Keyboard, pointer and touch reach the same links. Give short controls 44 px targets wherever space allows.
+
+Use a still first frame, a reduced-motion path with immediate state changes and the same content without WebGL. No essential gesture. Give the illustration step controls, Align and Reset. Preserve a plain library list and direct links to every entry. Restore selection and reading position on return.

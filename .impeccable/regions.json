@@ -1,0 +1,148 @@
+{
+  "allowUncovered": true,
+  "regions": [
+    {
+      "id": "brain",
+      "kind": "plate",
+      "pixelBox": {
+        "x": 337,
+        "y": 87,
+        "w": 1064,
+        "h": 748
+      },
+      "note": "Side view of a white paper sculpture shaped like a human brain. One orange bookmark protrudes on the left. Jet black background."
+    },
+    {
+      "id": "name",
+      "kind": "text",
+      "pixelBox": {
+        "x": 40,
+        "y": 23,
+        "w": 368,
+        "h": 47
+      },
+      "note": "Abraham Padua"
+    },
+    {
+      "id": "archive",
+      "kind": "control",
+      "pixelBox": {
+        "x": 1170,
+        "y": 29,
+        "w": 98,
+        "h": 36
+      },
+      "note": "Archive text link"
+    },
+    {
+      "id": "research",
+      "kind": "control",
+      "pixelBox": {
+        "x": 1300,
+        "y": 29,
+        "w": 126,
+        "h": 36
+      },
+      "note": "Research text link"
+    },
+    {
+      "id": "contact",
+      "kind": "control",
+      "pixelBox": {
+        "x": 1452,
+        "y": 29,
+        "w": 103,
+        "h": 36
+      },
+      "note": "Contact text link"
+    },
+    {
+      "id": "role",
+      "kind": "text",
+      "pixelBox": {
+        "x": 40,
+        "y": 151,
+        "w": 310,
+        "h": 62
+      },
+      "note": "Undergraduate researcher, then UC San Diego"
+    },
+    {
+      "id": "interests",
+      "kind": "text",
+      "pixelBox": {
+        "x": 40,
+        "y": 230,
+        "w": 322,
+        "h": 83
+      },
+      "note": "The brain, perception and consciousness."
+    },
+    {
+      "id": "footnote",
+      "kind": "control",
+      "pixelBox": {
+        "x": 40,
+        "y": 342,
+        "w": 251,
+        "h": 37
+      },
+      "note": "I really love the brain. text link"
+    },
+    {
+      "id": "follow",
+      "kind": "text",
+      "pixelBox": {
+        "x": 39,
+        "y": 887,
+        "w": 204,
+        "h": 36
+      },
+      "note": "Follow a thought"
+    },
+    {
+      "id": "speech",
+      "kind": "control",
+      "pixelBox": {
+        "x": 524,
+        "y": 884,
+        "w": 114,
+        "h": 41
+      },
+      "note": "Speech subject link"
+    },
+    {
+      "id": "entry",
+      "kind": "control",
+      "pixelBox": {
+        "x": 523,
+        "y": 925,
+        "w": 204,
+        "h": 35
+      },
+      "note": "Independent study text link"
+    },
+    {
+      "id": "music",
+      "kind": "control",
+      "pixelBox": {
+        "x": 833,
+        "y": 883,
+        "w": 101,
+        "h": 41
+      },
+      "note": "Music subject link"
+    },
+    {
+      "id": "attention",
+      "kind": "control",
+      "pixelBox": {
+        "x": 1104,
+        "y": 884,
+        "w": 243,
+        "h": 39
+      },
+      "note": "Visual attention subject link"
+    }
+  ]
+}

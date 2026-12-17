@@ -8,6 +8,7 @@ import chapter from './chapter.glsl?raw';
 import vertexShader from './leaves.vert?raw';
 import fragmentShader from './leaves.frag?raw';
 import { bookmarks, height, width, makeLeaves } from './geometry';
+import { makeSpreads } from './spread';
 import { createLeafMotion } from './leaf-motion';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -48,7 +49,9 @@ export async function mount(
   };
   const open = new Vector3();
   const light = new Vector2();
+  const { texture: spreads, measure } = makeSpreads();
   const uniforms = {
+    uSpreads: { value: spreads },
     uOpen: { value: open }, uChapters: { value: new Vector3(...bookmarks) },
     uScroll: { value: 0 }, uLight: { value: light },
     uPaper: { value: paper }, uFilm: { value: film },
@@ -58,7 +61,7 @@ export async function mount(
   const material = new ShaderMaterial({ uniforms, vertexShader: chapter+'\n'+vertexShader, fragmentShader, side: DoubleSide });
   const volume = new Mesh(geometry, material);
   scene.add(volume);
-  const pages = createLeafMotion(table, edges, compact, uniforms, request);
+  const pages = createLeafMotion(table, edges, compact, uniforms, request, measure);
   volume.add(pages.ribbons);
   let active = true, disposed = false, failed = false, frame = 0;
   let shiftMusic = 0, shiftAttention = 0;
@@ -150,21 +153,16 @@ export async function mount(
       return;
     }
     const box = area.getBoundingClientRect();
-    const x = (e.clientX - box.left) * width / box.width - volume.position.x - motion.x*9;
-    const y = (e.clientY - box.top) * height / box.height + volume.position.y - motion.y*4;
+    const x = (e.clientX - box.left) * width / box.width;
+    const y = (e.clientY - box.top) * height / box.height;
     if (e.pointerType !== 'touch') {
-      mark(Math.hypot((x-780)/652,(y-467)/446)<1.03);
+      mark(Math.hypot((x-volume.position.x-780)/652,(y+volume.position.y-467)/446)<1.03);
     }
     if ((e.target as Element).closest('[data-plate]')) {
       pages.close();
       return;
     }
-    // Coarse inverse for the hit grid. The vertex shader tests actual
-    // projected distance, including the displacement of each chapter.
-    let restX = x - motion.speech * (22+49*motion.spread) * Math.tanh((x - 429) / 54);
-    restX -= motion.music * (54 + 85 * Math.tanh((x - 775) / 130));
-    restX -= motion.attention * (52 + 93 * Math.tanh((x - 1062) / 156));
-    pages.hover(x, y, restX, y, dx, dy);
+    pages.hover(x, y, dx, dy, volume.matrixWorld);
   }
   host.addEventListener('pointermove', point, { passive: true, signal });
   host.addEventListener('pointerdown', point, { passive: true, signal });
@@ -207,7 +205,7 @@ export async function mount(
       gsap.killTweensOf(motion);
       geometry.dispose();
       material.dispose();
-      [paper, film].forEach((t: Texture) => t.dispose());
+      [paper, film, spreads].forEach((t: Texture) => t.dispose());
       renderer.dispose();
       canvas.hidden = true;
       still.style.visibility = '';

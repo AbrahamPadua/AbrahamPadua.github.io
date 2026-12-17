@@ -1,10 +1,11 @@
 import Delaunator from 'delaunator';
 import {
-  BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Mesh,
-  ShaderMaterial, Vector2, Vector4, type IUniform,
+  BufferAttribute, BufferGeometry, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, Mesh, RGBAFormat,
+  ShaderMaterial, Vector2, Vector4, type IUniform, type Matrix4, type Vector3,
 } from 'three';
 import { gsap } from 'gsap';
 import { height, width, makeBinding } from './geometry';
+import type { Measure } from './spread';
 import chapter from './chapter.glsl?raw';
 import vertex from './riffle.vert?raw';
 import fragment from './riffle.frag?raw';
@@ -14,20 +15,27 @@ type Run = {
   x0: number; x1: number; y0: number; y1: number;
 };
 const clamp = (n: number, a: number, b: number) => Math.max(a,Math.min(b,n));
-const cell = 14, stride = Math.ceil(width/cell);
+const cell = 24, stride = Math.ceil(width/cell);
 const bucket = (x: number,y: number) => Math.floor(y/cell)*stride+Math.floor(x/cell);
 
 // Use each traced crest as one continuous rib. Shared triangles connect
 // the neighboring folds. A second set of displaced valley points would
 // cross the next crest in the tight strands of the lower fan.
-function makeRims(table: ArrayBuffer, edges: ArrayBuffer, compact: boolean) {
+function makeRims(table: ArrayBuffer, edges: ArrayBuffer, compact: boolean, measure: Measure) {
   const src = new DataView(edges);
   const num = src.getUint16(2,true);
   if (src.getUint16(0,true)!==1 || !num) throw Error('Missing edge profiles');
   const binding = makeBinding(table);
   const count = (src.byteLength-4-2*num)/5;
   const points = new Float64Array(count*2);
+  // One nearest point for an entire measured edge, updated on pointer
+  // input only. This lets neighboring edges flip at different times.
+  const samples = new Float32Array(num*4);
+  const distances = new Float32Array(num);
+  const contacts = new DataTexture(samples,num,1,RGBAFormat,FloatType);
+  contacts.needsUpdate = true;
   const positions = new Float32Array(count*3);
+  const shifts = new Float32Array(count*10);
   const rim = new Float32Array(count*4);
   const hinge = new Float32Array(count*4);
   const tip = new Float32Array(count*2);
@@ -46,17 +54,17 @@ function makeRims(table: ArrayBuffer, edges: ArrayBuffer, compact: boolean) {
       const b=src.getUint8(offset+5*i+4);
       const left=1.5+(b>>4)*.5, right=1.5+(b&15)*.5;
       const taper=Math.min(1,(i+1)/3,(len-i)/3);
-      const phase=Math.sin(j*3.72)*.85;
       const bin=bucket(x,y);
-      (bins[bin] ??= []).push(x,y,stack,dy/l,-dx/l);
+      (bins[bin] ??= []).push(k);
       const {z,t,index}=binding.trace(x,y);
+      measure(shifts,k,index,t);
       points[2*k]=x; points[2*k+1]=y;
       positions[3*k]=x-width/2;
       positions[3*k+1]=height/2-y;
       positions[3*k+2]=z;
       rim[4*k]=dy/l;
       rim[4*k+1]=-dx/l;
-      rim[4*k+2]=phase;
+      rim[4*k+2]=j;
       rim[4*k+3]=stack;
       hinge[4*k]=index;
       hinge[4*k+1]=t;
@@ -89,6 +97,23 @@ function makeRims(table: ArrayBuffer, edges: ArrayBuffer, compact: boolean) {
     let group=groups.get(id);
     if(!group) { group=[]; groups.set(id,group); }
     group.push(a,b,c);
+  }
+  // Blend into the still silhouette over several folds. Pinning just
+  // one knot can let the following knot overtake it on a very tight turn.
+  for(let a=0;a<count;a++) {
+    if(tip[2*a]!==0) continue;
+    const x=points[2*a], y=points[2*a+1], bin=bucket(x,y);
+    for(let row=-1;row<=1;row++) for(let col=-1;col<=1;col++) {
+      const neighbors=bins[bin+row*stride+col];
+      if(!neighbors) continue;
+      for(const b of neighbors) {
+        if(rim[a*4+3]!==rim[b*4+3] || !tip[2*b]) continue;
+        const d2=(points[2*b]-x)**2+(points[2*b+1]-y)**2;
+        if(d2>=cell*cell) continue;
+        const t=Math.sqrt(d2)/cell;
+        tip[2*b]=Math.min(tip[2*b],t*t*(3-2*t));
+      }
+    }
   }
   const faces=new Uint32Array(triangles.length);
   let n=0;
@@ -124,37 +149,64 @@ function makeRims(table: ArrayBuffer, edges: ArrayBuffer, compact: boolean) {
     if(count) { active.addUpdateRange(0,count); active.needsUpdate=true; }
     mesh.setDrawRange(0,count);
   }
-  function find(x: number,y: number) {
-    if(x<140 || y<8 || x>1450 || y>980) return;
-    const bin=bucket(x,y);
-    let best=15*15;
-    let hit;
-    for (let row=-1;row<=1;row++) for(let col=-1;col<=1;col++){
-      const samples=bins[bin+col+row*stride];
-      if(!samples) continue;
-      for(let n=0;n<samples.length;n+=5) {
-        const d=(samples[n]-x)**2+(samples[n+1]-y)**2;
-        if(d<best) {
-          best=d;
-          hit={stack:samples[n+2],nx:samples[n+3],ny:samples[n+4]};
+  // Find the nearest cut in the displayed sculpture, including the camera
+  // tilt and the current blend between subjects. The spatial index only
+  // shortlists candidates. Using rest coordinates alone missed the fan
+  // where it meets the stem as Music opens.
+  function find(x: number, y: number, camera: Matrix4, open: Vector3, expand: number) {
+    const m = camera.elements;
+    const cx = x-m[12], cy = y+m[13];
+    const reach = open.x*(36+82*expand) + open.y*204 + open.z*238;
+    const left = Math.max(0,Math.floor((cx-reach-128)/cell));
+    const right = Math.min(stride-1,Math.floor((cx+reach*.4+143)/cell));
+    distances.fill(115*115);
+    samples.fill(0);
+    let best = 15*15, hit = -1;
+    for(let row=Math.floor((cy-143)/cell);row<=Math.floor((cy+143)/cell);row++) {
+      for(let col=left; col<=right; col++) {
+        const knots=bins[col+row*stride];
+        if(!knots) continue;
+        for(const k of knots) {
+          const j=k*10;
+          const voice=open.x*(1+shifts[j+9]*expand);
+          const px=positions[k*3]+voice*shifts[j]+open.y*shifts[j+3]+open.z*shifts[j+6];
+          const py=positions[k*3+1]+voice*shifts[j+1]+open.y*shifts[j+4]+open.z*shifts[j+7];
+          const pz=positions[k*3+2]+voice*shifts[j+2]+open.y*shifts[j+5]+open.z*shifts[j+8];
+          const dx=width/2+m[0]*px+m[4]*py+m[8]*pz-cx;
+          const dy=height/2-m[1]*px-m[5]*py-m[9]*pz-cy;
+          const d=dx*dx+dy*dy;
+          const leaf=rim[k*4+2];
+          if(d<distances[leaf]) {
+            distances[leaf]=d;
+            samples[leaf*4]=px;
+            samples[leaf*4+1]=py;
+            samples[leaf*4+2]=pz;
+            samples[leaf*4+3]=1;
+          }
+          if(d<best) { best=d;hit=k; }
         }
       }
     }
-    return hit;
+    if(hit<0) return;
+    contacts.needsUpdate=true;
+    return {
+      x:points[hit*2], y:points[hit*2+1],
+      stack:rim[hit*4+3], nx:rim[hit*4], ny:rim[hit*4+1],
+    };
   }
-  return {mesh,find,neighborhood};
+  return {mesh,find,neighborhood,contacts};
 }
 
 export function createLeafMotion(
   table: ArrayBuffer, edges: ArrayBuffer, compact: boolean,
-  shared: Record<string,IUniform>, request: ()=>void,
+  shared: Record<string,IUniform>, request: ()=>void, measure: Measure,
 ) {
-  const {mesh, find, neighborhood} = makeRims(table,edges,compact);
+  const {mesh, find, neighborhood, contacts} = makeRims(table,edges,compact,measure);
   const hand = new Vector4(-100,-100,0,0), run=new Vector2(), arrival=new Vector2(-800,0);
   const axis = new Vector2(1,0);
   const material = new ShaderMaterial({
     vertexShader:chapter+'\n'+vertex, fragmentShader:fragment,
-    uniforms:{...shared,uHand:{value:hand},uRun:{value:run},uAxis:{value:axis},uArrival:{value:arrival}},
+    uniforms:{...shared,uContacts:{value:contacts},uHand:{value:hand},uRun:{value:run},uAxis:{value:axis},uArrival:{value:arrival}},
     side:DoubleSide,transparent:true,depthWrite:true,forceSinglePass:true,
   });
   const ribbons = new Mesh(mesh,material);
@@ -186,8 +238,8 @@ export function createLeafMotion(
     gsap.fromTo(state,{head:-250},{head:width+250,duration:3.08,ease:'none',
       onUpdate:request,onComplete:()=>{state.arrival=0;request();}});
   }
-  function hover(x: number, y: number, originalX: number, originalY: number, dx: number,dy: number) {
-    const pick=find(originalX,originalY);
+  function hover(x: number, y: number, dx: number, dy: number, camera: Matrix4) {
+    const pick=find(x,y,camera,shared.uOpen.value,shared.uSpeech.value);
     if(!pick){close();return;}
     release?.kill();
     if(state.arrival) {
@@ -200,7 +252,7 @@ export function createLeafMotion(
     if (newArea) axis.set(polarity*pick.nx,polarity*pick.ny);
     turnX(polarity*pick.nx,axis.x); turnY(polarity*pick.ny,axis.y);
     stack=pick.stack;
-    restX=originalX; restY=originalY;
+    restX=pick.x; restY=pick.y;
     if(newArea) {
       inside=true;
       if(dist>135 || stack!==hand.z) state.down=0;
@@ -232,6 +284,7 @@ export function createLeafMotion(
       release?.kill();
       gsap.killTweensOf(state);
       gsap.killTweensOf(axis);
+      contacts.dispose();
       material.dispose();
       mesh.dispose();
     },

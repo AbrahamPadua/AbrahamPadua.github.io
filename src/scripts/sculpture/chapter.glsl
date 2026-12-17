@@ -10,38 +10,16 @@ bool isOpenSeam(float i) {
       || (i == uChapters.y && uOpen.y > .005)
       || (i == uChapters.z && uOpen.z > .005);
 }
-// Open at one seam. The outside leaves travel with the stack, the next
-// six turn more sharply. Both edges stay joined at the lower binding.
-vec3 openBook(float i, float t, float mark, float strength, float span) {
-  float side = step(mark, i);
-  float spread = abs(i - mark + .5) - .5;
-  float edge = 1.0 - smoothstep(0.0, 9.0, spread);
-  float distanceFalloff = exp(-spread * .034);
-  float bend = 1.0 - smoothstep(.1, .88, t);
-  float pull = (side - .41) * (distanceFalloff + .42 * (1.0 - distanceFalloff));
-  // The thin marker in the first chapter has a scalloped edge.
-  if (span < 100.0) {
-    bend = (1.0 - smoothstep(.66, .99, t)) * (.92 + .14 * sin(13.2*t+.7) + .13 * sin(34.*t));
-    pull = (side - .5) * distanceFalloff;
-  } else {
-    bend = (1.0 - smoothstep(.16, .86, t)) * (.94 + .095 * sin(t*17. - 2.) + .023 * sin(t*49.));
-    float curved = .13 + .87 * exp(-spread * .035);
-    pull = (side - .24) * curved;
-    pull += side * curved * (.021 * sin(23. * t) + .12 * sin(6.*t) * t);
-    if (side > .5) bend = mix(bend,.72,smoothstep(8.,36.,spread));
-  }
-  if (span < 100.) {
-    // Pull the Speech marker into a broad illustrated page on discovery.
-    bend *= 1. + 2.65 * uSpeech * (1.-smoothstep(.25,.9,t));
-  }
-  float movement = span * strength * bend;
-  float dip = mark == uChapters.y ? edge * .072 : 0.;
-  return movement * vec3(pull, side * .045 - edge * .01 - dip, edge * .135);
-}
+// The columns are the 127 sheet boundaries. Sample each of the three
+// openings along the curve from the crown to the binding.
+uniform sampler2D uSpreads;
 vec3 movePage(float i, float t) {
-  vec3 a = openBook(i, t, uChapters.x, uOpen.x, 51.);
-  vec3 b = openBook(i, t, uChapters.y, uOpen.y, 219.);
-  vec3 c = openBook(i, t, uChapters.z, uOpen.z, 249.);
+  vec2 size = vec2(textureSize(uSpreads,0));
+  vec2 uv = (vec2(i,t*(size.y/3.-1.))+.5)/size;
+  vec4 speech = texture2D(uSpreads,uv);
+  vec3 a = speech.xyz * uOpen.x * (1.+speech.w*uSpeech);
+  vec3 b = texture2D(uSpreads,uv+vec2(0.,1./3.)).xyz * uOpen.y;
+  vec3 c = texture2D(uSpreads,uv+vec2(0.,2./3.)).xyz * uOpen.z;
   // On departure, separate small gatherings around their lower hinges.
   float packet = floor(i / 18.0);
   float arc = sin(packet * 1.53);

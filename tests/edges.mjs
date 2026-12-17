@@ -27,10 +27,30 @@ try {
     const png = await page.screenshot({scale:'css'});
     return sharp(png).greyscale().raw().toBuffer();
   };
-  const original = await comparison();
+  let original = await comparison();
   const issues=[];
   const fanShift = {speech:0,music:44,attention:63}[subject];
-  for(const [name,u,v] of [['fan',1200+fanShift,712],['above',1180+fanShift,532],['stem',915,816],['fold',582,383]]) {
+  const positions=[['fan',1200+fanShift,712],['above',1180+fanShift,532],['stem',915,816],['fold',582,383]];
+  // Two close presses on opposite sides of the overhanging fold. Its
+  // neighboring stack is inside the brush radius but must stay still.
+  // Retest the inner fan after Music opens and the fan moves sideways.
+  if (!process.argv[3]) positions.push(
+    ['overhang',1215,562,'speech',[1202,616,1234,656]],
+    ['underneath',1215,620,'speech',[1202,527,1234,560]],
+    ['stem-side',930,773,'speech',[975,737,1004,775]],
+    ['fan-side',994,762,'speech',[911,743,939,787]],
+    ['music-inner',1100,708,'music'],
+    ['attention-fan',1215,662,'attention'],
+  );
+  let current=subject;
+  for(const [name,u,v,id=subject,protectedArea] of positions) {
+    if(id!==current) {
+      await page.locator('[data-id='+id+'] .subject-name').tap();
+      await page.locator('[data-subject='+id+']').waitFor();
+      await page.waitForTimeout(1250);
+      current=id;
+      original=await comparison();
+    }
     const cx=x+width*u/1586, cy=y+height*v/992;
     const clip={x:Math.round(cx-158),y:Math.round(cy-133),width:316,height:266};
     await page.screenshot({path:folder+tag+'-'+name+'-off.png',clip});
@@ -38,18 +58,25 @@ try {
     await page.waitForTimeout(840);
     await page.screenshot({path:folder+tag+'-'+name+'-on.png',clip});
     const now=await comparison();
-    let peak=0, changed=0, far=0, distance=0;
+    let peak=0, changed=0, far=0, distance=0, near=0, leaked=0;
     for(let i=0;i<now.length;i++){
       const diff=Math.abs(now[i]-original[i]);
       peak=Math.max(peak,diff);
       if(diff<6)continue;
-      const radius=Math.hypot(i%1586-cx,Math.floor(i/1586)-cy);
+      const sx=i%1586, sy=Math.floor(i/1586);
+      const radius=Math.hypot(sx-cx,sy-cy);
       distance=Math.max(radius,distance);
+      if(radius<13) near++;
       if(radius>92) far++;
+      if(protectedArea) {
+        const [x1,y1,x2,y2]=protectedArea;
+        const px=(sx-x)*1586/width, py=(sy-y)*992/height;
+        if(px>x1 && px<x2 && py>y1 && py<y2) leaked++;
+      }
       changed++;
     }
-    console.log(name,{peak,changed,far,radius:Math.round(distance)});
-    if(peak<14 || changed<75 || far>3) issues.push(name);
+    console.log(name,{peak,changed,near,far,leaked,radius:Math.round(distance)});
+    if(peak<14 || near<16 || changed<75 || far>3 || leaked>0) issues.push(name);
     await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
     await page.waitForTimeout(660);
   }

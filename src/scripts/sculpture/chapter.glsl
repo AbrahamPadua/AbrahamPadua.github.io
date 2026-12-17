@@ -3,6 +3,13 @@ uniform vec3 uOpen;
 uniform vec3 uChapters;
 uniform float uScroll;
 uniform float uSpeech;
+// A closed bookmark is just another sheet. Its fore-edge needs to stay
+// joined as a different chapter pulls the two neighboring pages apart.
+bool isOpenSeam(float i) {
+  return (i == uChapters.x && uOpen.x > .005)
+      || (i == uChapters.y && uOpen.y > .005)
+      || (i == uChapters.z && uOpen.z > .005);
+}
 // Open at one seam. The outside leaves travel with the stack, the next
 // six turn more sharply. Both edges stay joined at the lower binding.
 vec3 openBook(float i, float t, float mark, float strength, float span) {

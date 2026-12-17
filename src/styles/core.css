@@ -55,9 +55,9 @@ img, canvas { display: block; max-width: 100%; }
   height: var(--header); display: flex; justify-content: space-between; align-items: center;
   position: relative; z-index: 5; padding: 0 var(--edge) .3vw; background: #000; color: var(--paper);
 }
-.signature { font: 635 clamp(30px, 2.9vw, 60px)/1.1 var(--sans); letter-spacing: .008em; }
+.signature { font: 620 clamp(30px, 2.9vw, 60px)/1.1 var(--sans); letter-spacing: .018em; }
 .signature a, .primary a, .menu summary { display: flex; align-items: center; min-height: 44px; }
-.primary { display: flex; gap: 2.85vw; font-size: var(--hero-size); letter-spacing: .022em; }
+.primary { display: flex; gap: 2.68vw; font-size: var(--hero-size); letter-spacing: .042em; margin-right: -.24em; }
 .primary a:hover, .menu a:hover { text-decoration: underline var(--fire); text-underline-offset: .24em; }
 .menu { display: none; }
 .menu summary { font-size: clamp(16px, 4vw, 21px); justify-content: flex-end; min-width: 56px; }
@@ -73,7 +73,7 @@ img, canvas { display: block; max-width: 100%; }
 }
 @media (max-width: 760px) {
   :root { --edge: 5.15vw; --header: clamp(56px, 14vw, 80px); --body: clamp(17px, 4vw, 22px); }
-  .signature { font-size: clamp(21px, 6.5vw, 34px); }
+  .signature { font-size: clamp(21px, 6.5vw, 34px); letter-spacing: .008em; }
   .primary { display: none; }
   .menu { display: block; }
 }

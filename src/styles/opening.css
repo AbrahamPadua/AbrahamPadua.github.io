@@ -32,7 +32,7 @@
   --topic: clamp(23px, 2.18vw, 46px);
   --link: clamp(16px, 1.36vw, 28px);
 }
-.follow { justify-self: start; font-size: var(--hero-size); letter-spacing: .025em; }
+.follow { justify-self: start; font-size: var(--hero-size); letter-spacing: .038em; }
 .follow:hover { text-decoration: underline var(--fire); text-underline-offset: .25em; }
 .subject { position: relative; min-width: 0; padding-bottom: calc(var(--link) * 1.31); }
 .subject-name, .subject-link {
@@ -93,9 +93,15 @@
   .sculpture { top: 49%; width: min(194vw, max(590px, 90svh)); }
   .subjects { bottom: 22px; }
 }
-@media (max-width: 760px) and (max-aspect-ratio: 2/3) {
-  .opening[data-subject=music] picture { transform: translateX(calc(-38.7% + 49vw)); }
-  .opening[data-subject=attention] picture { transform: translateX(calc(-57% + 49vw)); }
+/* Page centres in the unstretched plate. The renderer reads these same
+   percentages so its close crop and the links follow the still image. */
+@media (max-width: 760px) and (aspect-ratio < 2/3) {
+  .sculpture { --music-center: 48.74%; --attention-center: 66.96%; }
+  .opening[data-subject=music] .sculpture { --center: var(--music-center); }
+  .opening[data-subject=attention] .sculpture { --center: var(--attention-center); }
+  .opening:is([data-subject=music],[data-subject=attention]) :is(picture,.plate-links) {
+    transform: translateX(calc(10% - var(--center) + 49vw));
+  }
 }
 @media (max-width: 760px) and (min-aspect-ratio: 2/3) {
   .sculpture { width: min(124vw, max(540px, 86svh)); left: 51%; transform: translate(-50%, -50%); }
@@ -123,9 +129,5 @@
 }
 [data-subject=attention] [data-plate=music] {
   clip-path: polygon(41% 6%,49% 6%,49.5% 25%,48% 45%,41% 43%,42% 25%);
-}
-@media (max-width: 760px) and (max-aspect-ratio: 2/3) {
-  .opening[data-subject=music] .plate-links { transform: translateX(calc(-38.7% + 49vw)); }
-  .opening[data-subject=attention] .plate-links { transform: translateX(calc(-57% + 49vw)); }
 }
 .opening[data-departed] .plate-links { display:none; }

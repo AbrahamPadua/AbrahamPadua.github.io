@@ -100,14 +100,19 @@ export async function mount(
     const dpr = Math.min(Math.max(compact ? 1.4 : 1, devicePixelRatio), compact ? 1.55 : 2,
       (compact ? 1250 : 2180) / box.width);
     renderer.setSize(Math.round(box.width * dpr), Math.round(box.height * dpr), false);
-    const center = (innerWidth * .51 - box.x) * width / box.width;
-    const closeUp = innerWidth / box.width < .78;
-    shiftMusic = closeUp ? center - 773 : 0;
-    shiftAttention = closeUp ? center - 1062 : 0;
+    const style = getComputedStyle(area);
+    const offset = (property: string) => {
+      const center = parseFloat(style.getPropertyValue(property));
+      if (!Number.isFinite(center)) return 0;
+      return width * ((innerWidth * .51 - box.x) / box.width - center / 100);
+    };
+    shiftMusic = offset('--music-center');
+    shiftAttention = offset('--attention-center');
     request();
   }
   const observer = new ResizeObserver(resize);
   observer.observe(area);
+  observer.observe(host);
   resize();
 
   const trigger = ScrollTrigger.create({

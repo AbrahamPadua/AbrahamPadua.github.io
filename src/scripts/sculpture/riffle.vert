@@ -20,7 +20,7 @@ void main() {
   float i = floor(hinge.x);
   float t = hinge.y;
   vec3 m = movePage(i,t);
-  bool split = i+1. == uChapters.x || i+1. == uChapters.y || i+1. == uChapters.z;
+  bool split = isOpenSeam(i+1.);
   if(!split) m=mix(m,movePage(i+1.,t),fract(hinge.x));
 
   vec3 p = position + m;

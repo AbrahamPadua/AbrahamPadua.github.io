@@ -1,6 +1,7 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import sharp from 'sharp';
 import { serve } from './serve.mjs';
 
 const { base, close } = await serve();
@@ -170,6 +171,39 @@ test('a phone tap turns pages then releases them, and vertical touch still scrol
   assert.ok((await p.screenshot({clip})).equals(still));
   await swipe(p,[197,568],[196,296]);
   await p.waitForFunction(()=>scrollY>30);
+});
+
+test('a tap on each illustrated page follows its link with and without WebGL', async t=>{
+  for(const pref of [motion, {reducedMotion:'reduce'}]) {
+    const p=await tab(t,'/',{...phone,...pref});
+    for (const [id,x,y,entry] of [
+      ['speech',134,418,'independent-study'],
+      ['music',201,325,'brain-dj'],
+      ['attention',214,362,'visual-attention'],
+    ]) {
+      if (pref===motion) await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+      if (id!=='speech') {
+        await p.locator('[data-id='+id+'] .subject-name').tap();
+        await selected(p,id);
+        if (pref===motion) await p.waitForTimeout(1000);
+        else await p.locator('.sculpture img').evaluate(img=>img.decode());
+      }
+      // Verify the colour under the fingertip as well as the event target.
+      const pixels=await sharp(await p.screenshot({clip:{x:x-24,y:y-24,width:48,height:48}}))
+        .removeAlpha().raw().toBuffer();
+      let orange=0;
+      for(let k=0;k<pixels.length;k+=3) {
+        if(pixels[k]>120 && pixels[k]>1.8*pixels[k+1] && pixels[k+2]<65) orange++;
+      }
+      assert.ok(orange>80,id+' page is away from its tap target');
+      await p.touchscreen.tap(x,y);
+      await p.waitForURL('**/archive/'+entry+'/');
+      if(id!=='attention') {
+        await p.goBack();
+        await selected(p,id);
+      }
+    }
+  }
 });
 
 async function swipe(p, start, end) {

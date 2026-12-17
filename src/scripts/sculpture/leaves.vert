@@ -48,7 +48,7 @@ void main() {
     if (s > -.8) {
       vec3 next = movePage(i + 1., t);
       vec3 gap = next - right;
-      bool seam = i+1. == uChapters.x || i+1. == uChapters.y || i+1. == uChapters.z;
+      bool seam = isOpenSeam(i+1.);
       bool cut = mod(i + 1.,18.) < .5;
       float closed = seam ? 0. : (cut ? 1. - smoothstep(.0,.24,uScroll) : 1.);
       float advance = mix(clamp(s * 11.,0.,1.),1.,closed);

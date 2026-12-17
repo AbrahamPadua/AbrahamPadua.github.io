@@ -1,0 +1,393 @@
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { serve } from './serve.mjs';
+
+const { base, close } = await serve();
+const launch = (...args) => chromium.launch({
+  channel: process.env.BROWSER_CHANNEL || 'chrome',
+  headless: true, args: ['--disable-background-networking', ...args],
+});
+const chrome = await launch('--enable-unsafe-swiftshader');
+const phone = { viewport:{width:390,height:844}, hasTouch:true, isMobile:true };
+const motion = { reducedMotion:'no-preference' };
+const desktop = { viewport:{width:1440,height:900}, reducedMotion:'reduce' };
+const errors = [];
+const heavy = /(three-(?:core|renderer)\.|scene\.|motion\.|relief\.bin|paper\.webp)/;
+after(async () => { await chrome.close(); close(); assert.deepEqual(errors, []); });
+
+async function tab(t, path = '/', options = {}, browser = chrome, before) {
+  const context = await browser.newContext({ ...desktop, ...options });
+  t.after(async () => { await context.close(); });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6500);
+  page.on('pageerror', e => errors.push(t.name+' / '+e.message));
+  page.on('console', m => { if (m.type()==='error') errors.push(t.name+' / '+m.text().slice(0,210)); });
+  page.on('request', req => {
+    if (/^https?:/.test(req.url()) && !req.url().startsWith(base+'/')) errors.push(t.name+' / '+req.url());
+  });
+  if (before) await before(page);
+  await page.goto(base + path);
+  await page.evaluate(() => document.fonts.ready);
+  return page;
+}
+const visible = async (p, selector) => {
+  await p.locator(selector).first().waitFor({state:'visible'});
+};
+const attr = (p, selector, name) => p.locator(selector).getAttribute(name);
+const js3d = p => p.evaluate(() => performance.getEntriesByType('resource').map(e => e.name))
+  .then(urls => urls.filter(s => heavy.test(s)));
+const selected = (p, id) => visible(p, '[data-id='+id+'] .subject-name[aria-current]');
+async function watchGL(page) {
+  // Observe calls crossing the GL boundary without touching the site or shader.
+  await page.addInitScript(() => {
+    window.renderCount = 0;
+    const original = WebGL2RenderingContext.prototype.drawElements;
+    WebGL2RenderingContext.prototype.drawElements = function (...args) {
+      const result = original.apply(this, args);
+      window.renderCount++;
+      return result;
+    };
+  });
+}
+const draws = p => p.evaluate(() => window.renderCount);
+async function rest(p) {
+  for (let tries=0;tries<24;tries++) {
+    const start = await draws(p);
+    await p.waitForTimeout(380);
+    if (start > 0 && await draws(p)===start) return;
+  }
+  assert.fail('the sculpture kept drawing when idle');
+}
+
+test('keyboard, footnote, saved subject, chapter link and browser history', async t => {
+  const p = await tab(t);
+  await p.keyboard.press('Tab');
+  assert.equal(await p.locator(':focus').innerText(),'Skip to content');
+  await p.keyboard.press('Enter');
+  assert.equal(await attr(p,':focus','id'),'main');
+  await p.locator('.note-mark').press('Enter');
+  assert.equal(await attr(p,'.note-mark','aria-expanded'),'false');
+  await p.keyboard.press('Space');
+  await visible(p,'.note');
+  await p.locator('[data-id=speech] .subject-name').press('ArrowRight');
+  await selected(p,'music');
+  assert.equal(new URL(p.url()).searchParams.get('subject'),'music');
+  await p.keyboard.press('ArrowRight');
+  await selected(p,'attention');
+  await p.keyboard.press('Enter');
+  await p.waitForURL('**/archive/visual-attention/');
+  await p.goBack();
+  await selected(p,'attention');
+  assert.equal((await js3d(p)).length,0);
+  await p.locator('[data-id=attention] .subject-name').press('ArrowRight');
+  await selected(p,'speech');
+  assert.equal(new URL(p.url()).searchParams.has('subject'),false);
+  await p.locator('[data-id=speech] .subject-link').click();
+  await p.waitForURL('**/archive/independent-study/');
+});
+
+test('the wave, stationary hover, parallax, release, scroll, idle, motion preference and context loss', async t => {
+  const p = await tab(t, '/', motion, chrome, watchGL);
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  await p.waitForFunction(()=>window.renderCount > 4);
+  await rest(p);
+  const pre = await draws(p);
+  const frame = () => p.screenshot({timeout:20000,clip:{x:465,y:118,width:658,height:427}});
+  const idle = await frame();
+  await p.mouse.move(800,354);
+  await p.waitForTimeout(305);
+  const turning = await frame();
+  assert.ok(!turning.equals(idle));
+  await rest(p);
+  const open = await frame();
+  assert.ok(!open.equals(idle) && !open.equals(turning));
+  assert.ok(await draws(p) >= pre+3);
+  await p.mouse.move(1000,420,{steps:6});
+  await rest(p);
+  assert.ok(!(await frame()).equals(open));
+  await p.mouse.move(60,510);
+  await p.waitForTimeout(800);
+  await p.mouse.wheel(0,290);
+  await p.waitForFunction(()=>scrollY>200);
+  await p.evaluate(()=>window.scrollTo(0,innerHeight*2.5));
+  await rest(p);
+  const quiet = await draws(p);
+  await p.waitForTimeout(450);
+  assert.equal(await draws(p),quiet);
+  await p.evaluate(()=>window.scrollTo(0,0));
+  await p.waitForFunction(n=>window.renderCount>n,quiet);
+  await p.locator('[data-id=music] .subject-name').click();
+  await selected(p,'music');
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await visible(p,'[data-renderer=still] picture');
+  assert.equal(await attr(p,'.sculpture img','src'),'/art/music.webp');
+  assert.ok(await p.locator('.sculpture canvas').isHidden());
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  await visible(p,'[data-renderer=three] canvas');
+  await p.locator('canvas').evaluate(el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+  await visible(p,'[data-renderer=still] picture');
+  await p.locator('[data-id=attention] .subject-name').click();
+  assert.equal(await attr(p,'.sculpture img','src'),'/art/attention.webp');
+});
+
+test('no WebGL keeps all three subjects and avoids the 3D chunks', async t => {
+  const browser = await launch('--disable-webgl');
+  try {
+    const p = await tab(t,'/',motion,browser);
+    assert.equal(await p.evaluate(()=>!!document.createElement('canvas').getContext('webgl2')),false);
+    await p.waitForTimeout(500);
+    for (const id of ['music','attention','speech']) {
+      await p.locator('[data-id='+id+'] .subject-name').click();
+      await selected(p,id);
+      await p.locator('.sculpture img').evaluate(img=>img.decode());
+      assert.equal(await attr(p,'.sculpture img','src'),'/art/'+id+'.webp');
+    }
+    assert.deepEqual(await js3d(p),[]);
+  } finally { await browser.close(); }
+});
+
+test('Save-Data skips the renderer', async t => {
+  const p = await tab(t,'/?subject=music',motion,chrome,async p=>{
+    await p.addInitScript(()=>Object.defineProperty(navigator,'connection',{value:{saveData:true}}));
+  });
+  await selected(p,'music');
+  await p.waitForTimeout(700);
+  assert.deepEqual(await js3d(p),[]);
+});
+
+test('a phone tap turns pages then releases them, and vertical touch still scrolls', async t => {
+  const p = await tab(t,'/',{...phone,...motion},chrome,watchGL);
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:20000});
+  await p.waitForFunction(()=>window.renderCount>3);
+  await rest(p);
+  const clip={x:40,y:265,width:340,height:310};
+  const still = await p.screenshot({clip});
+  await p.touchscreen.tap(201,380);
+  await p.waitForTimeout(450);
+  assert.ok(!(await p.screenshot({clip})).equals(still));
+  await rest(p);
+  assert.ok((await p.screenshot({clip})).equals(still));
+  await swipe(p,[197,568],[196,296]);
+  await p.waitForFunction(()=>scrollY>30);
+});
+
+async function swipe(p, start, end) {
+  const input = await p.context().newCDPSession(p);
+  const dispatch = (type, touchPoints) => input.send('Input.dispatchTouchEvent',{type,touchPoints});
+  await dispatch('touchStart',[{x:start[0],y:start[1]}]);
+  for (let i=1;i<=9;i++) {
+    const phase=.5-.5*Math.cos(Math.PI*i/9);
+    await dispatch('touchMove',[{
+      x:start[0]+(end[0]-start[0])*phase, y:start[1]+(end[1]-start[1])*phase,
+    }]);
+    await p.waitForTimeout(22);
+  }
+  await dispatch('touchEnd',[]);
+  await input.detach();
+}
+
+test('phone navigation, menu dismissal, footnote and chapter links',async t=>{
+  const p=await tab(t,'/',phone);
+  await p.locator('.menu summary').tap();
+  await visible(p,'.menu[open] nav');
+  await p.keyboard.press('Escape');
+  assert.equal(await p.locator('.menu summary').evaluate(el=>el===document.activeElement),true);
+  assert.equal(await p.locator('.menu[open]').count(),0);
+  await p.locator('.note-mark').tap();
+  await visible(p,'.note');
+  await p.locator('.note-mark').tap();
+  assert.equal(await p.locator('.note').isHidden(),true);
+  await p.locator('[data-id=music] .subject-name').tap();
+  await selected(p,'music');
+  await p.locator('[data-id=music] .subject-link').tap();
+  await p.waitForURL('**/archive/brain-dj/');
+  await p.locator('.menu summary').tap();
+  await p.locator('.menu a[href="/#library"]').tap();
+  await p.waitForURL('**/#library');
+  await p.waitForFunction(()=>Math.abs(document.querySelector('#library').getBoundingClientRect().top)<15);
+  assert.equal(await p.locator('.menu[open]').count(),0);
+});
+
+test('library views, back and forward, spine, real cover and linked coursework', async t=>{
+  const p=await tab(t,'/#library');
+  await p.locator('#show-spines').press('Enter');
+  await visible(p,'.spines');
+  await p.locator('.pull').press('End');
+  assert.ok(await p.locator('.pull:focus').count());
+  await p.locator('[data-view=timeline]').click();
+  assert.equal(await p.locator('#books-timeline time').first().getAttribute('datetime'),'2026-12');
+  assert.equal(await p.locator('#books-timeline li').count(),1);
+  await p.locator('[data-view=list]').click();
+  await visible(p,'#books-list');
+  await p.goBack();
+  await visible(p,'#books-timeline');
+  await p.goForward();
+  await visible(p,'#books-list');
+  await p.locator('.book-line a').click();
+  await p.waitForURL('**/library/when-breath-becomes-air/');
+  const cover=await p.locator('.cover img').evaluate(async img=>{
+    await img.decode();
+    return [img.naturalWidth,img.naturalHeight];
+  });
+  assert.deepEqual(cover,[474,700]);
+  await p.locator('a[href="/#course-cogs-107b"]').click();
+  await p.waitForURL('**/#course-cogs-107b');
+  await visible(p,'#course-cogs-107b[open] .course-body');
+  await p.locator('#course-cogs-107b .course-more a').click();
+  await p.waitForURL('**/library/when-breath-becomes-air/');
+  await p.goBack();
+  await visible(p,'#course-cogs-107b[open]');
+});
+
+test('curriculum supports search, filters, clearing, publication status and anchors',async t=>{
+  const p=await tab(t,'/#curriculum');
+  const count=()=>p.locator('.course:visible').count();
+  const toggle=p.locator('.expand-courses');
+  assert.equal(await count(),6);
+  await toggle.click();
+  assert.equal(await count(),await p.locator('.course').count());
+  assert.ok(await count() > 40);
+  await p.locator('select[name=status]').selectOption('Audited');
+  assert.equal(await count(),2);
+  await p.locator('select[name=format]').selectOption('Online');
+  assert.equal(await count(),0);
+  assert.equal(await p.locator('.catalogue-footer [role=status]').innerText(),'No matches');
+  await toggle.click();
+  await p.locator('.find-course input').fill('cs   50');
+  assert.equal(await count(),1);
+  assert.equal(await attr(p,'#course-cs50','data-status'),'Coursework');
+  await p.locator('#course-cs50 summary').press('Space');
+  await visible(p,'#course-cs50[open]');
+  await p.locator('.find-course input').fill('Automation');
+  assert.equal(await count(),1);
+  await p.locator('#course-automation summary').click();
+  assert.equal(await p.locator('#course-automation li').count(),6);
+  await p.locator('.find-course input').fill('nonsense');
+  await p.evaluate(()=>{location.hash='#course-math-109';});
+  await visible(p,'#course-math-109[open]');
+  assert.equal(await p.locator('.find-course input').inputValue(),'');
+  assert.equal(await p.locator('#course-math-109 .course-status').textContent(),'Audited');
+  assert.equal(await p.locator('.course').filter({hasText:/libertarian/i}).count(),0);
+});
+
+test('follow each curated trail to the end and return to the index',async t=>{
+  const p=await tab(t,'/#thoughts');
+  const starters=await p.locator('.thoughts nav > a').evaluateAll(links=>links.map(a=>a.href));
+  assert.equal(starters.length,4);
+  for (const start of starters) {
+    await p.goto(start);
+    const id=new URL(start).searchParams.get('via');
+    const pages=new Set();
+    while(new URL(p.url()).searchParams.has('via')){
+      assert.ok(!pages.has(p.url()) && pages.size<8);
+      pages.add(p.url());
+      const nav=p.locator('.trail-nav:visible');
+      assert.equal(await nav.getAttribute('data-trail'),id);
+      const next=nav.locator('div a').last();
+      const target=await next.evaluate(a=>a.href);
+      await next.click();
+      await p.waitForURL(target);
+    }
+    assert.equal(new URL(p.url()).hash,'#thoughts');
+    assert.equal(pages.size,id==='echolocation'?3:2);
+  }
+});
+
+test('cat frames align by keyboard or mouse, announce bounds and reset', async t=>{
+  const p=await tab(t,'/archive/visual-attention/');
+  const lower=p.locator('.lower');
+  const value=()=>lower.getAttribute('aria-valuenow');
+  assert.equal(await value(),'-2');
+  await lower.press('Home');
+  assert.equal(await value(),'-4');
+  assert.equal(await attr(p,'[data-action=left]','aria-disabled'),'true');
+  await lower.press('End');
+  assert.equal(await value(),'4');
+  await lower.press('ArrowLeft');
+  assert.equal(await value(),'3');
+  await p.locator('[data-action=align]').click();
+  assert.equal(await value(),'0');
+  await p.locator('[data-action=reset]').click();
+  const {x,y,width,height}=await lower.boundingBox();
+  await p.mouse.move(x+width*.28,y+height*.5);
+  await p.mouse.down();
+  await p.mouse.move(x+width*.53,y+height*.5,{steps:6});
+  await p.mouse.up();
+  assert.equal(await value(),'0');
+  await visible(p,'.experiment[data-aligned]');
+});
+
+test('horizontal touch can move the lower film strip',async t=>{
+  const p=await tab(t,'/archive/visual-attention/',phone);
+  const lower=p.locator('.lower');
+  await lower.scrollIntoViewIfNeeded();
+  const {x,y,width,height}=await lower.boundingBox();
+  await swipe(p,[x+width*.14,y+height/2],[x+width*.81,y+height/2]);
+  assert.equal(await lower.getAttribute('aria-valuenow'),'0');
+  // Give Chrome time to finish the drag before starting a distinct tap.
+  await p.waitForTimeout(400);
+  await p.locator('[data-action=reset]').tap();
+  assert.equal(await lower.getAttribute('aria-valuenow'),'-2');
+  await p.locator('[data-action=right]').tap();
+  assert.equal(await lower.getAttribute('aria-valuenow'),'-1');
+});
+
+test('sound only starts on request, stops, completes and respects reduced motion',async t=>{
+  const p=await tab(t,'/archive/sona/',motion);
+  const play=p.locator('.pulse button');
+  const status=p.locator('.pulse [role=status]');
+  const state=()=>attr(p,'.pulse .wave','visibility');
+  assert.equal(await play.textContent(),'Play with sound');
+  assert.equal(await state(),'hidden');
+  await play.click();
+  await p.waitForFunction(()=>document.querySelector('.pulse .wave').getAttribute('visibility')==='visible');
+  assert.match(await status.textContent(),/Playing/);
+  await play.click();
+  assert.equal(await status.textContent(),'Stopped');
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await play.press('Enter');
+  await p.waitForTimeout(420);
+  assert.equal(await state(),'hidden');
+  await p.waitForFunction(()=>document.querySelector('.pulse [role=status]').textContent.includes('Finished'));
+  assert.equal(await play.textContent(),'Play with sound');
+});
+
+test('contact includes the PDF, responsive cat, email fallback, colophon and return',async t=>{
+  const p=await tab(t,'/#contact',phone);
+  const email=await attr(p,'.email','href');
+  assert.match(email,/^mailto:/);
+  // Never write to the real system clipboard in a test.
+  await p.evaluate(()=>{ Object.defineProperty(navigator.clipboard,'writeText',{value:async()=>{throw Error('Denied');}}); });
+  await p.locator('.copy').click();
+  assert.equal(await p.locator('.copy').textContent(),email.slice(7));
+  await p.locator('.cat').tap();
+  assert.equal(await p.locator('.landing').textContent(),'Nailed it.');
+  await p.locator('.cat').tap();
+  assert.equal(await p.locator('.landing').textContent(),'');
+  await p.locator('.colophon summary').tap();
+  await visible(p,'.colophon[open] p');
+  const file=await p.request.get(base+await attr(p,'.contact-line a[href$=pdf]','href'));
+  assert.equal((await file.body()).subarray(0,4).toString(),'%PDF');
+  await p.locator('.closing a[href="#top"]').tap();
+  await p.waitForFunction(()=>scrollY===0);
+});
+
+test('no script still exposes the work, book, courses, topics, menu and links',async t=>{
+  const p=await tab(t,'/',{ ...phone,javaScriptEnabled:false });
+  assert.ok(await p.locator('.sculpture canvas').isHidden());
+  assert.ok(await p.locator('.book-views').isHidden());
+  assert.ok(await p.locator('.course:visible').count()>40);
+  await p.locator('.menu summary').click();
+  await visible(p,'.menu[open] nav');
+  await p.locator('.menu summary').click();
+  await p.locator('.subject[data-id=attention] .subject-name').click();
+  await p.waitForURL('**/archive/visual-attention/');
+  await visible(p,'.related a');
+  assert.ok(await p.locator('.sync-controls').isHidden());
+  await p.goBack();
+  await p.locator('#course-cogs-107b summary').click();
+  await p.locator('#course-cogs-107b .course-more a').click();
+  await p.waitForURL('**/library/when-breath-becomes-air/');
+  await visible(p,'.cover img');
+});

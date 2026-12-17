@@ -11,6 +11,7 @@ export function setupOpening(opening: HTMLElement) {
   const still = opening.querySelector<HTMLImageElement>('.sculpture img')!;
   const canvas = opening.querySelector('canvas')!;
   let indexNow = 0;
+  let expanded = false;
   let sculpture: Sculpture | undefined;
   let inView = false, failed = false, loading = false;
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
@@ -27,6 +28,8 @@ export function setupOpening(opening: HTMLElement) {
     sculpture?.destroy();
     sculpture = undefined;
     opening.dataset.renderer = 'still';
+    expanded = false;
+    opening.removeAttribute('data-expanded');
     poster();
   }
   function unavailable() {
@@ -52,7 +55,7 @@ export function setupOpening(opening: HTMLElement) {
       sculpture = await mount(opening, atStart, gl, unavailable);
       if (reduced.matches || failed) { fallback(); return; }
       sculpture.visible(inView);
-      if (indexNow !== atStart) sculpture.select(indexNow);
+      if (indexNow !== atStart || expanded) sculpture.select(indexNow,expanded);
     } catch (error) {
       if (import.meta.env.DEV) console.warn('Using still artwork', error);
       unavailable();
@@ -76,14 +79,18 @@ export function setupOpening(opening: HTMLElement) {
     note.hidden = !visible;
     footnote.setAttribute('aria-expanded', String(visible));
   }
+  footnote.hidden = false;
   showNote(!compact.matches);
   compact.addEventListener('change', () => showNote(!compact.matches));
   footnote.addEventListener('click', () => showNote(note.hidden));
 
-  function choose(index: number, update = true) {
+  function choose(index: number, update = true, lift = false) {
     const id = subjects[index].id;
     opening.dataset.subject = id;
-    if (index !== indexNow) sculpture?.select(index);
+    const openSpeech = lift && index===0 && !!sculpture;
+    if (index !== indexNow || expanded!==openSpeech) sculpture?.select(index,lift);
+    expanded = openSpeech;
+    opening.toggleAttribute('data-expanded',expanded);
     indexNow = index;
     if (!sculpture) poster();
     names.forEach((name, i) => {
@@ -105,6 +112,45 @@ export function setupOpening(opening: HTMLElement) {
   restore();
   window.addEventListener('pageshow', restore);
   window.addEventListener('popstate', restore);
+  // These are ordinary links over the real paper openings. A passing
+  // pointer doesn't flip chapters. Holding on a bookmark brings it forward.
+  const plates = [...opening.querySelectorAll<HTMLAnchorElement>('[data-plate]')];
+  let hoverTimer = 0;
+  const cancel = () => { clearTimeout(hoverTimer); };
+  plates.forEach((plate,i) => {
+    let touch=false;
+    plate.addEventListener('pointerenter',e=>{
+      touch=e.pointerType==='touch';
+      if(touch || reduced.matches || e.buttons) return;
+      cancel();
+      hoverTimer=window.setTimeout(()=>{
+        if (plate.matches(':hover')) choose(i,false,true);
+      },135);
+    });
+    plate.addEventListener('pointerleave',cancel);
+    plate.addEventListener('pointerdown',e=>{touch=e.pointerType==='touch';});
+    plate.addEventListener('click',event=>{
+      cancel();
+      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      if(touch && indexNow!==i) {
+        event.preventDefault();
+        choose(i,true,true);
+        return;
+      }
+      // Remember this subject on Back without adding a preview to history.
+      choose(i,true,true);
+    });
+  });
+  let active = true;
+  function updateArea() {
+    const ready = window.scrollY < 28;
+    if(ready===active) return;
+    cancel();
+    active=ready;
+    opening.toggleAttribute('data-departed',!ready);
+  }
+  window.addEventListener('scroll',updateArea,{passive:true});
+  updateArea();
   names.forEach((name, i) => {
     name.addEventListener('click', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || i === links.findIndex(link => !link.hidden)) return;

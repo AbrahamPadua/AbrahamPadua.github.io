@@ -6,15 +6,20 @@ import '../styles/opening.css';
 <section class="opening dark" aria-label="Introduction" data-subject="speech">
   <div class="introduction">
     <p class="role">{person.role}<br />{person.school}</p>
-    <p class="interests">The brain, perception<br />and consciousness.<button class="note-mark" type="button" aria-label="Personal footnote" aria-expanded="true" aria-controls="aside-text">*</button></p>
+    <p class="interests">The brain, perception<br />and consciousness.<button class="note-mark" type="button" aria-label="Personal footnote" aria-expanded="true" aria-controls="aside-text" hidden>*</button><span class="print-mark" aria-hidden="true">*</span></p>
     <p class="note" id="aside-text"><span aria-hidden="true">*</span> <em>{person.footnote}</em></p>
   </div>
-  <div class="sculpture" aria-hidden="true">
+  <div class="sculpture">
     <picture>
       <source media="(max-width:540px) and (max-resolution:1.6dppx)" srcset="/art/speech-small.webp" />
       <img src="/art/speech.webp" width="1586" height="992" fetchpriority="high" alt="" />
     </picture>
-    <canvas hidden></canvas>
+    <canvas hidden aria-hidden="true"></canvas>
+    <div class="plate-links">
+      {subjects.map(({id,slug,name,label}) =>
+        <a data-plate={id} tabindex="-1" href={entryPath(slug)} aria-label={name + ' · ' + label}></a>
+      )}
+    </div>
   </div>
   <nav class="subjects" aria-label="Follow a thought">
     <a href="#thoughts" class="follow">Follow a thought</a>

@@ -10,6 +10,7 @@ uniform vec2 uArrival; // x, strength
 varying vec2 vUv;
 varying vec3 vFace;
 varying vec2 vLight;
+varying float vBank;
 
 void main() {
   vec2 n = rim.xy;
@@ -17,6 +18,11 @@ void main() {
   vUv = vec2(edge.x/1586.,1.-edge.y/992.);
   float i = floor(hinge.x);
   float t = hinge.y;
+  // A triangle connecting the two banks of an open cut would stretch a
+  // few millimeters of white paper all the way across the printed sheet.
+  vBank = step(uChapters.x,hinge.x) * step(.005,uOpen.x);
+  float bound = 1.-smoothstep(.12,1.7,abs(hinge.x-uChapters.x));
+  float freedom = 1.-bound*smoothstep(.005,.16,uOpen.x);
   vec3 m = movePage(i,t);
   bool split = isOpenSeam(i+1.);
   if(!split) m=mix(m,movePage(i+1.,t),fract(hinge.x));
@@ -33,7 +39,7 @@ void main() {
   float along = dot(vec2(-axis.y,axis.x),offset);
   float near = 1. - smoothstep(.06,1.,length(vec2(across/70.,along/103.)));
   float isolation = 1.-step(.25,abs(rim.w-uHand.z));
-  float amount = uHand.w * isolation * near;
+  float amount = uHand.w * isolation * near * freedom;
   // Time of release follows the actual crest, including the angle of the fan.
   float tooth = .5 * (hinge.z + hinge.w);
   // One release time per actual cut. Keep its bent ends bound so the
@@ -52,7 +58,7 @@ void main() {
   float press = amount * (.48 + .52*rolled);
   float fan = amount * (9.4 * tanh(d*.123) - uRun.y * 5.4 * rolled);
   float a = (edge.x + m.x - uArrival.x + phase*3.) / 96.;
-  float impulse = exp(-a*a*.52) * uArrival.y;
+  float impulse = exp(-a*a*.52) * uArrival.y * freedom;
   float entry = impulse * sin(a*2.44);
   float lift = tip.x * (press + .20*impulse);
   float turn = tip.x * fan;

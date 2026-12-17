@@ -2,7 +2,9 @@ uniform sampler2D uPaper;
 varying vec2 vUv;
 varying vec3 vFace;
 varying vec2 vLight;
+varying float vBank;
 void main() {
+  if (vBank > .0001 && vBank < .9999) discard;
   float turn = vFace.y;
   float curl = vFace.z;
   float alpha = smoothstep(.005,.23,vLight.x);

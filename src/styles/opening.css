@@ -118,7 +118,12 @@
 [data-subject=speech][data-expanded] [data-plate=speech] { clip-path: polygon(22% 9%,37% 9%,37% 21%,32% 34%,29% 50%,28% 68%,24% 65%,18% 47%,18% 30%); }
 [data-subject=music] [data-plate=music] { clip-path: polygon(41% 4%,54% 3%,57% 13%,57% 34%,49% 52%,46% 69%,42% 62%,41% 44%,40% 29%); }
 [data-subject=attention] [data-plate=attention] { clip-path: polygon(58% 6%,66% 1%,74% 6%,76% 28%,68% 43%,62% 62%,60% 58%,58% 35%); }
-[data-subject=music] [data-plate=attention] { transform: translateX(4%); }
+[data-subject=music] [data-plate=attention] {
+  clip-path: polygon(64% 7%,72% 8%,74% 21%,72% 36%,70% 47%,63% 46%,64% 29%);
+}
+[data-subject=attention] [data-plate=music] {
+  clip-path: polygon(41% 6%,49% 6%,49.5% 25%,48% 45%,41% 43%,42% 25%);
+}
 @media (max-width: 760px) and (max-aspect-ratio: 2/3) {
   .opening[data-subject=music] .plate-links { transform: translateX(calc(-38.7% + 49vw)); }
   .opening[data-subject=attention] .plate-links { transform: translateX(calc(-57% + 49vw)); }

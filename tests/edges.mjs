@@ -17,7 +17,8 @@ try {
   const page = await browser.newPage({viewport:{width:1586,height:992}, hasTouch:true,deviceScaleFactor:1.5});
   page.on('pageerror',console.error);
   page.on('console', m=>{if(['error','warning'].includes(m.type())) console.log(m.text().slice(0,350));});
-  await page.goto(root+'/');
+  const subject = process.argv[3] || 'speech';
+  await page.goto(root+'/?subject='+subject);
   await page.locator('[data-renderer=three] canvas').waitFor({timeout:25000});
   await page.waitForTimeout(3800);
   const {x,y,width,height} = await page.locator('canvas').boundingBox();
@@ -28,7 +29,8 @@ try {
   };
   const original = await comparison();
   const issues=[];
-  for(const [name,u,v] of [['fan',1200,712],['above',1180,532],['stem',915,816],['fold',626,392]]) {
+  const fanShift = {speech:0,music:44,attention:63}[subject];
+  for(const [name,u,v] of [['fan',1200+fanShift,712],['above',1180+fanShift,532],['stem',915,816],['fold',582,383]]) {
     const cx=x+width*u/1586, cy=y+height*v/992;
     const clip={x:Math.round(cx-158),y:Math.round(cy-133),width:316,height:266};
     await page.screenshot({path:folder+tag+'-'+name+'-off.png',clip});

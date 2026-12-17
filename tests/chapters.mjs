@@ -46,5 +46,21 @@ try {
     await page.waitForSelector('[data-subject='+id+']');
     await page.mouse.move(38,88);
   }
+  await canvas.waitFor({timeout:22000});
+  for (const [x,y,id] of [
+    [722,249,'music'],[969,265,'attention'],[723,244,'music'],
+    [527,246,'speech'],[749,240,'music'],[1012,266,'attention'],
+  ]) {
+    await page.mouse.move(x,y,{steps:5});
+    await page.waitForTimeout(920);
+    const selected = await page.locator('.opening').getAttribute('data-subject');
+    const over = await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.dataset.plate,[x,y]);
+    if (selected!==id || over!==id) errors.push({x,y,id,selected,over});
+  }
+  const paused = await page.locator('.opening').getAttribute('data-subject');
+  await page.mouse.move(742,275);
+  await page.mouse.move(1114,558);
+  await page.waitForTimeout(360);
+  assert.equal(await page.locator('.opening').getAttribute('data-subject'),paused);
   assert.deepEqual(errors,[]);
 }finally {await browser.close();server?.close();}

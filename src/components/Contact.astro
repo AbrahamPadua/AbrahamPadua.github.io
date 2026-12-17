@@ -1,0 +1,97 @@
+---
+import { person } from '../content/profile';
+import Arrow from './Arrow.astro';
+const [address, domain] = person.email.split('@');
+---
+<footer class="closing dark" aria-labelledby="contact-title" id="contact">
+  <header>
+    <h2 id="contact-title">Contact</h2>
+    <a class="fold-link" href="#top">Back to top <Arrow direction="up" /></a>
+  </header>
+  <div class="cat-run">
+    <button class="cat" aria-label="Make the cat jump" type="button" hidden>
+      <span class="cat-frame" aria-hidden="true"></span>
+    </button>
+    <em class="landing" aria-live="polite"></em>
+  </div>
+  <a class="email" aria-label={person.email} href={'mailto:' + person.email}><span>{address}@</span>{domain}&nbsp;<Arrow /></a>
+  <div class="contact-line">
+    <nav aria-label="Professional links">
+      <a href={person.github}>GitHub <Arrow /></a>
+      <a href={person.linkedin}>LinkedIn <Arrow /></a>
+      <a href={person.cv}>CV (PDF) <Arrow /></a>
+    </nav>
+    <button class="copy" hidden>Copy email</button>
+    <span class="sr-only" role="status"></span>
+  </div>
+  <details class="colophon">
+    <summary>Colophon <span aria-hidden="true">+</span></summary>
+    <div>
+      <p>Set in Newsreader, Geist, IBM Plex Mono and Noto Sans Tagalog. Built with Astro, TypeScript, Three.js and GSAP.</p>
+      <p>The paper brain opens like a book. Its bookmarks are a way to browse. The images of paper, headphones and one very patient cat are AI-generated illustrations. The book jacket comes from its publisher.</p>
+    </div>
+  </details>
+</footer>
+<script>
+  import { person } from '../content/profile';
+  const copy = document.querySelector<HTMLButtonElement>('.copy')!;
+  const status = document.querySelector<HTMLElement>('.contact-line [role=status]')!;
+  let reset = 0;
+  if (navigator.clipboard?.writeText) {
+    copy.hidden = false;
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(person.email);
+        copy.textContent = 'Copied';
+        status.textContent = 'Email address copied.';
+        clearTimeout(reset);
+        reset = window.setTimeout(() => { copy.textContent = 'Copy email'; status.textContent = ''; }, 2200);
+      } catch {
+        copy.textContent = person.email;
+        status.textContent = 'Select the address to copy it.';
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        const range = document.createRange();
+        range.selectNodeContents(copy);
+        selection?.addRange(range);
+      }
+    });
+  }
+
+  const cat = document.querySelector<HTMLButtonElement>('.cat')!;
+  const landing = document.querySelector<HTMLElement>('.landing')!;
+  const quiet = matchMedia('(prefers-reduced-motion: reduce)');
+  cat.hidden = false;
+  let home = true, running = false;
+  function pose(n: number, x: number) {
+    cat.style.setProperty('--col', String(n % 4));
+    cat.style.setProperty('--row', String(Math.floor(n / 4)));
+    cat.style.setProperty('--x', String(x));
+  }
+  // The eight distinct exposures of the cat are the same ones in Project Aria.
+  cat.addEventListener('click', () => {
+    if (running) return;
+    if (!home) {
+      landing.textContent = '';
+      pose(0, 0);
+      home = true;
+      return;
+    }
+    const finish = () => {
+      pose(7,1);
+      landing.textContent = 'Nailed it.';
+      running = false;
+      home = false;
+    };
+    if (quiet.matches) { finish(); return; }
+    running = true;
+    const start = performance.now();
+    function advance(now: number) {
+      const t = (now - start) / 660;
+      if (t >= 1 || quiet.matches) { finish(); return; }
+      pose(Math.min(7, Math.floor(t * 8)), t);
+      requestAnimationFrame(advance);
+    }
+    requestAnimationFrame(advance);
+  });
+</script>

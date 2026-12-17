@@ -1,0 +1,17 @@
+---
+import Page from '../layouts/Page.astro';
+import Arrow from '../components/Arrow.astro';
+---
+<Page title="Page not found" description="Return to Abraham Padua’s archive." noindex>
+  <div class="missing">
+    <p>404</p>
+    <h1>Page missing.</h1>
+    <a class="underline" href="/#archive">Return to the archive <Arrow /></a>
+  </div>
+</Page>
+<style>
+  .missing { padding: 13vh var(--edge); background: var(--paper); min-height: calc(100svh - var(--header)); }
+  p { font: 400 var(--body)/1 var(--mono); }
+  h1 { font: 400 12vw/1 var(--serif); letter-spacing: -.03em; margin: .28em 0; }
+  a { font-size: var(--small); }
+</style>

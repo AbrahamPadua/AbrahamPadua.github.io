@@ -1,0 +1,51 @@
+---
+import { interests, appointments, toolbox } from '../content/experience';
+import { person, entryPath } from '../content/profile';
+import Arrow from './Arrow.astro';
+import '../styles/experience.css';
+---
+<section class="research sheet" id="research" aria-labelledby="research-title">
+  <div class="research-title">
+    <h2 id="research-title" class="chapter">Research</h2>
+    <a href={person.cv} class="fold-link underline">CV (PDF) <Arrow /></a>
+  </div>
+  <div class="interests-line">
+    <h3>Research interests</h3>
+    <p>{interests}</p>
+  </div>
+  <div class="appointments">
+    {appointments.map(({ lab, role, date, title, slug, words }) =>
+      <article>
+        <div><p>{role}</p><p class="meta">Since {date}</p></div>
+        <div>
+          <h3>{lab}</h3>
+          <p>{words}</p>
+          <a href={entryPath(slug)} class="fold-link underline">{title} <Arrow /></a>
+        </div>
+      </article>
+    )}
+  </div>
+  <div class="materials">
+    <h3>Materials</h3>
+    <div>
+      <a href={entryPath('gazeagent')}>GazeAgent&nbsp;<Arrow /></a>
+      <span>Under review · CHI 2027</span>
+    </div>
+    <div>
+      <a href={entryPath('brain-dj')}>Brain DJ Interface&nbsp;<Arrow /></a>
+      <span>Poster · CNTC 2026</span>
+    </div>
+  </div>
+</section>
+<section class="toolbox sheet" id="toolbox" aria-labelledby="toolbox-title">
+  <h2 class="chapter" id="toolbox-title">Toolbox</h2>
+  <dl>
+    {toolbox.map(({ area, tools, slug, link }) =>
+      <div>
+        <dt>{area}</dt>
+        <dd>{tools}</dd>
+        {slug && <dd><a class="fold-link underline" href={entryPath(slug)}>{link} <Arrow /></a></dd>}
+      </div>
+    )}
+  </dl>
+</section>

@@ -1,0 +1,94 @@
+.research { padding-block: clamp(76px,8.8vw,206px) clamp(66px,9vw,200px); }
+.research-title, .closing header, .contact-line, .colophon summary { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; }
+.research-title .chapter { font-size: clamp(72px,10.75vw,220px); }
+.research-title { padding-bottom: 5vw; border-bottom: 1.5px solid var(--ink); }
+.interests-line, .appointments article, .materials { display: grid; grid-template-columns: 32.3% 1fr; align-items: baseline; }
+.interests-line { padding-block: 4.7vw 6.3vw; }
+.interests-line h3, .appointments article > div:first-child, .materials h3 { font-size: var(--small); line-height: 1.32; }
+.interests-line p { font: 390 clamp(36px,4.1vw,98px)/1.1 var(--serif); letter-spacing: -.023em; text-wrap: pretty; max-width: 30ch; }
+.appointments article { border-top: 1px solid var(--rule); padding-block: 3vw 3.75vw; }
+.appointments article > div:first-child { padding-right: 1.15em; }
+.appointments .meta { margin-top: .65em; color: var(--quiet); }
+.appointments h3 { font: 416 clamp(34px,3.5vw,76px)/1.07 var(--serif); letter-spacing: -.024em; max-width: 30ch; text-wrap: balance; }
+.appointments h3 + p { margin-block: 1.02em .8em; max-width: 56ch; font-size: var(--body); line-height: 1.47; }
+.materials { grid-template-columns: 32.3% 1fr 1fr; border-top: 1.5px solid var(--ink); padding-top: 2.5vw; }
+.materials a { min-height: 44px; display: inline-block; font: 406 clamp(26px,2.52vw,52px)/1.25 var(--serif); letter-spacing: -.02em; }
+.materials a:hover { text-decoration: underline var(--rust) .055em; text-underline-offset: .18em; }
+.materials span { display: block; font-size: var(--caption); color: var(--quiet); }
+.materials .arrow { width: .72em; height: .72em; vertical-align: .04em; }
+.toolbox { padding-block: clamp(48px,4vw,86px) clamp(78px,11vw,240px); }
+.toolbox dl { margin-top: clamp(38px,4vw,92px); border-block: 1px solid var(--ink); }
+.toolbox dl > div { display: grid; grid-template-columns: 27% 50% auto; padding-block: 1.65vw; align-items: baseline; }
+.toolbox dl > div + div { border-top: 1px solid var(--rule); }
+.toolbox dt { font: 407 clamp(25px,2.45vw,56px)/1.1 var(--serif); letter-spacing: -.02em; }
+.toolbox dd { font-size: var(--small); line-height: 1.5; }
+.toolbox dd + dd { justify-self: end; }
+.closing {
+  display: flex; flex-direction: column; min-height: min(100svh,80vw);
+  padding: clamp(50px,6vw,137px) var(--edge) clamp(32px,4.4vw,103px); overflow: clip;
+}
+.closing header h2 { font-size: var(--body); font-weight: 525; }
+.closing .fold-link,.closing nav a,.closing .copy { min-height: 44px; display: inline-flex; gap: .28em; align-items: center; font-size: var(--small); }
+.closing :is(.fold-link,nav a,.copy,summary):hover { text-decoration: underline var(--fire) .07em; text-underline-offset: .27em; }
+.cat-run { --cat: clamp(88px,13vw,235px); position: relative; height: calc(var(--cat)*1.44); margin-top: auto; }
+.cat {
+  position: absolute; width: var(--cat); height: var(--cat); bottom: -21%; mix-blend-mode: screen;
+  left: 0; transform: translateX(calc(var(--x,0) * min(43vw,580px)));
+}
+.cat-frame {
+  position: absolute; inset: 0; overflow: clip;
+  mask-image: radial-gradient(ellipse at center, black 55%, transparent 75%);
+}
+.cat-frame::before {
+  content: ''; position: absolute; top: calc(var(--row,0)*-100%); left: calc(var(--col,0)*-100%);
+  width: 400%; height: 200%; background: url('/art/leap.webp') center / 100% 100% no-repeat;
+}
+.landing { position: absolute; left: min(43vw,580px); bottom: 62%; font: italic 380 clamp(20px,2vw,42px)/1 var(--serif); }
+.closing .email {
+  display: inline-block; align-self: start; font: 391 10.58vw/1 var(--serif); letter-spacing: -.032em;
+  margin-bottom: .32em; margin-left: -.035em; white-space: nowrap;
+}
+.email .arrow { width: .62em; height: .62em; vertical-align: .04em; transition: transform .35s var(--ease); color: var(--fire); }
+.email:hover .arrow { transform: translate(.09em,-.09em); }
+.contact-line { margin-bottom: 6.8vw; }
+.colophon { margin-top: auto; }
+.contact-line nav { display: flex; flex-wrap: wrap; column-gap: 2.5em; align-items: center; }
+.contact-line a .arrow { width: .9em; height: .9em; }
+.copy { text-decoration: underline; text-underline-offset: .22em; }
+.colophon { border-top: 1px solid #686864; font-size: var(--small); }
+.colophon summary { align-items: center; padding: .9em 0; min-height: 52px; }
+.colophon summary span { font-size: 1.4em; line-height: 1; }
+.colophon[open] summary span { transform: rotate(45deg); }
+.colophon div { display: grid; grid-template-columns: 35% 46%; gap: 9%; margin-block: 1em 1.65em; color: #c4c3c1; }
+@media (max-width: 1000px) {
+  .toolbox dl > div { grid-template-columns: 29% 44% auto; padding-block: 22px; }
+  .toolbox dt { padding-right: .75em; }
+}
+@media (max-width: 760px) {
+  .research-title { padding-bottom: 30px; }
+  .research-title .chapter { font-size: clamp(48px,12vw,77px); }
+  .research-title .fold-link { font-size: 15px; }
+  .interests-line, .appointments article, .materials { grid-template-columns: 1fr; gap: 22px; }
+  .interests-line { padding-block: 31px 46px; }
+  .interests-line p { font-size: clamp(29px,7.5vw,48px); }
+  .appointments article { padding-block: 32px; }
+  .appointments article > div:first-child { padding: 0; }
+  .appointments .meta { margin-top: 6px; }
+  .appointments h3 { font-size: clamp(30px,7.9vw,50px); }
+  .appointments h3 + p { margin-block: .91em .56em; }
+  .materials { padding-top: 28px; gap: 26px; }
+  .materials a { font-size: 29px; }
+  .toolbox dl > div { grid-template-columns: 1fr; gap: 12px; padding-block: 26px; }
+  .toolbox dd + dd { justify-self: start; }
+  .toolbox dt { font-size: 30px; }
+  .contact-line { flex-wrap: wrap; margin-bottom: 44px; gap: 0; }
+  .contact-line nav { column-gap: clamp(14px,5vw,28px); width: 100%; }
+  .contact-line nav a { font-size: clamp(14px,3.9vw,20px); }
+  .closing .copy { font-size: 14px; }
+  .closing { min-height: 100svh; }
+  .closing .email { font-size: 18.25vw; line-height: 1.09; margin-block: 0 .7em; letter-spacing: -.03em; }
+  .closing .email > span { display: block; }
+  .cat-run { height: calc(var(--cat)*1.86); }
+  .landing { bottom: 51%; }
+  .colophon div { grid-template-columns: 1fr; gap: 1.1em; }
+}

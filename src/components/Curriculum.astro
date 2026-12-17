@@ -1,0 +1,60 @@
+---
+import { courses, formats, statuses } from '../content/courses';
+import Arrow from './Arrow.astro';
+import '../styles/courses.css';
+---
+<section class="curriculum sheet" id="curriculum" aria-labelledby="curriculum-heading">
+  <header>
+    <h2 id="curriculum-heading" class="chapter">Curriculum</h2>
+    <p>Courses, seminars and independent study</p>
+  </header>
+  <div class="catalogue-controls" hidden>
+    <label class="find-course">
+      <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.55" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M15.5 15.5L22 22"/></svg>
+      <input type="search" autocomplete="off" placeholder="Find a course" aria-label="Find a course" />
+    </label>
+    <label>
+      <span class="sr-only">Course format</span>
+      <select name="format">
+        <option value="">All formats</option>
+        {formats.map(item => <option value={item}>{item}</option>)}
+      </select><Arrow direction="down" />
+    </label>
+    <label>
+      <span class="sr-only">Course status</span>
+      <select name="status">
+        <option value="">All statuses</option>
+        {statuses.map(item => <option value={item}>{item}</option>)}
+      </select><Arrow direction="down" />
+    </label>
+  </div>
+  <div class="rows">
+    {courses.map(course => (
+      <details class="course" id={'course-' + course.id} data-format={course.format} data-status={course.status}
+        data-featured={course.featured} data-independent={course.id === 'cogs-199' || course.status === 'Independent study'}>
+        <summary>
+          <span class="mono">{course.code && course.code !== course.title ? course.code : course.format}</span>
+          <span class="course-name">{course.title}</span>
+          <span class="course-status">{course.status}</span>
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke-width="1.6" stroke="currentColor"><path d="M2 12h20" /><path class="stroke" d="M12 2v20" /></svg>
+        </summary>
+        <div class="course-body">
+          <p>{course.provider}</p>
+          {course.kind && <p>{course.kind}</p>}
+          {course.when && <p class="term">{course.when}</p>}
+          {course.parts && <ol>{course.parts.map(part => <li>{part}</li>)}</ol>}
+          {course.related &&
+            <p class="course-more">See also <a class="underline" href={course.related.href}>{course.related.label}&nbsp;<Arrow /></a></p>}
+        </div>
+      </details>
+    ))}
+  </div>
+  <div class="catalogue-footer" hidden>
+    <span class="meta" role="status" aria-live="polite"></span>
+    <button type="button" class="expand-courses underline">Full catalogue</button>
+  </div>
+</section>
+<script>
+  import { catalogue } from '../scripts/catalogue';
+  catalogue(document.querySelector<HTMLElement>('.curriculum')!);
+</script>

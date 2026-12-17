@@ -247,18 +247,27 @@ test('library views, back and forward, spine, real cover and linked coursework',
   const p=await tab(t,'/#library');
   await p.locator('#show-spines').press('Enter');
   await visible(p,'.spines');
-  await p.locator('.pull').press('End');
-  assert.ok(await p.locator('.pull:focus').count());
+  const shelf=p.locator('.pull');
+  await shelf.first().press('End');
+  assert.ok(await shelf.last().evaluate(el=>el===document.activeElement));
+  const books=await shelf.evaluateAll(links=>links.map(a=>a.href).sort());
   await p.locator('[data-view=timeline]').click();
-  assert.equal(await p.locator('#books-timeline time').first().getAttribute('datetime'),'2026-12');
-  assert.equal(await p.locator('#books-timeline li').count(),1);
+  const timeline=await p.locator('#books-timeline li').evaluateAll(items=>items.map(li=>({
+    href:li.querySelector('a').href, month:li.querySelector('time').dateTime,
+  })));
+  const dates=timeline.map(event=>event.month);
+  assert.deepEqual(dates,[...dates].sort().reverse());
+  assert.deepEqual([...new Set(timeline.map(event=>event.href))].sort(),books);
+  assert.ok(timeline.some(event=>event.href.endsWith('/when-breath-becomes-air/') && event.month==='2026-12'));
   await p.locator('[data-view=list]').click();
   await visible(p,'#books-list');
   await p.goBack();
   await visible(p,'#books-timeline');
   await p.goForward();
   await visible(p,'#books-list');
-  await p.locator('.book-line a').click();
+  const list=p.locator('.book-line a');
+  assert.deepEqual(await list.evaluateAll(links=>links.map(a=>a.href).sort()),books);
+  await p.locator('.book-line a[href="/library/when-breath-becomes-air/"]').click();
   await p.waitForURL('**/library/when-breath-becomes-air/');
   const cover=await p.locator('.cover img').evaluate(async img=>{
     await img.decode();

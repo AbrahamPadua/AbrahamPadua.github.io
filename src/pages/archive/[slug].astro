@@ -1,9 +1,10 @@
 ---
 import Page from '../../layouts/Page.astro';
 import Alignment from '../../components/Alignment.astro';
+import TrailNav from '../../components/TrailNav.astro';
+import Related from '../../components/Related.astro';
 import Arrow from '../../components/Arrow.astro';
 import { entries, type Entry } from '../../content/entries';
-import { entryPath } from '../../content/profile';
 import '../../styles/reading.css';
 
 export function getStaticPaths() {
@@ -32,15 +33,8 @@ const back = subject ? (subject === 'speech' ? '/' : '/?subject=' + subject) : '
         {paragraphs?.map((p) => <p class="passage">{p}</p>)}
       </div>
       {wide && <Alignment />}
-      <nav class="related" aria-label="Related entries">
-        <span>See also</span>
-        {related.map((link) => (
-          <a href={entryPath(link.slug)}>
-            <span>{link.label}&nbsp;<Arrow /></span>
-            {link.code && <span class="stamp">{link.code}</span>}
-          </a>
-        ))}
-      </nav>
+      <Related links={related} />
     </div>
   </article>
+  <TrailNav slug={entry.slug} />
 </Page>

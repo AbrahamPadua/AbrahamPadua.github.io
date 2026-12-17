@@ -1,0 +1,49 @@
+---
+import { trails } from '../content/trails';
+import { monthName, snapshot } from '../content/current';
+import Arrow from './Arrow.astro';
+import '@fontsource/noto-sans-tagalog/tagalog-400.css';
+import '../styles/archive.css';
+const sections = [
+  ['Currently','currently'], ['Library','library'], ['Curriculum','curriculum'],
+  ['Selected works','work'], ['Research','research'], ['Toolbox','toolbox'],
+];
+---
+<section class="archive-intro sheet" id="archive" aria-labelledby="archive-title">
+  <div class="archive-heading">
+    <h2 id="archive-title">Archive</h2>
+    <nav class="index-list" aria-label="Archive contents">
+      {sections.map(([label, id]) => <a href={'#' + id}>{label}<Arrow direction="down" /></a>)}
+    </nav>
+  </div>
+  <div class="mind">
+    <figure>
+      <span lang="tl-Tglg" aria-hidden="true">ᜂᜆᜃ᜔</span>
+      <figcaption><i lang="tl">Utak</i> &nbsp; / &nbsp; Brain</figcaption>
+    </figure>
+    <p>It amazes me that a <span>three-pound</span> piece of biology can form words, let alone be <em>conscious</em> and understand the universe and itself.</p>
+  </div>
+</section>
+<section class="now sheet" id="currently" aria-labelledby="now-title">
+  <div>
+    <h2 id="now-title" class="chapter">Currently</h2>
+    <time datetime={snapshot.month} class="meta">{monthName(snapshot.month)}</time>
+  </div>
+  <dl>
+    {snapshot.items.map(item =>
+      <div><dt>{item.label}</dt><dd><a href={item.href}>{item.title}&nbsp;<Arrow /></a><small>{item.detail}</small></dd></div>
+    )}
+  </dl>
+</section>
+<section id="thoughts" class="thoughts sheet" aria-labelledby="thoughts-title">
+  <h2 id="thoughts-title" class="chapter">Follow a <em>thought</em></h2>
+  <nav aria-label="Curated trails">
+    {trails.map(trail => (
+      <a href={trail.steps[0].href}>
+        <h3>{trail.title}</h3>
+        <span>{trail.steps.map((step,i) => <Fragment>{i !== 0 && <Arrow direction="forward" />}<span>{step.label}</span></Fragment>)}</span>
+        <Arrow />
+      </a>
+    ))}
+  </nav>
+</section>

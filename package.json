@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.12.0" },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
@@ -15,12 +17,15 @@
     "@fontsource-variable/geist": "5.3.1",
     "@fontsource-variable/newsreader": "5.3.1",
     "@fontsource/ibm-plex-mono": "5.3.2",
+    "@fontsource/noto-sans-tagalog": "5.3.1",
     "astro": "6.4.8",
     "gsap": "3.15.1",
     "three": "0.187.0"
   },
   "overrides": {
-    "astro": { "unifont": "0.7.4" }
+    "astro": {
+      "unifont": "0.7.4"
+    }
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",

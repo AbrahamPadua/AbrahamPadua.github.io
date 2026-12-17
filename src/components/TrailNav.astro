@@ -1,0 +1,51 @@
+---
+import { trails } from '../content/trails';
+import Arrow from './Arrow.astro';
+interface Props { slug: string }
+const { slug } = Astro.props;
+---
+{trails.map(({id, title, steps}) => {
+  const index = steps.findIndex(step => step.slug === slug);
+  if (index < 0) return null;
+  const previous = steps[index - 1], next = steps[index + 1];
+  return (
+    <nav aria-label={title + ' trail'} class="trail-nav dark" hidden data-trail={id}>
+      <a href="/#thoughts" class="exit-path">All trails</a>
+      <p>{title} <span>{index+1} / {steps.length}</span></p>
+      <div>
+        {previous && <a href={previous.href}><Arrow direction="back" /> <span>{previous.label}</span></a>}
+        <a href={next?.href ?? '/#thoughts'}>{next?.label ?? 'Follow another thought'} <Arrow direction="forward" /></a>
+      </div>
+    </nav>
+  );
+})}
+<script>
+  function route() {
+    const trail = new URLSearchParams(location.search).get('via');
+    for (const bar of document.querySelectorAll<HTMLElement>('.trail-nav')) {
+      bar.hidden = trail !== bar.dataset.trail;
+      if (!bar.hidden) {
+        for (const link of document.querySelectorAll<HTMLAnchorElement>('.related a')) {
+          const match = Array.from(bar.querySelectorAll('a')).find(step => step.pathname === link.pathname);
+          if (match) link.href = match.href;
+        }
+      }
+    }
+  }
+  route();
+  window.addEventListener('pageshow', route);
+</script>
+<style>
+  .trail-nav { padding: 1.4rem var(--edge); display: flex; align-items: center; gap: 4.1vw; font-size: var(--small); }
+  .trail-nav p { color: #ddd; }
+  .trail-nav p span { margin-left: 1.1em; font: 400 var(--caption)/1 var(--mono); color: #ff8c58; }
+  .trail-nav div { display: flex; margin-left: auto; gap: 4vw; }
+  .trail-nav a { min-height: 44px; display: flex; gap: .5em; align-items: center; }
+  .trail-nav a:hover { text-decoration: underline var(--fire); text-underline-offset: .18em; }
+  .exit-path { text-decoration: underline; text-underline-offset: .18em; }
+  @media(max-width:960px) {
+    .trail-nav { flex-wrap: wrap; gap: 20px; justify-content: space-between; }
+    .trail-nav div { width: 100%; justify-content: space-between; }
+    .trail-nav div a:last-child { margin-left: auto; text-align: right; }
+  }
+</style>

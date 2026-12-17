@@ -1,0 +1,16 @@
+---
+import type { Entry } from '../content/entries';
+import { entryPath } from '../content/profile';
+import Arrow from './Arrow.astro';
+interface Props { links: Entry['related'] }
+const { links } = Astro.props;
+---
+<nav class="related" aria-label="Related entries">
+  <span>See also</span>
+  {links.map((link) => (
+    <a href={entryPath(link.slug)}>
+      <span>{link.label}&nbsp;<Arrow /></span>
+      {link.code && <span class="stamp">{link.code}</span>}
+    </a>
+  ))}
+</nav>

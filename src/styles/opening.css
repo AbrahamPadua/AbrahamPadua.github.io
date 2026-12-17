@@ -93,6 +93,10 @@
   .sculpture { top: 49%; width: min(194vw, max(590px, 90svh)); }
   .subjects { bottom: 22px; }
 }
+@media (max-width: 760px) and (max-aspect-ratio: 2/3) {
+  .opening[data-subject=music] picture { transform: translateX(calc(-38.7% + 49vw)); }
+  .opening[data-subject=attention] picture { transform: translateX(calc(-57% + 49vw)); }
+}
 @media (max-width: 760px) and (min-aspect-ratio: 2/3) {
   .sculpture { width: min(124vw, max(540px, 86svh)); left: 51%; transform: translate(-50%, -50%); }
   .interests { margin-top: 16px; }

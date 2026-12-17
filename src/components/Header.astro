@@ -1,0 +1,37 @@
+---
+import { person } from '../content/profile';
+interface Props { home: boolean }
+const { home } = Astro.props;
+const Name = home ? 'h1' : 'div';
+const main = [['Archive', 'archive'], ['Research','research'], ['Contact','contact']];
+const all = [['Home','top'], ['Archive','archive'], ['Currently','currently'], ['Library','library'], ['Curriculum','curriculum'], ['Selected works','work'], ['Research','research'], ['Toolbox','toolbox'], ['Contact','contact']];
+---
+<header class="masthead" id="top">
+  <Name class="signature"><a href="/">{person.name}</a></Name>
+  <nav class="primary" aria-label="Main">
+    {main.map(([label,id]) => <a href={`/#${id}`}>{label}</a>)}
+  </nav>
+  <details class="menu">
+    <summary><span>Menu</span><span>Close</span></summary>
+    <nav aria-label="All sections">
+      {all.map(([label,id]) => <a href={`/#${id}`}>{label}</a>)}
+      <a href={person.cv}>CV</a>
+    </nav>
+  </details>
+</header>
+<script>
+  const menu = document.querySelector<HTMLDetailsElement>('.menu')!;
+  const toggle = menu.querySelector('summary')!;
+  document.addEventListener('keydown', (event) => {
+    if (menu.open && event.key === 'Escape') { menu.open = false; toggle.focus(); }
+  });
+  const closeAway = (event: Event) => {
+    if (menu.open && !menu.contains(event.target as Node)) menu.open = false;
+  };
+  document.addEventListener('focusin', closeAway);
+  document.addEventListener('click', (event) => {
+    closeAway(event);
+    if ((event.target as Element).closest('.menu a')) menu.open = false;
+  });
+  window.addEventListener('pageshow', () => { menu.open = false; });
+</script>

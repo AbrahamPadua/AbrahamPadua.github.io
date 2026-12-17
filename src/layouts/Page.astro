@@ -1,0 +1,39 @@
+---
+import '@fontsource-variable/geist/wght.css';
+import '@fontsource-variable/newsreader/standard.css';
+import '@fontsource-variable/newsreader/standard-italic.css';
+import '@fontsource/ibm-plex-mono/latin-400.css';
+import '../styles/core.css';
+import { person } from '../content/profile';
+import Header from '../components/Header.astro';
+interface Props { title?: string; description?: string; noindex?: boolean }
+const { title, description = 'Abraham Padua, undergraduate researcher at UC San Diego. The brain, perception and consciousness. Research, software and an archive of what I’m learning.', noindex } = Astro.props;
+const heading = title ? title + ' · ' + person.name : person.name;
+const canonical = Astro.site && new URL(Astro.url.pathname, Astro.site).href;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{heading}</title>
+    <meta name="description" content={description} />
+    <meta name="author" content={person.name} />
+    <meta name="theme-color" content="#000000" />
+    <meta property="og:type" content={title ? 'article' : 'website'} />
+    <meta property="og:title" content={heading} />
+    <meta property="og:description" content={description} />
+    {canonical && <link rel="canonical" href={canonical} />}
+    {canonical && <meta property="og:url" content={canonical} />}
+    {Astro.site && <meta property="og:image" content={new URL('/art/brain.webp', Astro.site).href} />}
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="icon" href="/bookmark.svg" type="image/svg+xml" />
+    <slot name="head" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <Header home={!title} />
+    <main id="main" tabindex="-1"><slot /></main>
+    <slot name="after" />
+  </body>
+</html>

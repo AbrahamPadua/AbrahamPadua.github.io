@@ -1,0 +1,32 @@
+---
+import { person, subjects, entryPath } from '../content/profile';
+import Arrow from './Arrow.astro';
+import '../styles/opening.css';
+---
+<section class="opening dark" aria-label="Introduction" data-subject="speech">
+  <div class="introduction">
+    <p class="role">{person.role}<br />{person.school}</p>
+    <p class="interests">The brain, perception<br />and consciousness.<button class="note-mark" type="button" aria-label="Personal footnote" aria-expanded="true" aria-controls="aside-text">*</button></p>
+    <p class="note" id="aside-text"><span aria-hidden="true">*</span> <em>{person.footnote}</em></p>
+  </div>
+  <div class="sculpture" aria-hidden="true">
+    <picture>
+      <source media="(max-width:540px) and (max-resolution:1.6dppx)" srcset="/art/brain-small.webp" />
+      <img src="/art/brain.webp" width="1586" height="992" fetchpriority="high" alt="" />
+    </picture>
+    <canvas hidden></canvas>
+  </div>
+  <nav class="subjects" aria-label="Follow a thought">
+    <a href="#thoughts" class="follow">Follow a thought</a>
+    {subjects.map(({ id, name, label, slug }, i) =>
+      <div class="subject" data-id={id}>
+        <a class="subject-name" href={entryPath(slug)} aria-current={i === 0 ? 'true' : undefined}>{name}</a>
+        <a class="subject-link" href={entryPath(slug)} hidden={i !== 0}>{label} <Arrow /></a>
+      </div>
+    )}
+  </nav>
+</section>
+<script>
+  import { setupOpening } from '../scripts/opening';
+  setupOpening(document.querySelector<HTMLElement>('.opening')!);
+</script>

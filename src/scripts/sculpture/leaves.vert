@@ -36,14 +36,14 @@ vec3 movePage(float i, float t) {
   vec3 b = openBook(i, t, uChapters.y, uOpen.y, 219.);
   vec3 c = openBook(i, t, uChapters.z, uOpen.z, 249.);
   // On departure, separate small gatherings around their lower hinges.
-  float packet = floor(i / 9.0);
-  float arc = sin(packet * .93);
+  float packet = floor(i / 18.0);
+  float arc = sin(packet * 1.53);
   float tilt = (i - 64.) / 64.;
   float loose = uScroll * uScroll * (3.0 - 2.0 * uScroll);
-  vec3 unfold = vec3(tilt * 155. + arc * 44. + 4. * sin(i * .83),
-                     94. * cos(packet * 1.22) - abs(tilt) * 80.,
-                     145. * sin(packet * 1.68));
-  return a + b + c + unfold * loose * (1.1 - .84 * t);
+  vec3 unfold = vec3((packet-3.) * 60. + 12.*arc,
+                     63. * cos(packet * 1.12) - abs(tilt) * 48.,
+                     105. * sin(packet * 1.68));
+  return a + b + c + unfold * loose * (1.3 - 1.02 * t);
 }
 void main() {
   vUv = uv;
@@ -91,10 +91,11 @@ void main() {
       vec3 next = movePage(i + 1., t);
       vec3 gap = next - right;
       bool seam = i+1. == uChapters.x || i+1. == uChapters.y || i+1. == uChapters.z;
-      float closed = seam ? 0. : 1. - smoothstep(.0, .4, uScroll);
+      bool cut = mod(i + 1.,18.) < .5;
+      float closed = seam ? 0. : (cut ? 1. - smoothstep(.0,.24,uScroll) : 1.);
       float advance = mix(clamp(s * 11.,0.,1.),1.,closed);
       offset += gap * advance;
-      offset.x += sin(s * 3.14159) * 29. * uScroll;
+      offset.x += sin(max(0.,s) * 3.14159) * 58. * uScroll;
     }
     vec3 distances = abs(vec3(i+.5) - uChapters);
     float shadow = dot(exp(-distances * .46), uOpen);

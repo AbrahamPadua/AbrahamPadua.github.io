@@ -78,13 +78,14 @@ void main() {
       color *= vec3(1. + vShade.y * .081, 1. - vShade.y * .06, 1. - vShade.y * .081);
       color *= 1. + (.026 * uLight.x * (vUv.x - .48) + .023 * uLight.y * vUv.y);
     } else {
-      if (uScroll < .001 || d > .20 + uScroll * .75 || t < .026 || t > .972 || edge.r < .125) discard;
+      if (mod(i+1.01,18.) > .1 || uScroll < .001 || d > .46 || t < .022 || t > .979) discard;
       float occlusion = exp(-d * 9.2);
       float rough = grain(floor(vec2(342. * d, 963. * t)));
       float base = .74 + .24 * diffuse + rough * .033;
       color = vec3(1.,.951,.89) * base;
       color *= (.31 + .69 * occlusion) * (1. - vShade.x * .33);
-      color = mix(edge, color, smoothstep(.0,.024,d));
+      color = mix(vec3(.82,.77,.71), color, smoothstep(.0,.012,d));
+      color *= mix(.32,1.,exp(-d*18.));
     }
   }
   gl_FragColor = vec4(color, 1.);

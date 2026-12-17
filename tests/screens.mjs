@@ -24,6 +24,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     if (process.env.THREE) await page.waitForSelector('[data-renderer="three"]', { timeout: 20000 });
     if (process.env.SCROLL_TO) await page.locator(process.env.SCROLL_TO).first().evaluate(el => el.scrollIntoView({block:'start'}));
+    if (process.env.SCROLL_FRACTION) await page.evaluate(f => window.scrollTo(0, innerHeight * f), Number(process.env.SCROLL_FRACTION));
     if (process.env.CLICK) await page.locator(process.env.CLICK).first().click();
     await page.waitForTimeout(Number(process.env.SETTLE || 550));
     const path = out + tag + '-' + size + '.png';

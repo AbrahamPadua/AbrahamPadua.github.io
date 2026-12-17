@@ -17,16 +17,15 @@ const clamp = (n: number, a: number, b: number) => Math.max(a,Math.min(b,n));
 const cell = 14, stride = Math.ceil(width/cell);
 const bucket = (x: number,y: number) => Math.floor(y/cell)*stride+Math.floor(x/cell);
 
-// Each high edge and the dark valley behind it belong to a single folded
-// sheet. Triangulate the faces between them just once. Sharing the faces
-// hides the underside when one edge lifts farther than its neighbor.
+// Use each traced crest as one continuous rib. Shared triangles connect
+// the neighboring folds. A second set of displaced valley points would
+// cross the next crest in the tight strands of the lower fan.
 function makeRims(table: ArrayBuffer, edges: ArrayBuffer, compact: boolean) {
   const src = new DataView(edges);
   const num = src.getUint16(2,true);
   if (src.getUint16(0,true)!==1 || !num) throw Error('Missing edge profiles');
   const binding = makeBinding(table);
-  const knots = (src.byteLength-4-2*num)/5;
-  const count = knots*2;
+  const count = (src.byteLength-4-2*num)/5;
   const points = new Float64Array(count*2);
   const positions = new Float32Array(count*3);
   const rim = new Float32Array(count*4);
@@ -50,26 +49,22 @@ function makeRims(table: ArrayBuffer, edges: ArrayBuffer, compact: boolean) {
       const phase=Math.sin(j*3.72)*.85;
       const bin=bucket(x,y);
       (bins[bin] ??= []).push(x,y,stack,dy/l,-dx/l);
-      for(const side of [0,1]){
-        const valley=side*clamp(right,2,6.1);
-        const px=x+valley*dy/l, py=y-valley*dx/l;
-        const {z,t,index}=binding.trace(px,py);
-        points[2*k]=px; points[2*k+1]=py;
-        positions[3*k]=px-width/2;
-        positions[3*k+1]=height/2-py;
-        positions[3*k+2]=z;
-        rim[4*k]=dy/l;
-        rim[4*k+1]=-dx/l;
-        rim[4*k+2]=side;
-        rim[4*k+3]=stack;
-        hinge[4*k]=index;
-        hinge[4*k+1]=t;
-        hinge[4*k+2]=left;
-        hinge[4*k+3]=right;
-        tip[k*2]=.65+.35*taper;
-        tip[k*2+1]=phase;
-        k++;
-      }
+      const {z,t,index}=binding.trace(x,y);
+      points[2*k]=x; points[2*k+1]=y;
+      positions[3*k]=x-width/2;
+      positions[3*k+1]=height/2-y;
+      positions[3*k+2]=z;
+      rim[4*k]=dy/l;
+      rim[4*k+1]=-dx/l;
+      rim[4*k+2]=phase;
+      rim[4*k+3]=stack;
+      hinge[4*k]=index;
+      hinge[4*k+1]=t;
+      hinge[4*k+2]=left;
+      hinge[4*k+3]=right;
+      tip[k*2]=1;
+      tip[k*2+1]=taper;
+      k++;
     }
     offset+=len*5;
   }

@@ -1,8 +1,7 @@
-// Each traced rim has its own cross-section. The extrema of "s" are
-// seated in the two neighboring valleys. Its crest can rise and turn.
-attribute vec4 rim;    // cross-grain normal, valley flag, stack
+// One frame per measured cut. Each crest has its own direction and phase.
+attribute vec4 rim;    // cross-grain normal, independent phase, stack
 attribute vec4 hinge;  // chapter, binding distance, left and right widths
-attribute vec2 tip;    // taper at the two ends, individual phase
+attribute vec2 tip;    // outer boundary and end of a crease
 uniform vec4 uHand;    // rest-space x, y, target stack, pressure
 uniform vec2 uAxis;
 uniform vec2 uRun;     // thumb position in the local stack, leading wave
@@ -12,11 +11,9 @@ varying vec3 vFace;
 varying vec2 vLight;
 
 void main() {
-  float s = rim.z;
   vec2 n = rim.xy;
   vec2 edge = vec2(position.x + 793., 496. - position.y);
-  vec2 source = edge;
-  vUv = vec2(source.x/1586.,1.-source.y/992.);
+  vUv = vec2(edge.x/1586.,1.-edge.y/992.);
   float i = floor(hinge.x);
   float t = hinge.y;
   vec3 m = movePage(i,t);
@@ -26,29 +23,31 @@ void main() {
   vec3 p = position + m;
   vec2 center = edge + vec2(m.x,-m.y);
   vec2 offset = center - uHand.xy;
-  float signN = dot(n,uAxis)<0. ? -1. : 1.;
-  vec2 axis = normalize(uAxis);
-  vec2 normal = mix(axis, signN*n, .17);
+  // The sign of a traced normal can reverse at an inflection. Project
+  // the gesture into its frame without a sudden 180 degree change.
+  vec2 axis = normalize(uAxis + vec2(.00001,0.));
+  float parallel = dot(n,axis);
+  vec2 normal = axis + .29 * parallel * (n-parallel*axis);
   float across = dot(axis,offset);
   float along = dot(vec2(-axis.y,axis.x),offset);
   float near = 1. - smoothstep(.06,1.,length(vec2(across/70.,along/103.)));
   float isolation = 1.-step(.25,abs(rim.w-uHand.z));
   float amount = uHand.w * isolation * near;
   // Time of release follows the actual crest, including the angle of the fan.
-  float d = dot(normal,offset) - uRun.x + tip.y*.45;
-  float rolled = exp(-d*d/260.);
-  float press = amount * (.53 + .47*rolled);
-  float fan = amount * (10. * tanh(d*.095) - uRun.y * 5.4 * rolled);
-  float a = (center.x - uArrival.x + tip.y*3.) / 96.;
+  float tooth = .5 * (hinge.z + hinge.w);
+  float d = dot(normal,offset) - uRun.x + rim.z*.42;
+  float rolled = exp(-d*d/248.);
+  float press = amount * (.48 + .52*rolled);
+  float fan = amount * (10. * tanh(d*.096) - uRun.y * 5.4 * rolled);
+  float a = (center.x - uArrival.x + rim.z*3.) / 96.;
   float impulse = exp(-a*a*.52) * uArrival.y;
   float entry = impulse * sin(a*2.44);
   float lift = tip.x * (press + .20*impulse);
   float turn = tip.x * fan;
-  // A valley is held by the binding and follows a little behind its edge.
-  vec2 surface = normal * (turn * (1.-.025*s)) + n*(1.95*entry*tip.x);
+  vec2 surface = normal * turn + n*(1.95*entry*tip.x);
   p.xy += vec2(surface.x,-surface.y);
-  p.z += 16. + 19.*lift*(1.-.44*s) + .56*abs(turn);
-  vFace = vec3(s, turn, lift);
+  p.z += 16. + 19.*lift*(.77+.23*tip.y) + .56*abs(turn);
+  vFace = vec3(clamp(tooth,2.,7.), turn, lift);
   vLight = vec2(tip.x * (amount + .45*impulse), dot(n,vec2(-.54,-.82)));
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.);
   // Keep the moving skin just in front of the book block even in a

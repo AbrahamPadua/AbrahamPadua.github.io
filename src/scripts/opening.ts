@@ -12,6 +12,7 @@ export function setupOpening(opening: HTMLElement) {
   const canvas = opening.querySelector('canvas')!;
   let indexNow = 0;
   let expanded = false;
+  let previewing = false, hoverTimer = 0;
   let sculpture: Sculpture | undefined;
   let inView = false, failed = false, loading = false;
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
@@ -25,6 +26,7 @@ export function setupOpening(opening: HTMLElement) {
     }
   }
   function fallback() {
+    closePreview();
     sculpture?.destroy();
     sculpture = undefined;
     opening.dataset.renderer = 'still';
@@ -85,6 +87,8 @@ export function setupOpening(opening: HTMLElement) {
   footnote.addEventListener('click', () => showNote(note.hidden));
 
   function choose(index: number, update = true, lift = false) {
+    clearTimeout(hoverTimer);
+    previewing = !update && lift;
     const id = subjects[index].id;
     opening.dataset.subject = id;
     const openSpeech = lift && index===0 && !!sculpture;
@@ -109,28 +113,42 @@ export function setupOpening(opening: HTMLElement) {
     const id = new URL(location.href).searchParams.get('subject');
     choose(Math.max(0, subjects.findIndex((subject) => subject.id === id)), false);
   }
+  // The URL remembers deliberate selections. A hover only borrows the
+  // spread until the pointer returns to ordinary paper or leaves the book.
+  function closePreview() {
+    clearTimeout(hoverTimer);
+    if (previewing) restore();
+  }
   restore();
   window.addEventListener('pageshow', restore);
   window.addEventListener('popstate', restore);
+  window.addEventListener('blur', closePreview);
+  opening.addEventListener('pointerleave', closePreview);
+  opening.addEventListener('pointercancel', closePreview);
+  opening.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closePreview();
+  });
   // These are ordinary links over the real paper openings. A passing
   // pointer doesn't flip chapters. Holding on a bookmark brings it forward.
   const plates = [...opening.querySelectorAll<HTMLAnchorElement>('[data-plate]')];
-  let hoverTimer = 0;
-  const cancel = () => { clearTimeout(hoverTimer); };
   plates.forEach((plate,i) => {
     let touch=false;
     plate.addEventListener('pointerenter',e=>{
       touch=e.pointerType==='touch';
       if(touch || reduced.matches || e.buttons) return;
-      cancel();
+      clearTimeout(hoverTimer);
       hoverTimer=window.setTimeout(()=>{
         if (plate.matches(':hover')) choose(i,false,true);
       },135);
     });
-    plate.addEventListener('pointerleave',cancel);
+    plate.addEventListener('pointerleave',()=>{
+      clearTimeout(hoverTimer);
+      // Allow a direct handoff across the narrow gap between bookmarks.
+      if (previewing) hoverTimer=window.setTimeout(closePreview,105);
+    });
     plate.addEventListener('pointerdown',e=>{touch=e.pointerType==='touch';});
     plate.addEventListener('click',event=>{
-      cancel();
+      clearTimeout(hoverTimer);
       if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
       if(touch && indexNow!==i) {
         event.preventDefault();
@@ -145,7 +163,7 @@ export function setupOpening(opening: HTMLElement) {
   function updateArea() {
     const ready = window.scrollY < 28;
     if(ready===active) return;
-    cancel();
+    closePreview();
     active=ready;
     opening.toggleAttribute('data-departed',!ready);
   }

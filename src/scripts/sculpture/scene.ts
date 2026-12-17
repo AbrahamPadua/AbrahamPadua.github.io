@@ -64,6 +64,7 @@ export async function mount(
   const pages = createLeafMotion(table, edges, compact, uniforms, request, measure);
   volume.add(pages.ribbons);
   let active = true, disposed = false, failed = false, frame = 0;
+  let paperPoint: {x:number, y:number} | undefined;
   let shiftMusic = 0, shiftAttention = 0;
   const abort = new AbortController();
   const signal = abort.signal;
@@ -83,9 +84,11 @@ export async function mount(
     uniforms.uSpeech.value = motion.spread;
     uniforms.uMarkers.value = motion.markers * (1-Math.min(1,motion.scroll*8));
     pages.update(motion.scroll);
-    volume.rotation.set(motion.y * .023 + motion.scroll * .08, motion.x * .042, 0);
-    volume.position.x = shiftMusic * motion.music + shiftAttention * motion.attention - motion.x * 7;
-    volume.position.y = 3 * motion.y - motion.scroll * 18;
+    // The paper projects toward the viewer. Move the binding with the
+    // tilt so the near edges travel further than the back of the book.
+    volume.rotation.set(motion.y * .047 + motion.scroll * .08, motion.x * .088, 0);
+    volume.position.x = shiftMusic * motion.music + shiftAttention * motion.attention + motion.x * 15;
+    volume.position.y = -8 * motion.y - motion.scroll * 18;
     renderer.render(scene, camera);
     if (failed) { onFailure(); return; }
     if (canvas.hidden) {
@@ -124,7 +127,7 @@ export async function mount(
     onRefresh: (e) => { motion.scroll = e.progress; request(); },
     onUpdate: (e) => {
       motion.scroll = e.progress;
-      if (motion.scroll > .04) pages.close();
+      if (motion.scroll > .04) { paperPoint = undefined; pages.close(); }
       request();
     },
   });
@@ -139,41 +142,56 @@ export async function mount(
   }
   function point(e: PointerEvent) {
     if (!active || !e.isPrimary) return;
-    if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
-      moveX(e.clientX / innerWidth * 2 - 1);
-      moveY(e.clientY / innerHeight * 2 - 1);
-    }
     const dx = e.clientX - lastX;
     const dy = e.clientY - lastY;
     lastX = e.clientX;
     lastY = e.clientY;
-    if (motion.scroll > .04 || (e.target as Element).closest('.introduction,.subjects')) {
-      mark(false);
+    const target = e.target as Element;
+    const touch = e.pointerType === 'touch';
+    let distance = Infinity;
+    paperPoint = undefined;
+    if (motion.scroll > .04 || target.closest('.masthead,.introduction,.subjects')) {
       pages.close();
-      return;
-    }
-    const box = area.getBoundingClientRect();
-    const x = (e.clientX - box.left) * width / box.width;
-    const y = (e.clientY - box.top) * height / box.height;
-    if (e.pointerType !== 'touch') {
-      mark(Math.hypot((x-volume.position.x-780)/652,(y+volume.position.y-467)/446)<1.03);
-    }
-    if ((e.target as Element).closest('[data-plate]')) {
+    } else if (target.closest('[data-plate]')) {
+      distance = 0;
       pages.close();
-      return;
+    } else {
+      const box = area.getBoundingClientRect();
+      const x = (e.clientX - box.left) * width / box.width;
+      const y = (e.clientY - box.top) * height / box.height;
+      distance = pages.hover(x, y, dx, dy, volume.matrixWorld);
+      if (!touch) paperPoint = { x, y };
     }
-    pages.hover(x, y, dx, dy, volume.matrixWorld);
+    if (touch) return;
+    mark(distance < 30);
+    // Ease out of the broad tilt before the pointer reaches a cut, so
+    // a stationary fingertip or cursor can pick out a single leaflet.
+    const t = Math.max(0, Math.min(1, (distance - 15) / 80));
+    const gain = .14 + .86 * t * t * (3 - 2 * t);
+    moveX((e.clientX / innerWidth * 2 - 1) * gain);
+    moveY((e.clientY / innerHeight * 2 - 1) * gain);
   }
-  host.addEventListener('pointermove', point, { passive: true, signal });
-  host.addEventListener('pointerdown', point, { passive: true, signal });
+  function leave() {
+    paperPoint = undefined;
+    mark(false);
+    pages.close();
+    moveX(0); moveY(0);
+  }
+  const header = document.querySelector<HTMLElement>('.masthead');
+  for (const region of [host, header]) {
+    if (!region) continue;
+    region.addEventListener('pointermove', point, { passive: true, signal });
+    region.addEventListener('pointerdown', point, { passive: true, signal });
+    region.addEventListener('pointerleave', e => {
+      const next = e.relatedTarget;
+      if (next instanceof Node && (host.contains(next) || header?.contains(next))) return;
+      if (e.pointerType !== 'touch') leave();
+    }, { signal });
+    region.addEventListener('pointercancel', leave, { signal });
+  }
   host.addEventListener('pointerup', e => {
     if (e.pointerType !== 'mouse') pages.release();
   }, { passive: true, signal });
-  function leave() { mark(false); pages.close(); moveX(0); moveY(0); }
-  host.addEventListener('pointerleave', e => {
-    if (e.pointerType !== 'touch') leave();
-  }, { signal });
-  host.addEventListener('pointercancel', leave, { signal });
   window.addEventListener('blur', leave, { signal });
   canvas.addEventListener('webglcontextlost', onFailure, { signal });
   document.addEventListener('visibilitychange', () => {
@@ -185,7 +203,13 @@ export async function mount(
     select(index, expand = false) {
       pages.close();
       gsap.to(motion, { spread: +(index===0 && expand), speech: +(index === 0), music: +(index === 1), attention: +(index === 2),
-        duration: expand ? .58 : .72, ease: 'power2.inOut', overwrite: 'auto', onUpdate: request,
+        duration: expand ? .58 : .5, ease: 'power2.inOut', overwrite: 'auto', onUpdate: request,
+        onComplete() {
+          // A closing spread can put a different fold under a still pointer.
+          if (paperPoint && active && motion.scroll < .04) {
+            pages.hover(paperPoint.x, paperPoint.y, 0, 0, volume.matrixWorld);
+          }
+        },
       });
     },
     visible(value) {

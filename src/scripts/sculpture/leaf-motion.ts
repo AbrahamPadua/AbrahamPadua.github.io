@@ -16,6 +16,7 @@ type Run = {
 };
 const clamp = (n: number, a: number, b: number) => Math.max(a,Math.min(b,n));
 const cell = 24, stride = Math.ceil(width/cell);
+const contactRadius = 15, searchRadius = 115;
 const bucket = (x: number,y: number) => Math.floor(y/cell)*stride+Math.floor(x/cell);
 
 // Use each traced crest as one continuous rib. Shared triangles connect
@@ -159,9 +160,9 @@ function makeRims(table: ArrayBuffer, edges: ArrayBuffer, compact: boolean, meas
     const reach = open.x*(36+82*expand) + open.y*204 + open.z*238;
     const left = Math.max(0,Math.floor((cx-reach-128)/cell));
     const right = Math.min(stride-1,Math.floor((cx+reach*.4+143)/cell));
-    distances.fill(115*115);
+    distances.fill(searchRadius**2);
     samples.fill(0);
-    let best = 15*15, hit = -1;
+    let best = searchRadius**2, hit = -1;
     for(let row=Math.floor((cy-143)/cell);row<=Math.floor((cy+143)/cell);row++) {
       for(let col=left; col<=right; col++) {
         const knots=bins[col+row*stride];
@@ -188,8 +189,11 @@ function makeRims(table: ArrayBuffer, edges: ArrayBuffer, compact: boolean, meas
       }
     }
     if(hit<0) return;
-    contacts.needsUpdate=true;
+    // Share the silhouette distance with the camera. Only a real contact
+    // should displace a fold or update the contact texture.
+    if(best<contactRadius**2) contacts.needsUpdate=true;
     return {
+      distance:Math.sqrt(best),
       x:points[hit*2], y:points[hit*2+1],
       stack:rim[hit*4+3], nx:rim[hit*4], ny:rim[hit*4+1],
     };
@@ -240,7 +244,10 @@ export function createLeafMotion(
   }
   function hover(x: number, y: number, dx: number, dy: number, camera: Matrix4) {
     const pick=find(x,y,camera,shared.uOpen.value,shared.uSpeech.value);
-    if(!pick){close();return;}
+    if(!pick || pick.distance>=contactRadius) {
+      close();
+      return pick?.distance ?? Infinity;
+    }
     release?.kill();
     if(state.arrival) {
       gsap.killTweensOf(state,'head');
@@ -263,6 +270,7 @@ export function createLeafMotion(
       gsap.to(state,{lead:0,flick:0,duration:.62,ease:'sine.inOut',overwrite:'auto',onUpdate:request});
     }
     toX(x,state.x); toY(y,state.y);
+    return pick.distance;
   }
   function update(scroll: number) {
     const gain=1-clamp(scroll*16,0,1);

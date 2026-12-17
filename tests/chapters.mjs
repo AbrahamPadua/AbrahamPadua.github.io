@@ -1,6 +1,7 @@
 // Exercise real point coordinates. Clicking a locator by name could hide a
 // discrepancy between the picture and the corresponding paper link.
 import { chromium } from 'playwright';
+import sharp from 'sharp';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { serve } from './serve.mjs';
@@ -19,6 +20,48 @@ try {
   await page.goto(root+'/');
   const canvas=page.locator('[data-renderer=three] canvas');
   const photo=label=>page.screenshot({path:out+tag+'-'+label+'.png'});
+  const opening=page.locator('.opening');
+  const subject=()=>opening.getAttribute('data-subject');
+  await canvas.waitFor({timeout:22000});
+  await page.waitForTimeout(3450);
+  // Compare the actual paper silhouette across the black margins and
+  // between two unlinked folds. Ignore the fixed copy at upper left.
+  async function center(x,y) {
+    await page.mouse.move(x,y);
+    await page.waitForTimeout(830);
+    const clip=await canvas.boundingBox();
+    const {data,info}=await sharp(await page.screenshot({clip})).greyscale().raw().toBuffer({resolveWithObject:true});
+    let sum=0,count=0;
+    for (let i=0;i<data.length;i++) {
+      const u=i%info.width;
+      if(data[i]<20 || (u<200 && i<info.width*220)) continue;
+      sum+=u;
+      count++;
+    }
+    assert.ok(count>300000,'Paper is visible');
+    return sum/count;
+  }
+  const outside=(await center(1408,450))-(await center(32,450));
+  const inside=(await center(1150,450))-(await center(417,450));
+  console.log('Horizontal travel in CSS pixels',{outside,inside});
+  assert.ok(outside>23 && outside<40,'Visible travel across the margins');
+  assert.ok(inside>0 && inside<outside*.16,'Fine movement on the paper');
+  const home=page.url();
+  for (const [id,x,y] of [['speech',509,302],['music',731,260],['attention',973,266]]) {
+    await page.mouse.move(x,y);
+    await page.waitForTimeout(820);
+    assert.equal(await subject(),id);
+    assert.equal(await opening.evaluate(el=>el.hasAttribute('data-expanded')),id==='speech');
+    await page.mouse.move(830,483);
+    await page.waitForTimeout(720);
+    assert.equal(await subject(),'speech',id+' closes over unlinked paper');
+    assert.equal(await opening.getAttribute('data-expanded'),null);
+    assert.equal(page.url(),home);
+  }
+  await page.mouse.move(735,250);
+  await page.mouse.move(830,483);
+  await page.waitForTimeout(250);
+  assert.equal(await subject(),'speech','A quick pass does not open a bookmark');
   for(const [id,u,v,slug] of [
     ['speech',418,343,'independent-study'],['music',731,260,'brain-dj'],['attention',1048,282,'visual-attention'],
   ]) {
@@ -57,10 +100,12 @@ try {
     const over = await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.dataset.plate,[x,y]);
     if (selected!==id || over!==id) errors.push({x,y,id,selected,over});
   }
-  const paused = await page.locator('.opening').getAttribute('data-subject');
-  await page.mouse.move(742,275);
+  await page.mouse.move(722,249);
+  await page.waitForTimeout(740);
+  assert.equal(await subject(),'music');
   await page.mouse.move(1114,558);
-  await page.waitForTimeout(360);
-  assert.equal(await page.locator('.opening').getAttribute('data-subject'),paused);
+  await page.waitForTimeout(720);
+  assert.equal(await subject(),'attention','A deliberate selection survives a preview');
+  assert.equal(new URL(page.url()).searchParams.get('subject'),'attention');
   assert.deepEqual(errors,[]);
 }finally {await browser.close();server?.close();}

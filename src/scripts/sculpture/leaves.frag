@@ -7,7 +7,9 @@ varying vec2 vUv;
 varying vec4 vPage;
 varying vec3 vWorld;
 varying vec2 vShade;
-varying vec2 vTurn;
+uniform float uSpeech;
+uniform float uMarkers;
+uniform vec3 uOpen;
 
 float grain(vec2 p) {
   vec3 a = fract(vec3(p.xyx) * vec3(.1031,.1030,.0973));
@@ -20,6 +22,17 @@ float line(float y, float start, float end, float feather) {
 vec3 inkOnPaper(vec3 color, vec2 paper, float index) {
   float x = paper.x;
   float t = paper.y;
+  if (index == uChapters.x) {
+    // An ornamental voice waveform. No recordings or study data.
+    vec2 v = vec2((x-.51)*.98, (t-.28) * 4.32 + .13 * x);
+    float bar = floor(v.x * 37.);
+    float height = .014 + .165 * exp(-.027 * bar * bar)
+      + .12*exp(-.06 * (bar+8.)*(bar+8.)) + .084*exp(-.18*(bar-8.)*(bar-8.));
+    height *= .65 + .42 * cos(bar*2.38);
+    float ink = (1.-smoothstep(height-.007,height+.007,abs(v.y)))
+      * (1.-smoothstep(.22,.43,abs(fract(v.x*37.)-.5))) * line(v.x,-.35,.37,.013);
+    color = mix(color, vec3(.052,.046,.042), ink * smoothstep(.18,.86,uSpeech));
+  }
   if (index == uChapters.z) {
     // Three contact prints, inked directly onto the curving orange leaf.
     float y = (t - .321 + .12 * x) / .121;
@@ -78,17 +91,15 @@ void main() {
       color = edge * (1. - vShade.x * .36);
       color *= vec3(1. + vShade.y * .081, 1. - vShade.y * .06, 1. - vShade.y * .081);
       color *= 1. + (.026 * uLight.x * (vUv.x - .48) + .023 * uLight.y * vUv.y);
-      color *= 1. - (.16 + .4 * t) * vTurn.y;
-      color = mix(color, vec3(.24,.191,.16), vTurn.x * .65);
-    } else if (vTurn.x > .012 && d < .129) {
-      float f = d / .115;
-      float fiber = grain(floor(vec2(320. * d, 912. * t)));
-      float edgeLight = .23 * exp(-f * 32.);
-      float cavity = .105 + .895 * (1. - smoothstep(.01,1.,f));
-      float ivory = .77 + .26 * diffuse + .048 * fiber + edgeLight;
-      color = vec3(1.,.951,.906) * ivory * cavity * (1. - .24 * t);
-      color = mix(edge * .76, color, smoothstep(.08,.83,vTurn.x));
-      color *= 1. - .2 * vShade.x;
+      // An exposed sliver of the two inactive bookmarks, at their actual
+      // positions on the gathered paper. Leave the resting picture clean.
+      if (uMarkers > .001) {
+        vec3 mark = 1. - step(vec3(.2),abs(uChapters - (i+1.)));
+        float lineWidth = smoothstep(-.72,-.59,d);
+        float ink = dot(mark, 1.-uOpen) * uMarkers * lineWidth;
+        ink *= smoothstep(.045,.085,t) * (1.-smoothstep(.275,.38,t));
+        color = mix(color,vec3(1.,.30,.017)*(.78+.28*edge.r),ink);
+      }
     } else {
       if (mod(i+1.01,18.) > .1 || uScroll < .001 || d > .46 || t < .022 || t > .979) discard;
       float occlusion = exp(-d * 9.2);

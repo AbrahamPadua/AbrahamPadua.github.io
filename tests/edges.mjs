@@ -1,0 +1,58 @@
+// Compare a pressed leaf with the untouched book. Touch input keeps the
+// camera fixed, so a second patch moving elsewhere is an actual regression.
+import { chromium } from 'playwright';
+import { mkdir } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import sharp from 'sharp';
+import { serve } from './serve.mjs';
+
+const server = process.env.TEST_URL ? null : await serve();
+const root = server?.base || process.env.TEST_URL;
+const folder = '.impeccable/review/';
+const tag = process.argv[2] || 'edge';
+await mkdir(folder,{recursive:true});
+const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'chrome',
+  args:['--enable-unsafe-swiftshader','--disable-background-networking']});
+try {
+  const page = await browser.newPage({viewport:{width:1586,height:992}, hasTouch:true,deviceScaleFactor:1.5});
+  page.on('pageerror',console.error);
+  page.on('console', m=>{if(['error','warning'].includes(m.type())) console.log(m.text().slice(0,350));});
+  await page.goto(root+'/');
+  await page.locator('[data-renderer=three] canvas').waitFor({timeout:25000});
+  await page.waitForTimeout(3800);
+  const {x,y,width,height} = await page.locator('canvas').boundingBox();
+  const cdp = await page.context().newCDPSession(page);
+  const comparison = async() => {
+    const png = await page.screenshot({scale:'css'});
+    return sharp(png).greyscale().raw().toBuffer();
+  };
+  const original = await comparison();
+  const issues=[];
+  for(const [name,u,v] of [['fan',1200,712],['above',1180,532],['stem',915,816],['fold',626,392]]) {
+    const cx=x+width*u/1586, cy=y+height*v/992;
+    const clip={x:Math.round(cx-158),y:Math.round(cy-133),width:316,height:266};
+    await page.screenshot({path:folder+tag+'-'+name+'-off.png',clip});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:cx,y:cy}]});
+    await page.waitForTimeout(840);
+    await page.screenshot({path:folder+tag+'-'+name+'-on.png',clip});
+    const now=await comparison();
+    let peak=0, changed=0, far=0, distance=0;
+    for(let i=0;i<now.length;i++){
+      const diff=Math.abs(now[i]-original[i]);
+      peak=Math.max(peak,diff);
+      if(diff<6)continue;
+      const radius=Math.hypot(i%1586-cx,Math.floor(i/1586)-cy);
+      distance=Math.max(radius,distance);
+      if(radius>92) far++;
+      changed++;
+    }
+    console.log(name,{peak,changed,far,radius:Math.round(distance)});
+    if(peak<14 || changed<75 || far>3) issues.push(name);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+    await page.waitForTimeout(660);
+  }
+  assert.deepEqual(issues,[]);
+} finally {
+  await browser.close();
+  server?.close();
+}

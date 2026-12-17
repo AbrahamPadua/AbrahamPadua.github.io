@@ -26,35 +26,19 @@ function bend(x: number, t: number) {
   return outer * (front * lobe + (1 - front) * waves + rear * (32 - t * 44));
 }
 
-// Pick in the original book, so a moving page never chases the pointer or
-// oscillates along the silhouette. Invert the bend in two short iterations.
-export function makePicker(table: ArrayBuffer) {
-  const bounds = new Uint16Array(table, 0, columns * 2);
-  return (x: number, y: number, slop: number) => {
-    if (x < 163 - slop || x > 1423 + slop) return;
-    const c = clamp(Math.round(x / 5), 36, 280);
-    const top = bounds[2 * c], bottom = bounds[2 * c + 1];
-    if (y < top - slop || y > bottom + slop) return;
-    const t = clamp((y - top) / Math.max(1, bottom - top), 0, 1);
-    const base = x - bend(x - bend(x, t), t);
-    return { index: clamp((base - 163) / 10, 1, count - 2), t };
-  };
-}
-
-export function makeLeaves(table: ArrayBuffer, compact: boolean) {
+// Bind the measured edge to the book before it moves. The real leaf can
+// then travel with a chapter while flexing independently of its neighbors.
+export function makeBinding(table: ArrayBuffer) {
   const bounds = new Uint16Array(table, 0, columns * 2);
   const relief = new Uint8Array(table, 4 * columns);
   if (relief.length !== 124 * columns) throw Error('Invalid paper profiles');
-  const segments = compact ? 56 : 96;
-  const position: number[] = [], uv: number[] = [], page: number[] = [], triangles: number[] = [];
-  function edge(i: number, t: number) {
-    const base = 163 + i * 10;
-    const x = base + bend(base, t);
+  function point(x: number, row: number, y0?: number) {
     const cx = clamp(x / 5, 36, 280);
     const c = Math.floor(cx);
     const top = lerp(bounds[c * 2], bounds[(c + 1) * 2], cx - c);
     const bottom = lerp(bounds[c * 2 + 1], bounds[(c + 1) * 2 + 1], cx - c);
-    const y = lerp(top, bottom, t);
+    const t = y0 === undefined ? row : clamp((y0-top)/Math.max(1,bottom-top),0,1);
+    const y = y0 ?? lerp(top, bottom, t);
     const cy = clamp(y / 8, 0, 122.99);
     const line = Math.floor(cy);
     const sample = (row: number) => lerp(relief[row * columns + c], relief[row * columns + c + 1], cx - c);
@@ -62,15 +46,33 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean) {
     const section = Math.sqrt(clamp(1 - Math.pow((x - 788) / 635, 2), 0, 1));
     const round = Math.pow(Math.sin(t * Math.PI), .54);
     const z = (85 + 228 * section + 105 * (crease - .55)) * round + crease * 13;
-    return { x, y, z };
+    return { x, y, z, t };
   }
+  return {
+    edge(i: number, t: number) {
+      const base = 163 + i * 10;
+      return point(base + bend(base,t),t);
+    },
+    trace(x: number, y: number) {
+      const { t,z } = point(x,0,y);
+      let base = x;
+      for (let k=0;k<5;k++) base=x-bend(base,t);
+      return { t, z, index: clamp((base-163)/10,0,count-.001) };
+    },
+  };
+}
+
+export function makeLeaves(table: ArrayBuffer, compact: boolean) {
+  const { edge } = makeBinding(table);
+  const segments = compact ? 56 : 96;
+  const position: number[] = [], uv: number[] = [], page: number[] = [], triangles: number[] = [];
   const rims = Array.from({ length: count + 1 }, (_, i) =>
     Array.from({ length: segments + 1 }, (_, j) => edge(i, j / segments)));
   function sheet(i: number, kind = 0) {
     const divider = kind > 0;
     const base = position.length / 3;
-    // Extra vertices near the edge describe the curl of a riffling page.
-    const cuts = compact ? [-1, -.5, 0, .05, .115, .36, 1] : [-1, -.5, 0, .028, .065, .115, .23, .42, .68, 1];
+    // Reserve long blank faces for the sections that separate on scroll.
+    const cuts = (i+1)%18 ? [-1,-.5] : [-1, -.5, 0, .115, .23, .42, .68, 1];
     const ribs = divider ? (kind > 1 ? 10 : (compact ? 20 : 44)) : cuts.length - 1;
     for (let j = 0; j <= segments; j++) {
       const t = j / segments;

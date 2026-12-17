@@ -7,8 +7,9 @@ void main() {
   float curl = vFace.z;
   float alpha = smoothstep(.005,.23,vLight.x);
   if(alpha<.003) discard;
+  // The traced mesh already ends at the silhouette. Preserve black ink
+  // in the clefts, or the unmoved surface shows through while turning.
   vec3 paper = texture2D(uPaper,vUv,-.72).rgb;
-  if(paper.r<.02) discard;
   // Measure the local paper tone at the width of this fold. Light catches
   // the moving crest while the small occluded face below it gets darker.
   float local = textureLod(uPaper,vUv,log2(1.6*vFace.x)).g;

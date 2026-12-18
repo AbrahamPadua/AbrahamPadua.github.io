@@ -147,7 +147,7 @@
 .opening[data-departed] .plate-links { display:none; }
 /* Keep type out of the camera move into the sculpture. */
 @media (prefers-reduced-motion: no-preference) {
-  .opening[data-turning] { view-transition-name: book-cover; }
+  body:has(.opening[data-turning]) .masthead { view-transition-name: book-title; }
   .opening[data-turning] .introduction { view-transition-name: book-intro; }
   .opening[data-turning] .subjects { view-transition-name: book-index; }
 }

@@ -7,7 +7,7 @@ const frames = Array.from({ length: 24 }, (_, index) => index % 8);
   <p id="sync-help" class="sr-only">Two film strips show the same cat jumping. Drag the lower strip, use the arrow keys, or choose Align to match the frames.</p>
   <div class="films">
     {[false, true].map((lower) =>
-      <div class:list={['film', { lower }]}>
+      <div class:list={['film', { lower, 'bookmark-ink': !lower }]}>
         <div class="track" aria-hidden="true">
           {frames.map((index) => (
             <span style={`--col:${index % 4};--row:${Math.floor(index/4)}`}></span>

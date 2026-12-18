@@ -1,5 +1,6 @@
 ---
 import Page from '../../layouts/Page.astro';
+import ChapterTitle from '../../components/ChapterTitle.astro';
 import Alignment from '../../components/Alignment.astro';
 import TrailNav from '../../components/TrailNav.astro';
 import Project from '../../components/Project.astro';
@@ -19,6 +20,30 @@ const wide = subject === 'attention';
 const back = subject ? (subject === 'audiosweep' ? '/' : '/?subject=' + subject) : '/#archive';
 ---
 <Page title={title} description={description} chapter={subject}>
+  {subject && <script is:inline slot="head">
+    // Install this before the first paint, even with a cold stylesheet cache.
+    window.paperArrival = new Promise(resolve => {
+      window.addEventListener('pagereveal', event => {
+        const transition = event.viewTransition;
+        if (!transition || matchMedia('(prefers-reduced-motion: reduce)').matches) return resolve();
+        try {
+          const key = 'paper-arrival';
+          const request = JSON.parse(sessionStorage.getItem(key) || 'null');
+          sessionStorage.removeItem(key);
+          if (request?.url !== location.href || Date.now() - request.at > 5000) return resolve();
+          document.documentElement.dataset.unfolding = 'prepare';
+          const controller = new AbortController();
+          controller.signal.addEventListener('abort', () => {
+            delete document.documentElement.dataset.unfolding;
+            transition.skipTransition();
+          }, { once: true });
+          // This guard works even if the incoming script never loads.
+          const timeout = setTimeout(() => controller.abort(), 2000);
+          resolve({ transition, pose: request.pose, controller, timeout });
+        } catch { resolve(); }
+      }, { once: true });
+    });
+  </script>}
   <TrailNav slug={entry.slug} />
   {entry.work ? <Project entry={entry} /> :
   <article class:list={['reader', { wide }]} data-entry={entry.slug}>
@@ -32,7 +57,7 @@ const back = subject ? (subject === 'audiosweep' ? '/' : '/?subject=' + subject)
         <p class="stamp">{label}</p>
       </div>
       <div class="reading">
-        <h1>{title}</h1>
+        <ChapterTitle title={title} subject={subject} />
         <p class="lead">{description}</p>
         {paragraphs?.map((p) => <p class="passage">{p}</p>)}
       </div>
@@ -42,3 +67,7 @@ const back = subject ? (subject === 'audiosweep' ? '/' : '/?subject=' + subject)
   </article>
   }
 </Page>
+<script>
+  import { receivePaper } from '../../scripts/receive-paper';
+  receivePaper();
+</script>

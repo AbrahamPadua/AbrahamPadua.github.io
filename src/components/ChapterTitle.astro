@@ -1,0 +1,53 @@
+---
+import type { Entry } from '../content/entries';
+interface Props { title: string; subject?: Entry['subject'] }
+const { title, subject } = Astro.props;
+---
+{subject === 'audiosweep' || subject === 'music' ?
+  <div class:list={['chapter-title', subject]}>
+    <h1>{title}</h1>
+    <div class="bookmark-ink" aria-hidden="true">
+      <svg viewBox="-50 -50 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+        {subject === 'audiosweep' ?
+          <>
+            {[16, 32, 48].map(r => <circle r={r} stroke="currentColor" stroke-width="2.5" />)}
+            <circle r="4.7" fill="currentColor" />
+          </> :
+          <>
+            <defs>
+              <linearGradient id="grooves" x1="3%" x2="97%" y1="32%" y2="68%">
+                <stop stop-color="#080707" />
+                <stop offset=".48" stop-color="#393735" />
+                <stop offset="1" stop-color="#080707" />
+              </linearGradient>
+            </defs>
+            <circle r="50" fill="url(#grooves)" />
+            {Array.from({length: 16}, (_, i) =>
+              <circle r={18 + i * 2} stroke="#000" stroke-opacity=".62" stroke-width=".85" />
+            )}
+            <circle r="16" fill="var(--fire)" />
+            <circle r="2" fill="#160e09" />
+          </>
+        }
+      </svg>
+    </div>
+  </div> :
+  <h1>{title}</h1>
+}
+<style>
+  .chapter-title {
+    display: flex; align-items: center; justify-content: space-between; gap: 1.1vw;
+  }
+  .bookmark-ink { flex: 0 0 min(7.2vw, 166px); }
+  .bookmark-ink svg { display: block; width: 100%; aspect-ratio: 1; }
+  .music .bookmark-ink { flex-basis: min(9vw, 222px); margin-top: 2vw; }
+  @media (min-width: 761px) and (max-aspect-ratio: 1/1) {
+    .audiosweep h1 { font-size: 7.35vw; }
+  }
+  @media (max-width: 760px) {
+    .bookmark-ink { flex-basis: 16vw; }
+    .music { margin-inline: var(--edge); }
+    .music .bookmark-ink { flex-basis: 20vw; margin-top: 18px; }
+    .music h1 { margin-inline: 0; }
+  }
+</style>

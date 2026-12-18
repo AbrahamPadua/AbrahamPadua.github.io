@@ -14,6 +14,7 @@ export function setupOpening(opening: HTMLElement) {
   let expanded = false;
   let previewing = false, hoverTimer = 0;
   let sculpture: Sculpture | undefined;
+  let warmed = false;
   let inView = false, failed = false, loading = false;
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
   function poster() {
@@ -94,6 +95,10 @@ export function setupOpening(opening: HTMLElement) {
     previewing = intent === 'preview';
     const lift = previewing || intent === 'activate';
     const id = subjects[index].id;
+    if (!warmed && sculpture && eligible() && intent !== 'restore') {
+      warmed = true;
+      void import('./sculpture/unfold').catch(() => { warmed = false; });
+    }
     opening.dataset.subject = id;
     const liftFirst = lift && index===0 && !!sculpture;
     if (index !== indexNow || expanded!==liftFirst) sculpture?.select(index,lift);
@@ -135,13 +140,20 @@ export function setupOpening(opening: HTMLElement) {
   // These are ordinary links over the real paper openings. A passing
   // pointer doesn't flip chapters. Holding on a bookmark brings it forward.
   const plates = [...opening.querySelectorAll<HTMLAnchorElement>('[data-plate]')];
-  // Give the outgoing book its own snapshot only for these three links.
-  // The browser still owns the navigation, the history entry and Back.
+  // Pass only the live pose to the next page. The browser owns the
+  // navigation, including modified clicks, scrolling, reload and Back.
   window.addEventListener('pageswap', event => {
     const url = event.activation?.entry?.url;
     if (!event.viewTransition || reduced.matches || !inView || !url ||
-        !plates.some(plate => plate.href === url)) return;
-    opening.setAttribute('data-turning','');
+        event.activation?.navigationType === 'traverse' || opening.hasAttribute('data-departed')) return;
+    const index = plates.findIndex(plate => plate.href === url);
+    if (index < 0) return;
+    const pose = sculpture?.pose(index);
+    if (!pose) return;
+    try {
+      sessionStorage.setItem('paper-arrival', JSON.stringify({ url, pose, at: Date.now() }));
+    } catch { return; }
+    opening.setAttribute('data-turning', subjects[index].id);
     const clearTurn = () => opening.removeAttribute('data-turning');
     event.viewTransition.finished.then(clearTurn, clearTurn);
   });

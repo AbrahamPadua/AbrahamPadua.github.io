@@ -61,6 +61,11 @@ void main() {
       bool cut = mod(i + 1.,18.) < .5;
       float closed = seam ? 0. : (cut ? 1. - smoothstep(.0,.24,uScroll) : 1.);
       float advance = mix(clamp(s * 11.,0.,1.),1.,closed);
+#ifdef UNFOLD
+      // The back of a white sheet belongs to the same side of a cut as
+      // its fore-edge. It must never bridge the open orange bookmark.
+      if (seam) advance = 0.;
+#endif
       offset += gap * advance;
       offset.x += sin(max(0.,s) * 3.14159) * 58. * uScroll;
     }
@@ -74,8 +79,12 @@ void main() {
   offset.y -= max(0., offset.y) * smoothstep(383.,501.,p.y) * .54;
   p += offset;
   vWorld = (modelMatrix * vec4(p, 1.)).xyz;
+#ifdef UNFOLD
+  gl_Position = unfoldLeaf(page, p, vWorld);
+#else
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
   // Keep the folded tip above the underlying relief, even at oblique
   // angles. The stack gets one depth offset so its internal order holds.
   if (leaf>.5 && i>40.) gl_Position.z -= .061 * gl_Position.w;
+#endif
 }

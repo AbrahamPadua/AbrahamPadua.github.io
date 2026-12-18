@@ -15,7 +15,7 @@ const phone = { viewport:{width:390,height:844}, hasTouch:true, isMobile:true };
 const motion = { reducedMotion:'no-preference' };
 const desktop = { viewport:{width:1440,height:900}, reducedMotion:'reduce' };
 const errors = [];
-const heavy = /(three-(?:core|renderer)\.|scene\.|motion\.|relief\.bin|edges\.bin|paper\.webp)/;
+const heavy = /(three-(?:core|renderer)\.|scene\.|unfold\.|spread\.|motion\.|relief\.bin|edges\.bin|paper\.webp)/;
 after(async () => { await chrome.close(); close(); assert.deepEqual(errors, []); });
 
 async function tab(t, path = '/', options = {}, browser = chrome, before) {
@@ -193,6 +193,44 @@ test('a bookmark hovered during loading opens, dismisses and leaves keyboard nav
   await checkTurn(p);
 });
 
+test('an unfolding yields to Escape and ordinary reading, including Back and Forward', async t=>{
+  const p=await tab(t,'/?subject=attention',motion);
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  await p.locator('[data-id=attention] .subject-link').press('Enter');
+  await p.waitForURL('**/archive/visual-attention/');
+  await visible(p,'[data-unfolding=paper] .unfolding');
+  await p.keyboard.press('Escape');
+  assert.equal(await p.locator('.unfolding').count(),0);
+  assert.equal(await p.locator('main').evaluate(el=>getComputedStyle(el).opacity),'1');
+  await p.locator('[data-action=align]').click();
+  await visible(p,'.experiment[data-aligned]');
+  await p.goBack();
+  await selected(p,'attention');
+  assert.equal(await attr(p,'.opening','data-turning'),null);
+  await p.goForward();
+  await p.waitForURL('**/archive/visual-attention/');
+  await visible(p,'.experiment');
+  assert.equal(await p.locator('[data-unfolding],.unfolding').count(),0);
+});
+
+test('a bookmark works with blocked session storage and no extra renderer', async t=>{
+  const p=await tab(t,'/?subject=music',motion,chrome,async page=>{
+    await page.addInitScript(()=>{
+      const save=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(key,...args) {
+        if (key==='paper-arrival') throw new DOMException('Storage unavailable','SecurityError');
+        return save.call(this,key,...args);
+      };
+    });
+  });
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  await p.locator('[data-id=music] .subject-link').press('Enter');
+  await p.waitForURL('**/archive/brain-dj/');
+  await visible(p,'.project .byline');
+  assert.equal(await p.locator('[data-unfolding],.unfolding').count(),0);
+  assert.deepEqual(await js3d(p),[]);
+});
+
 test('a phone tap turns pages then releases them, and vertical touch still scrolls', async t => {
   const p = await tab(t,'/',{...phone,...motion},chrome,watchGL);
   await p.locator('[data-renderer=three] canvas').waitFor({timeout:20000});
@@ -241,6 +279,55 @@ test('a tap on each illustrated page follows its link with and without WebGL', a
       }
     }
   }
+});
+
+test('the four-frame portrait tablet print settles on the interactive page', async t=>{
+  const p=await tab(t,'/?subject=attention',{...phone,...motion,
+    viewport:{width:820,height:1180},deviceScaleFactor:2},chrome,watchTurn);
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  await p.locator('[data-id=attention] .subject-link').press('Enter');
+  await p.waitForURL('**/archive/visual-attention/');
+  await visible(p,'[data-unfolding=paper] .unfolding');
+  await p.evaluate(()=>window.dispatchEvent(new Event('resize')));
+  await checkTurn(p);
+});
+
+test('actual viewport changes release the moving paper and preserve the page', async t=>{
+  const p=await tab(t,'/?subject=attention',motion);
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  await p.locator('[data-id=attention] .subject-link').press('Enter');
+  await p.waitForURL('**/archive/visual-attention/');
+  await visible(p,'[data-unfolding=paper] .unfolding');
+  await p.setViewportSize({width:980,height:1070});
+  await p.waitForFunction(()=>!document.querySelector('[data-unfolding],.unfolding'),null,{timeout:1250});
+  assert.equal(await p.locator('main').evaluate(el=>getComputedStyle(el).opacity),'1');
+  await p.locator('[data-action=align]').click();
+  await visible(p,'.experiment[data-aligned]');
+});
+
+test('a stalled paper asset releases the article and the temporary canvas', async t=>{
+  const p=await tab(t,'/?subject=attention',motion);
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  await p.route('**/relief.bin',async route=>{
+    await gate;
+    await route.continue();
+  });
+  const requested=p.waitForRequest('**/relief.bin');
+  try {
+    await p.locator('[data-id=attention] .subject-link').press('Enter');
+    await p.waitForURL('**/archive/visual-attention/');
+    await requested;
+    await p.waitForFunction(()=>!document.querySelector('[data-unfolding],.unfolding'),null,{timeout:3500});
+    assert.equal(await p.locator('main').evaluate(el=>getComputedStyle(el).opacity),'1');
+    await p.locator('[data-action=align]').click();
+    await visible(p,'.experiment[data-aligned]');
+  } finally {
+    release();
+  }
+  await p.waitForLoadState('networkidle');
+  assert.equal(await p.locator('[data-unfolding],.unfolding').count(),0);
 });
 
 async function swipe(p, start, end) {

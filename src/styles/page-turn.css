@@ -1,75 +1,15 @@
-/* Match the outgoing brain to the incoming chapter. The live reading
-   page itself rotates on the binding. Direct visits have no partner. */
+/* Keep the old camera steady until the new WebGL scene is ready. The
+   opening itself takes place on the numbered leaves in the vertex shader. */
 @media (prefers-reduced-motion: no-preference) {
-  [data-chapter=audiosweep] { --spine: 36%; --binding: 35%; }
-  [data-chapter=music] { --spine: 53%; --binding: 3%; }
-  [data-chapter=attention] { --spine: 68%; --binding: 7%; }
-  @media (min-width:761px) {
-    /* The thesis shows a close-up of the same paper at the left. Blend
-       it into the sculpture until the two views of the binding meet. */
-    [data-chapter=audiosweep] {
-      --paper-edge: linear-gradient(to right, transparent 6%, black 17%);
-    }
-  }
-  @media (max-width:760px) {
-    [data-chapter] { --binding: 2%; }
-  }
-  @media (max-width:760px) and (aspect-ratio < 2/3) {
-    [data-chapter] { --spine: 51%; }
-    [data-chapter=audiosweep] { --spine: 45%; }
-  }
-
-  [data-chapter] main { view-transition-name: book-cover; }
-  ::view-transition-group(book-cover) {
-    z-index: 1;
-    overflow: clip;
-  }
-  ::view-transition-group(book-intro), ::view-transition-group(book-index) {
-    z-index: 2;
-    animation-duration: .155s;
-  }
-  ::view-transition-old(book-intro), ::view-transition-old(book-index) {
-    animation-duration: .155s;
-  }
-  ::view-transition-old(book-cover) {
-    transform-origin: var(--spine) 36svh;
-    animation: approach-paper .72s cubic-bezier(.39,.06,.22,1) both;
-    mix-blend-mode: normal;
-  }
-  ::view-transition-new(book-cover) {
-    transform-origin: var(--binding) 36svh;
-    animation: open-book .72s cubic-bezier(.48,.04,.15,1) both;
-    mix-blend-mode: normal;
-    backface-visibility: hidden;
-    mask-image: var(--paper-edge, none);
-    mask-size: 200% 100%;
-    mask-position: 36% 0;
-  }
-  ::view-transition-old(book-cover):only-child, ::view-transition-new(book-cover):only-child {
-    animation: revert;
-    animation-duration: .16s;
-  }
+  [data-unfolding]::view-transition-old(root) { animation: hold-camera 2s linear both; mix-blend-mode: normal; }
+  [data-unfolding]::view-transition-new(root) { animation: wait-camera 2s linear both; mix-blend-mode: normal; }
+  ::view-transition-old(book-title), ::view-transition-old(book-intro), ::view-transition-old(book-index) { animation-duration: .18s; }
+  [data-unfolding] :is(.masthead,main) { opacity: 0; }
+  [data-unfolding=read] :is(.masthead,main) { opacity: 1; }
 }
-@keyframes approach-paper {
-  from { transform: scale(1); }
-  52% { opacity: 1; }
-  to { transform: scale(1.8); opacity: 0; }
+.unfolding {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  z-index: 6; pointer-events: none;
 }
-@keyframes open-book {
-  0%, 42% { mask-position: 0 0; }
-  from {
-    transform: translate(calc(var(--spine) - var(--binding)), -5svh) perspective(245vw) rotateY(-90deg) scale(.52);
-    filter: brightness(.68) sepia(.15);
-    border-radius: 0 14% 7% 0 / 0 32% 25% 0;
-    box-shadow: 1vw 0 #ff5800, 1.2vw 0 #ffefdb, 1.4vw 0 #795745, 1.6vw 0 #f2e8df,
-      3vw 0 4vw #1809018c, -4vw 2vw 4vw #110b0780;
-  }
-  to {
-    mask-position: 36% 0;
-    transform: translate(0, 0) perspective(245vw) rotateY(0) scale(1);
-    filter: brightness(1) sepia(0);
-    border-radius: 0;
-    box-shadow: 0 0 transparent, 0 0 transparent, 0 0 transparent, 0 0 transparent,
-      0 0 transparent, 0 0 transparent;
-  }
-}
+@keyframes hold-camera { from, to { opacity: 1; } }
+@keyframes wait-camera { from, to { opacity: 0; } }

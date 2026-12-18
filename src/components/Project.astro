@@ -1,5 +1,6 @@
 ---
 import type { Entry } from '../content/entries';
+import ChapterTitle from './ChapterTitle.astro';
 import Related from './Related.astro';
 import Plate from './Plate.astro';
 import Arrow from './Arrow.astro';
@@ -14,7 +15,7 @@ const { work, date, title, label, description, paragraphs, credit, related, subj
       <a href={subject === 'music' ? '/?subject=music' : '/#work'}><Arrow direction="back" /> {subject === 'music' ? 'Music' : 'Selected works'}</a>
       <span class="meta">{date}</span>
     </div>
-    <h1>{title}</h1>
+    <ChapterTitle title={title} subject={subject} />
     <p class="byline">{credit ?? label}</p>
     <p class="project-lead">{description}</p>
     {paragraphs?.map((p, i) => <p class:list={['project-text',{ citation: credit && i > 0 }]}>{p}</p>)}

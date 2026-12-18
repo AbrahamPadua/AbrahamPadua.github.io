@@ -11,6 +11,16 @@ varying float vExposure;
 uniform float uLift;
 uniform float uMarkers;
 uniform vec3 uOpen;
+#ifdef UNFOLD
+uniform float uCut;
+uniform float uUnroll;
+uniform float uWhite;
+uniform float uFilmAspect;
+uniform vec3 uPageColor;
+varying vec4 vPrint;
+varying vec2 vRoll;
+varying vec2 vShadow;
+#endif
 
 float grain(vec2 p) {
   vec3 a = fract(vec3(p.xyx) * vec3(.1031,.1030,.0973));
@@ -26,6 +36,9 @@ vec3 inkOnPaper(vec3 color, vec2 paper, float index) {
   if (index == uChapters.x) {
     // Audiosweep. Three inked wave fronts and a point for the listener.
     vec2 v = vec2(x-.5, (t-.258)*3.55 + .13*(x-.5));
+#ifdef UNFOLD
+    if (index == uCut) v = vPrint.xy * .66667;
+#endif
     float r = length(v);
     float aa = clamp(fwidth(r)*.65,.002,.016);
     float ink = (1.-smoothstep(.032-aa,.032+aa,r)) * smoothstep(.15,.43,uLift);
@@ -40,20 +53,50 @@ vec3 inkOnPaper(vec3 color, vec2 paper, float index) {
     // Three contact prints, inked directly onto the curving orange leaf.
     float y = (t - .321 + .12 * x) / .121;
     float u = (x - .026) / .935 * 3.;
-    float f = floor(u) + 2.;
-    vec2 uv = vec2((mod(f, 4.) + fract(u)) / 4., 1. - (floor(f/4.) + .1 + .8 * y) / 2.);
-    vec3 photo = texture2D(uFilm, uv, -.55).rgb;
-    float mask = line(u,0.,3.,.007) * line(y,0.,1.,.007);
-    float frame = line(fract(u),.011,.989,.012);
-    color = mix(color, vec3(.043,.038,.036) + photo * frame * .985, mask);
+#ifdef UNFOLD
+    if (index == uCut) {
+      float flatness = smoothstep(.05,.94,uUnroll);
+      float frame = floor(vPrint.x);
+      float a = fract(vPrint.x);
+      float crop = .5 + (vPrint.y-.5) * mix(.8,uFilmAspect,flatness);
+      vec2 addr = vec2((mod(frame,4.) + a)/4., 1. - (floor(frame/4.)+crop)/2.);
+      // Keep the derivative continuous across the atlas wrap between poses.
+      vec2 continuous = vec2(vPrint.x/4.,-crop/2.);
+      vec3 photo = textureGrad(uFilm,addr,dFdx(continuous),dFdy(continuous)).rgb;
+      float edge = mix(.007, .5*fwidth(vPrint.x), flatness);
+      float mask = line(vPrint.x,vPrint.z,vPrint.w,edge) * line(vPrint.y,0.,1.,mix(.007,.5*fwidth(vPrint.y),flatness));
+      vec3 initial = vec3(.043,.038,.036) + photo*line(a,.011,.989,.012)*.985;
+      color = mix(color,mix(initial,photo,flatness),mask);
+    } else
+#endif
+    {
+      float f = floor(u) + 2.;
+      vec2 uv = vec2((mod(f, 4.) + fract(u)) / 4., 1. - (floor(f/4.) + .1 + .8 * y) / 2.);
+      vec3 photo = texture2D(uFilm, uv, -.55).rgb;
+      float mask = line(u,0.,3.,.007) * line(y,0.,1.,.007);
+      float frame = line(fract(u),.011,.989,.012);
+      color = mix(color, vec3(.043,.038,.036) + photo * frame * .985, mask);
+    }
   }
   if (index == uChapters.y) {
     // Striped grooves of a record, purely a typographic illustration.
     vec2 delta = (paper - vec2(.50,.232)) * vec2(1.,3.45);
+#ifdef UNFOLD
+    if (index == uCut) delta = vPrint.xy*.786;
+#endif
     float r = length(delta);
     float deep = line(r,.125,.393,.006);
     float shine = abs(dot(normalize(delta+vec2(.001)),vec2(.35,-.935)));
     vec3 record = vec3(.059 + .117 * pow(shine, 8.) + .034*sin(r * 250.));
+#ifdef UNFOLD
+    if (index == uCut) {
+      float groove = .5+.5*cos((r/.786-.18)*314.159);
+      float gradient = max(0.,1.-abs(dot(delta,vec2(.94,.36)))*2.65);
+      vec3 vinyl = vec3((.032+.19*gradient)*(1.-.58*smoothstep(.55,.95,groove)));
+      record = mix(record,vinyl,smoothstep(.25,1.,uUnroll));
+      color = mix(color, vec3(1.,.302,0.), (1.-smoothstep(.12,.132,r))*smoothstep(.15,.95,uUnroll));
+    }
+#endif
     color = mix(color, record, deep);
     color = mix(color, vec3(.13,.08,.06), 1. - smoothstep(.012,.025,r));
   }
@@ -68,28 +111,66 @@ void main() {
   float diffuse = max(0., dot(light, normal));
   vec3 color;
   if (vPage.w > .5) {
-    if (vShade.x < .005 || vShade.y < .45) discard;
+    bool gathered = vShade.y < .45;
+#ifdef UNFOLD
+    if (i == uCut && vPage.w == 1.) {
+      // Reveal the tucked foot continuously as it leaves the binding.
+      gathered = gathered && t > .72 + .29*smoothstep(.01,.33,uUnroll);
+    }
+#endif
+    if (vShade.x < .005 || gathered) discard;
     float fiber = grain(floor(vec2(235. * d, 863. * t)));
     float thickness = min(d, 1.-d);
     float across = i == uChapters.x ? 1. - d : d;
     float cover = 1. - .91 * exp(-across * 5.4);
     float warm = .86 + .068 * diffuse + fiber * .103;
     if (vPage.w > 1.5) {
+#ifdef UNFOLD
+      // Side lighting follows the lifted free edge. The gathered relief
+      // underneath the flyleaf must not emboss its unprinted surface.
+      diffuse = mix(diffuse,.66+.26*sin(2.7*d+1.7*t),smoothstep(.04,.38,uUnroll));
+#endif
       // Shade only the exposed width of this face. Its cut edge is
       // bright, the neighboring page casts a narrow warm contact shadow.
       float gap = (1.-d) / max(.03,vExposure);
       float lit = .23+.64*(1.-smoothstep(.0,1.31,gap));
+#ifdef UNFOLD
+      float opened = .42 + .42*exp(-2.*(1.-d)) + .11*diffuse;
+      lit = mix(lit,opened,smoothstep(.035,.4,uUnroll));
+#endif
       float binding = 1.-smoothstep(.41,.86,t)*.37;
       float edge = 1.-smoothstep(.0,.09,gap);
       float tint = .92+.075*diffuse+.052*cos(t*11.+vPage.w)+fiber*.042;
       color = vec3(1.,.954,.907) * lit * tint * binding;
       color += vec3(.18,.18,.16) * edge;
     } else {
-      color = inkOnPaper(vec3(1.11,.381,.025), vec2(d,t), i);
+      vec3 stock = vec3(1.11,.381,.025);
+#ifdef UNFOLD
+      if (i == uCut) {
+        stock = mix(stock,vec3(1.,.302,0.),smoothstep(.0,.83,uUnroll));
+        stock = mix(stock,uPageColor,uWhite);
+      }
+#endif
+      color = inkOnPaper(stock, vec2(d,t), i);
       float pulp = grain(floor(vec2(118. * d + 1.6 * sin(108.*t),407.*t)));
-      color *= (warm + .08 * sin(d*3.14) + .047 * sin(t*14.) + .046*pulp) * cover;
-      color *= 1. - .28 * t * t;
-      color += vec3(.22,.168,.105) * (1.-smoothstep(.0,.012,thickness));
+      float lightness = (warm + .08 * sin(d*3.14) + .047 * sin(t*14.) + .046*pulp) * cover * (1. - .28*t*t);
+      float rim = 1.-smoothstep(.0,.012,thickness);
+#ifdef UNFOLD
+      if (i == uCut) {
+        float free = smoothstep(.0,.49,uUnroll);
+        float angle = vRoll.x;
+        // Light follows the cylindrical lip, including the shadow the
+        // backward-facing edge casts on the paper just underneath it.
+        float roll = .53 + .47*cos(angle) + .18*sin(angle);
+        float stockOnly = i == uChapters.z && vPrint.x>=vPrint.z && vPrint.x<=vPrint.w &&
+          vPrint.y>=0. && vPrint.y<=1. ? 0. : 1.;
+        roll += .06*vRoll.y + (.09*fiber + .028*pulp)*(1.-uWhite)*stockOnly;
+        lightness = mix(lightness,roll,free);
+        rim *= 1.-free;
+      }
+#endif
+      color *= lightness;
+      color += vec3(.22,.168,.105) * rim;
     }
     color *= mix(.4, 1., smoothstep(0., .54, vShade.x));
   } else {
@@ -111,7 +192,11 @@ void main() {
         color = mix(color,vec3(1.,.30,.017)*(.78+.28*edge.r),ink);
       }
     } else {
+#ifdef UNFOLD
+      if (vRoll.y < .0001 || t < .015 || t > .985) discard;
+#else
       if (mod(i+1.01,18.) > .1 || uScroll < .001 || d > .46 || t < .022 || t > .979) discard;
+#endif
       float occlusion = exp(-d * 9.2);
       float rough = grain(floor(vec2(342. * d, 963. * t)));
       float base = .74 + .24 * diffuse + rough * .033;
@@ -119,7 +204,18 @@ void main() {
       color *= (.31 + .69 * occlusion) * (1. - vShade.x * .33);
       color = mix(vec3(.82,.77,.71), color, smoothstep(.0,.012,d));
       color *= mix(.32,1.,exp(-d*18.));
+#ifdef UNFOLD
+      float ambient = .21 + .77 * exp(-d*3.7);
+      float shade = .86 - .21*t + .04*sin(i*4.5 + t*2.);
+      float fiber = grain(floor(vec2(380.*d,800.*t)));
+      vec3 side = vec3(1.,.957,.915) * (shade + fiber*.05) * ambient;
+      color = mix(edge,side,smoothstep(.005,.12,d));
+#endif
     }
   }
+#ifdef UNFOLD
+  float shadow = vShadow.y * exp(-max(0.,vShadow.x)*1.85);
+  color *= 1. - shadow*vec3(.94,1.,1.04);
+#endif
   gl_FragColor = vec4(color, 1.);
 }

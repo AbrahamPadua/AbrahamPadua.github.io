@@ -47,14 +47,14 @@
 .sync-controls button[aria-disabled=true] { opacity: .4; cursor: default; }
 @media (min-width: 761px) and (max-aspect-ratio: 1/1) {
   .experiment { margin-block: 8vw 6vw; }
-  .film { --cell: 25%; }
+  .film { --cell: 25%; --first: -10; }
   .films { gap: 1.8vw; }
   .experiment figcaption { margin-top: 4vw; }
   .playhead { left: 37.5%; }
 }
 @media (max-width: 760px) {
   .experiment { margin: 10.6vw 0 9vw; }
-  .film { --cell: 33.333333%; }
+  .film { --cell: 33.333333%; --first: -10; }
   .films { gap: 2.7vw; }
   .playhead { inset: -3vw auto -3vw 50%; width: 1.5px; }
   .experiment figcaption { display: block; margin-top: 7.6vw; padding: 0 1vw; }

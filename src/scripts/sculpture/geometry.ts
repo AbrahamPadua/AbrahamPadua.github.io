@@ -62,18 +62,26 @@ export function makeBinding(table: ArrayBuffer) {
   };
 }
 
-export function makeLeaves(table: ArrayBuffer, compact: boolean) {
+// All views share 3D sheets with disjoint indices, including their backs.
+// The resting camera submits only the surfaces it can actually see.
+export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
   const { edge } = makeBinding(table);
   const segments = compact ? 56 : 96;
   const position: number[] = [], uv: number[] = [], page: number[] = [], triangles: number[] = [];
+  const part: number[] = [], front: number[] = [], hidden: number[] = [];
+  const pieces: { page: number; kind: number; pivot: number }[] = [];
   const rims = Array.from({ length: count + 1 }, (_, i) =>
     Array.from({ length: segments + 1 }, (_, j) => edge(i, j / segments)));
   function sheet(i: number, kind = 0) {
     const divider = kind > 0;
     const base = position.length / 3;
+    const id = pieces.length;
+    pieces.push({ page: i, kind, pivot: rims[i][segments/2].x - width/2 });
     // Reserve long blank faces for the sections that separate on scroll.
-    const cuts = (i+1)%18 ? [-1,-.5] : [-1, -.5, 0, .115, .23, .42, .68, 1];
-    const ribs = divider ? (kind > 1 ? 10 : (compact ? 20 : 44)) : cuts.length - 1;
+    const exposed = cut === undefined ? (i+1)%18===0 : i===cut || i+1===cut;
+    const cuts = exposed ? [-1,-.5,0,.115,.23,.42,.68,1] : [-1,-.5,0,1];
+    const ribs = !divider ? cuts.length-1 : kind > 1 ? 10 :
+      i===cut ? (compact ? 64 : 96) : (compact ? 20 : 44);
     for (let j = 0; j <= segments; j++) {
       const t = j / segments;
       const rim = rims[i][j];
@@ -93,10 +101,15 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean) {
         position.push(x - width / 2, height / 2 - y, z);
         uv.push(p.x / width, 1 - p.y / height);
         page.push(i, t, d, kind);
+        part.push(id);
         if (k && j) {
           const here = base + j * (ribs + 1) + k;
           const prev = here - ribs - 1;
-          triangles.push(prev - 1, here - 1, here, here, prev, prev - 1);
+          // Keep hidden reverse faces in the model for individual motion,
+          // but submit just those exposed by the open cut or scroll.
+          const indices = i===cut && kind===1 ? front :
+            !divider && !exposed && k>1 ? hidden : triangles;
+          indices.push(prev - 1, here - 1, here, here, prev, prev - 1);
         }
       }
     }
@@ -111,7 +124,10 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean) {
   model.setAttribute('position', new Float32BufferAttribute(position, 3));
   model.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   model.setAttribute('page', new Float32BufferAttribute(page, 4));
-  model.setIndex(triangles);
+  model.setAttribute('piece', new Float32BufferAttribute(part, 1));
+  // Front-to-back depth rejection matters as the paper fills the frame.
+  model.setIndex(front.concat(triangles,hidden));
+  model.setDrawRange(0, front.length + triangles.length);
   model.computeBoundingSphere();
-  return model;
+  return { model, pieces, frontCount: front.length };
 }

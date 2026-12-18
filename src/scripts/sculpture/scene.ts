@@ -13,7 +13,22 @@ import { createLeafMotion } from './leaf-motion';
 
 gsap.registerPlugin(ScrollTrigger);
 
+// Reproduce the live camera and the exact crease on the destination.
+// Only numbers cross the document boundary. No pixels are transferred.
+export interface PaperPose {
+  index: number;
+  box: number[];
+  open: number[];
+  light: number[];
+  model: number[];
+  scroll: number;
+  lift: number;
+  markers: number;
+  compact: boolean;
+}
+
 export interface Sculpture {
+  pose: (index: number) => PaperPose | undefined;
   select: (index: number, expand?: boolean) => void;
   visible: (value: boolean) => void;
   destroy: () => void;
@@ -57,7 +72,7 @@ export async function mount(
     uPaper: { value: paper }, uFilm: { value: film },
     uLift: { value: 0 }, uMarkers: { value: 0 },
   };
-  const geometry = makeLeaves(table, compact);
+  const { model: geometry } = makeLeaves(table, compact);
   const material = new ShaderMaterial({ uniforms, vertexShader: chapter+'\n'+vertexShader, fragmentShader, side: DoubleSide });
   const volume = new Mesh(geometry, material);
   scene.add(volume);
@@ -211,6 +226,15 @@ export async function mount(
           }
         },
       });
+    },
+    pose(index) {
+      if (disposed || !active || canvas.hidden || context.isContextLost()) return;
+      const { left, top, width, height } = canvas.getBoundingClientRect();
+      return {
+        index, box: [left, top, width, height], open: open.toArray(), light: light.toArray(),
+        model: volume.matrixWorld.toArray(), scroll: uniforms.uScroll.value, compact,
+        lift: uniforms.uLift.value, markers: uniforms.uMarkers.value,
+      };
     },
     visible(value) {
       if (active && !value) pages.stop();

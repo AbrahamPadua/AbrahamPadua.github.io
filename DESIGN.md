@@ -20,7 +20,9 @@ Use the whole opening for parallax. Tilt the binding and let the front edges tra
 
 The orange slivers mark other subjects on pointer entry. Pause over a bookmark for 135 ms to pull up its illustrated page. Moving back onto plain paper closes the preview and restores the previous selection. Allow 105 ms for a direct move to a neighboring bookmark. A quick crossing leaves the current page alone. Keep the three text links as the keyboard and touch route to the same content.
 
-Audiosweep opens with a point and three outward rings, Music with a record, and Visual attention with a sequence of photographs. Follow a link and the page swings out from the position of its bookmark. The introduction and index fade in place, leaving the masthead still. Use a native cross-document view transition. Never delay navigation to run the effect.
+Audiosweep carries a point and three rings. Music carries a record. Visual attention carries three frames from the cat’s leap. A click takes the camera into the chosen crease. The surrounding leaves pivot away as the illustrated sheet lifts and unwinds from its two edges. Follow the print on that surface all the way to its measured place in the article. The cat sequence fills the entire upper row. Keep the lower row independently draggable.
+
+Give the sheet 1.12 seconds to open. Keep the masthead, text, controls and second strip out of view. Once the whole print lies flat, hold its position while the orange changes to the page color over 360 ms. Fade in the rest of the page over 560 ms. A key press, touch, click or scroll should give immediate access to the article. Let the browser own the original navigation and Back.
 
 One selection moves adjacent sheets. A change can interrupt the previous selection. Native scrolling separates the pages into the archive, without pinning. Keep project links usable while sheets move. The reader gets a warm, still page with a trace of orange at the bound edge. Keyboard, pointer and touch reach the same links. Give short controls 44 px targets wherever space allows.
 

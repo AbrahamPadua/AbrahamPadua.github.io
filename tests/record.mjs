@@ -8,16 +8,19 @@ import { serve } from './serve.mjs';
 
 const {base, close} = await serve();
 const detail = process.argv.includes('--detail');
-const fps = 30, width = detail ? 1586 : 1440, height = detail ? 992 : 900;
+const phone = process.argv.includes('--phone');
+const fps = 30;
+const [width,height] = phone ? [390,844] : detail ? [1586,992] : [1440,900];
 const clip = detail ? {x:688,y:368,width:720,height:480} : undefined;
-const name = detail ? 'paper-detail' : 'paper-motion';
+const name = phone ? 'paper-phone' : detail ? 'paper-detail' : 'paper-motion';
 const review = '.impeccable/review/';
 await mkdir(review,{recursive:true});
 const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'chrome',
   args:['--enable-unsafe-swiftshader','--disable-background-networking']});
 let encoder;
 try {
-  const page = await browser.newPage({viewport:{width,height}, deviceScaleFactor:detail?2:1});
+  const page = await browser.newPage({viewport:{width,height}, isMobile:phone, hasTouch:phone,
+    deviceScaleFactor:detail||phone?2:1});
   page.on('pageerror',console.error);
   const start = Date.UTC(2026,11,17,0,0,0);
   await page.clock.install({time:new Date(start)});
@@ -31,7 +34,7 @@ try {
   await page.locator('[data-renderer=three] canvas').waitFor({timeout:3000});
   // Browser screenshots normally leave out the OS cursor. This witness
   // follows the test mouse, is inert and is never included in the site.
-  await page.evaluate((detail) => {
+  const showPointer = () => page.evaluate((detail) => {
     const arrow = document.createElement('div');
     arrow.style.cssText='position:fixed;top:0;left:0;width:20px;height:25px;pointer-events:none;z-index:10000;display:none';
     if (detail) arrow.style.width='12px';
@@ -42,17 +45,28 @@ try {
       arrow.style.transform='translate('+e.clientX+'px,'+e.clientY+'px)';
     });
   },detail);
-  if (detail) await page.clock.runFor(3600);
-  // Keep the first stop inside the cerebellar fan and traverse it along
-  // the normal of the paper before visiting the three illustrated spreads.
+  if (!phone) await showPointer();
+  if (detail || phone) await page.clock.runFor(3600);
+  const touch = phone && await page.context().newCDPSession(page);
+  async function dragFilm(i) {
+    const n = i-5*fps;
+    const type = n===0 ? 'touchStart' : n===30 ? 'touchEnd' : 'touchMove';
+    const x = 78 + 116 * (1-Math.cos(Math.PI*n/29));
+    await touch.send('Input.dispatchTouchEvent',{type,touchPoints:n===30?[]:[{x,y:484}]});
+  }
+  // Cross the margins, settle into the fan, leave two previews on plain
+  // paper, then follow the contact print and drag the lower film into sync.
   const sequence = detail ? [
     [0.28,1414,734],[1.25,1186,685],[2.5,1170,590],[3.65,1202,672],
     [4.14,1200,674],[5.22,1088,521],[6.23,1132,516],[7.17,971,719],
     [8.33,929,721],[9.06,878,853],
   ] : [
-    [2.37,1350,660],[3.15,1078,552],[4.3,1088,614],[5.15,1100,535],
-    [6.18,663,407],[7.1,614,403],[7.93,509,302],[9.33,511,301],
-    [10.05,748,245],[11.42,748,246],[12.25,1012,265],[13.9,1012,266],
+    [2.4,102,401],[3.13,122,742],[4.54,1342,748],[5.24,1355,366],
+    [6.04,1076,552],[7.04,1088,614],[7.84,1100,535],[8.5,818,485],
+    [9.12,748,245],[10.28,739,253],[10.9,838,482],[11.66,842,479],
+    [12.46,510,302],[13.6,508,308],[14.3,659,461],[15.05,835,475],
+    [15.84,970,265],[16.65,1013,299],[17,1013,299],
+    [19.3,1013,299],[19.94,668,642],[20,668,642],[20.92,978,642],[22,978,642],
   ];
   const position = time => {
     const end = sequence.findIndex(s=>s[0] > time);
@@ -66,18 +80,39 @@ try {
     '-c:v','libx264','-threads','3','-preset','medium','-crf','16','-movflags','+faststart',review+name+'.mp4'],
     {stdio:['pipe','ignore','inherit'], windowsHide:true});
   const done = once(encoder,'exit');
-  const frames = Number(process.argv.slice(2).find(arg=>/^\d+$/.test(arg)) || (detail ? 10 : 15.6)*fps);
+  const frames = Number(process.argv.slice(2).find(arg=>/^\d+$/.test(arg)) || (phone ? 7 : detail ? 10 : 22)*fps);
+  const click = (phone ? 2 : 17)*fps, drag = click + Math.round(2.3*fps);
   for (let i=0;i<frames;i++) {
-    const time=i/fps, mouse=position(time);
-    if (mouse) await page.mouse.move(...mouse);
-    if (!detail && i===13.8*fps) {
-      await page.mouse.down(); await page.mouse.up();
-      await page.waitForURL('**/archive/visual-attention/',{timeout:4000});
+    const time=i/fps, mouse=!phone && position(time);
+    if (phone && i===fps) {
+      const target=await page.locator('[data-id=attention] .subject-name').boundingBox();
+      await page.touchscreen.tap(target.x+target.width/2,target.y+target.height/2);
+    }
+    if (!detail && !phone && i===drag) await showPointer();
+    if (mouse && (detail || i<=click || i>=drag)) await page.mouse.move(...mouse);
+    if (!detail && i===click) {
+      if (phone) await page.touchscreen.tap(214,362);
+      else { await page.mouse.down(); await page.mouse.up(); }
+      await page.waitForURL('**/archive/visual-attention/',{timeout:8000});
       await page.evaluate(()=>document.fonts.ready);
+      // The destination uses the same Three.js geometry as the hero.
+      // Leave the virtual clock stopped while its assets are decoding.
+      for(let tries=0; tries<200; tries++) {
+        if (await page.locator('[data-unfolding=paper] canvas.unfolding').count()) break;
+        await page.waitForTimeout(40);
+      }
+      if (!await page.locator('canvas.unfolding').count()) throw Error('No live paper');
+    }
+    if (phone && i>=5*fps && i<=6*fps) await dragFilm(i);
+    if (!detail && i===20*fps) await page.mouse.down();
+    if (!detail && i===(phone ? 6*fps : Math.round(20.92*fps))) {
+      if (!phone) await page.mouse.up();
+      if (!await page.locator('.experiment[data-aligned]').count()) throw Error('Film did not align');
     }
     await page.clock.runFor(Math.round(1000*(i+1)/fps)-Math.round(1000*i/fps));
-    const stem = detail ? 'detail-' : 'frame-';
-    const png = await page.screenshot({clip,path:i%15===0 ? review+stem+i+'.png' : undefined});
+    const stem = phone ? 'phone-' : detail ? 'detail-' : 'frame-';
+    const sample=i%15===0 || (!detail && i>click && i<drag && i%3===0);
+    const png = await page.screenshot({clip,path:sample ? review+stem+i+'.png' : undefined});
     if (!encoder.stdin.write(png)) await once(encoder.stdin,'drain');
     if (i%60===0) console.log('Sampled frame',i);
   }

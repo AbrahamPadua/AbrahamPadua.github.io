@@ -1,6 +1,6 @@
 // Compare a pressed leaf with the untouched book. Touch input keeps the
 // camera fixed, so a second patch moving elsewhere is an actual regression.
-import { chromium } from 'playwright';
+import { launch } from './chrome.mjs';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
@@ -11,8 +11,7 @@ const root = server?.base || process.env.TEST_URL;
 const folder = '.impeccable/review/';
 const tag = process.argv[2] || 'edge';
 await mkdir(folder,{recursive:true});
-const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'chrome',
-  args:['--enable-unsafe-swiftshader','--disable-background-networking']});
+const browser = await launch('--enable-unsafe-swiftshader');
 try {
   const page = await browser.newPage({viewport:{width:1586,height:992}, hasTouch:true,deviceScaleFactor:1.5});
   page.on('pageerror',console.error);

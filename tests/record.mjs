@@ -1,6 +1,6 @@
 // Offline capture of the production build. Drive the browser clock to sample
 // consistent frame times even on a machine running WebGL in software.
-import { chromium } from 'playwright';
+import { launch } from './chrome.mjs';
 import { mkdir } from 'node:fs/promises';
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
@@ -10,15 +10,15 @@ const {base, close} = await serve();
 const detail = process.argv.includes('--detail');
 const phone = process.argv.includes('--phone');
 const arrival = process.argv.includes('--arrival');
+const returning = process.argv.includes('--return');
 const fps = 30;
 const [width,height] = phone ? [390,844] : detail ? [1586,992] : [1440,900];
 const clip = detail ? {x:688,y:368,width:720,height:480} : undefined;
-const name = arrival ? (phone ? 'paper-assembly-phone' : 'paper-assembly') :
+const name = returning ? 'paper-return' : arrival ? (phone ? 'paper-assembly-phone' : 'paper-assembly') :
   phone ? 'paper-phone' : detail ? 'paper-detail' : 'paper-motion';
 const review = '.impeccable/review/';
 await mkdir(review,{recursive:true});
-const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'chrome',
-  args:['--enable-unsafe-swiftshader','--disable-background-networking']});
+const browser = await launch('--enable-unsafe-swiftshader');
 let encoder;
 try {
   const page = await browser.newPage({viewport:{width,height}, isMobile:phone, hasTouch:phone,
@@ -27,13 +27,37 @@ try {
   const start = Date.UTC(2026,11,17,0,0,0);
   await page.clock.install({time:new Date(start)});
   await page.clock.pauseAt(new Date(start + 2000));
-  await page.goto(base + (arrival ? '/' : '/?subject=audiosweep'));
+  // The navigation fade is native CSS and has its own clock. Pause it
+  // at navigation to sample the live view-transition, then let GSAP roll.
+  if (returning) await page.addInitScript(() => {
+    window.addEventListener('pagereveal', event => event.viewTransition?.ready.then(() => {
+      for (const a of document.getAnimations()) {
+        if (a.animationName==='leave-article' || a.animationName==='wait-binding') {
+          a.pause();
+          a.currentTime=0;
+        }
+      }
+    }));
+  });
+  await page.goto(base + (returning ? '/archive/visual-attention/' : arrival ? '/' : '/?subject=audiosweep'));
   await page.evaluate(()=>document.fonts.ready);
-  for (let tries=0; tries<160 && !await page.locator('[data-renderer=three]').count(); tries++) {
+  const leadFrames=[];
+  if (arrival) {
+    // Sample 200 ms of real startup travel before the first GL draw.
+    for (let i=0; i<6; i++) {
+      await page.locator('.arrival-tip').evaluate((el,time)=>{
+        const [a]=el.getAnimations();
+        a.pause(); a.currentTime=time;
+      },1000*i/fps);
+      leadFrames.push(await page.screenshot());
+    }
+    await page.locator('.arrival-tip').evaluate(el=>el.getAnimations()[0].currentTime=200);
+  }
+  for (let tries=0; !returning && tries<160 && !await page.locator('[data-renderer=three]').count(); tries++) {
     await page.clock.runFor(20);
     await page.waitForTimeout(30);
   }
-  await page.locator('[data-renderer=three] canvas').waitFor({timeout:3000});
+  if (!returning) await page.locator('[data-renderer=three] canvas').waitFor({timeout:3000});
   // Browser screenshots normally leave out the OS cursor. This witness
   // follows the test mouse, is inert and is never included in the site.
   const showPointer = () => page.evaluate((detail) => {
@@ -47,7 +71,7 @@ try {
       arrow.style.transform='translate('+e.clientX+'px,'+e.clientY+'px)';
     });
   },detail);
-  if (!phone && !arrival) await showPointer();
+  if (!phone && !arrival && !returning) await showPointer();
   if (arrival && !await page.locator('html[data-assembly=flying]').count()) throw Error('No assembly');
   const touch = phone && !arrival && await page.context().newCDPSession(page);
   async function dragFilm(i) {
@@ -77,12 +101,17 @@ try {
     const t = .5-.5*Math.cos(Math.PI*(time-a[0])/(b[0]-a[0]));
     return [a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t];
   };
+  if (returning) {
+    await page.clock.runFor(50);
+    await page.waitForTimeout(260);
+  }
+  const article = returning ? await page.screenshot({ timeout:60000 }) : undefined;
   encoder = spawn('ffmpeg', ['-hide_banner','-loglevel','error','-y','-f','image2pipe',
     '-framerate',String(fps),'-vcodec','png','-i','pipe:0','-an','-pix_fmt','yuv420p',
     '-c:v','libx264','-threads','3','-preset','medium','-crf','16','-movflags','+faststart',review+name+'.mp4'],
     {stdio:['pipe','ignore','inherit'], windowsHide:true});
   const done = once(encoder,'exit');
-  const frames = Number(process.argv.slice(2).find(arg=>/^\d+$/.test(arg)) || (arrival ? 4 : phone ? 7 : detail ? 10 : 22)*fps);
+  const frames = Number(process.argv.slice(2).find(arg=>/^\d+$/.test(arg)) || (returning ? 3 : arrival ? 4 : phone ? 7 : detail ? 10 : 22)*fps);
   const click = (phone ? 2 : 17)*fps, drag = click + Math.round(2.3*fps);
   async function interact(i) {
     const time=i/fps, mouse=!phone && position(time);
@@ -112,13 +141,35 @@ try {
       if (!await page.locator('.experiment[data-aligned]').count()) throw Error('Film did not align');
     }
   }
+  const returnAt=12, foldAt=returnAt+8;
   for (let i=0;i<frames;i++) {
-    if (!arrival) await interact(i);
-    const tick = arrival ? i : i+1;
-    if (tick) await page.clock.runFor(Math.round(1000*tick/fps)-Math.round(1000*(tick-1)/fps));
-    const stem = arrival ? name+'-' : phone ? 'phone-' : detail ? 'detail-' : 'frame-';
+    if (returning && i===returnAt) {
+      await page.locator('.return').evaluate(a=>a.click());
+      await page.waitForURL('**/?subject=attention');
+      await page.evaluate(()=>document.fonts.ready);
+      // The transition pseudo-elements use the compositor clock. Wait on
+      // the host so the page clock remains at the first article frame.
+      for (let tries=0;tries<120;tries++) {
+        if (await page.locator('[data-refolding=prepare] canvas.refolding').count()) break;
+        await page.waitForTimeout(40);
+      }
+    }
+    if (returning && i>=returnAt && i<=foldAt) {
+      await page.evaluate(ms=>{
+        const animation=document.getAnimations().find(a=>a.animationName==='leave-article');
+        if (!animation) throw Error('Missing browser fade');
+        if (ms>=240) animation.finish();
+        else animation.currentTime=ms;
+      }, (i-returnAt)*1000/fps);
+      if (i===foldAt) await page.locator('[data-refolding=paper]').waitFor();
+    }
+    if (!arrival && !returning) await interact(i);
+    const tick = returning ? i-foldAt : arrival ? i-leadFrames.length : i+1;
+    if (tick>0) await page.clock.runFor(Math.round(1000*tick/fps)-Math.round(1000*(tick-1)/fps));
+    const stem = arrival || returning ? name+'-' : phone ? 'phone-' : detail ? 'detail-' : 'frame-';
     const sample=i%15===0 || (!arrival && !detail && i>click && i<drag && i%3===0);
-    const png = await page.screenshot({clip,path:sample ? review+stem+i+'.png' : undefined});
+    const still = returning && i<returnAt ? article : leadFrames[i];
+    const png = still ?? await page.screenshot({clip,timeout:60000,path:sample ? review+stem+i+'.png' : undefined});
     if (!encoder.stdin.write(png)) await once(encoder.stdin,'drain');
     if (i%60===0) console.log('Sampled frame',i);
   }

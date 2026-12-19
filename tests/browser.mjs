@@ -1,16 +1,11 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { launch } from './chrome.mjs';
 import sharp from 'sharp';
 import { serve } from './serve.mjs';
 import { watchTurn, checkTurn } from './page-turn.mjs';
 
 const { base, close } = await serve();
-const launch = (...args) => chromium.launch({
-  channel: process.env.BROWSER_CHANNEL || 'chrome',
-  headless: true, args: ['--disable-background-networking',
-    ...(process.env.SOFTWARE_GL ? ['--use-angle=swiftshader','--disable-gpu-compositing'] : []), ...args],
-});
 const chrome = await launch('--enable-unsafe-swiftshader');
 const phone = { viewport:{width:390,height:844}, hasTouch:true, isMobile:true };
 const motion = { reducedMotion:'no-preference' };
@@ -301,17 +296,24 @@ test('a slow geometry fetch keeps navigation available and yields to the still',
 });
 
 test('paper assembly, stationary hover, parallax, release, scroll, idle, motion preference and context loss', async t => {
-  const p = await tab(t, '/', motion, chrome, watchGL);
+  const p = await tab(t, '/', motion, chrome, async page=>{
+    await watchGL(page);
+    await page.clock.install();
+  });
   await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
   await p.waitForFunction(()=>!document.documentElement.hasAttribute('data-assembly'));
   assert.ok(await draws(p)>4);
   await rest(p);
   const pre = await draws(p);
   const frame = () => p.screenshot({timeout:20000,clip:{x:465,y:118,width:658,height:427}});
+  // Freeze the moving pose during screenshot readback. With software
+  // rendering the readback itself can outlast the whole hover animation.
+  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()) + 500));
   const idle = await frame();
   await p.mouse.move(800,354);
-  await p.waitForTimeout(305);
+  await p.clock.runFor(305);
   const turning = await frame();
+  await p.clock.resume();
   assert.ok(!turning.equals(idle));
   await rest(p);
   const open = await frame();

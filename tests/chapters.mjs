@@ -1,6 +1,6 @@
 // Exercise real point coordinates. Clicking a locator by name could hide a
 // discrepancy between the picture and the corresponding paper link.
-import { chromium } from 'playwright';
+import { launch } from './chrome.mjs';
 import sharp from 'sharp';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
@@ -11,8 +11,7 @@ const root=server?.base||process.env.TEST_URL;
 const out='.impeccable/review/';
 const tag=process.argv[2]||'point';
 await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome',
-  args:['--enable-unsafe-swiftshader','--disable-background-networking']});
+const browser = await launch('--enable-unsafe-swiftshader');
 try {
   const page=await browser.newPage({viewport:{width:1440,height:900}});
   page.on('pageerror',error=>errors.push(error.message));

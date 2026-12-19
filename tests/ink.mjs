@@ -1,12 +1,11 @@
 // Sample the same framebuffer just before and just after each riffle draw.
 // A second visit cannot match the bookmark's changing shape frame for frame.
-import { chromium } from 'playwright';
+import { launch } from './chrome.mjs';
 import { serve } from './serve.mjs';
 import assert from 'node:assert/strict';
 
 const server=process.env.TEST_URL ? null : await serve();
-const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'chrome',
-  args:['--enable-unsafe-swiftshader','--disable-background-networking']});
+const browser = await launch('--enable-unsafe-swiftshader');
 try {
   const page=await browser.newPage({viewport:{width:1440,height:900}});
   await page.addInitScript(()=>{

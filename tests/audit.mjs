@@ -1,10 +1,10 @@
-import { chromium } from 'playwright';
+import { launch } from './chrome.mjs';
 import { AxeBuilder } from '@axe-core/playwright';
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { serve } from './serve.mjs';
 
 const { base, close } = await serve();
-const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true });
+const browser = await launch();
 const out = '.impeccable/review/';
 await mkdir(out, { recursive: true });
 const report = { engine: browser.version(), pages: [], links: 0, issues: [] };

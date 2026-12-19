@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute } from 'three';
+import { BufferAttribute, BufferGeometry } from 'three';
 
 // World units correspond to the original plate in an orthographic projection.
 // Each section is one curved sheet, from the cut fore-edge to the far side.
@@ -67,21 +67,43 @@ export function makeBinding(table: ArrayBuffer) {
 export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
   const { edge } = makeBinding(table);
   const segments = compact ? 56 : 96;
-  const position: number[] = [], uv: number[] = [], page: number[] = [], triangles: number[] = [];
-  const part: number[] = [], front: number[] = [], hidden: number[] = [];
-  const pieces: { page: number; kind: number; pivot: number }[] = [];
+  const pieces: {
+    page: number; kind: number; pivot: number; center: number; height: number;
+    base: number; ribs: number; exposed: boolean;
+  }[] = [];
   const rims = Array.from({ length: count + 1 }, (_, i) =>
     Array.from({ length: segments + 1 }, (_, j) => edge(i, j / segments)));
+  // Count first. Directly filling the typed arrays avoids large temporary
+  // JS arrays and their copies on the critical path to the first paint.
+  const blank = [-1,-.5,0,1];
+  const spread = [-1,-.5,0,.115,.23,.42,.68,1];
+  let vertices=0, total=0, frontCount=0, hidden=0;
   function sheet(i: number, kind = 0) {
-    const divider = kind > 0;
-    const base = position.length / 3;
-    const id = pieces.length;
-    pieces.push({ page: i, kind, pivot: rims[i][segments/2].x - width/2 });
-    // Reserve long blank faces for the sections that separate on scroll.
+    const top = rims[i][0].y, bottom = rims[i][segments].y;
     const exposed = cut === undefined ? (i+1)%18===0 : i===cut || i+1===cut;
-    const cuts = exposed ? [-1,-.5,0,.115,.23,.42,.68,1] : [-1,-.5,0,1];
-    const ribs = !divider ? cuts.length-1 : kind > 1 ? 10 :
+    const ribs = !kind ? (exposed ? spread : blank).length-1 : kind > 1 ? 10 :
       i===cut ? (compact ? 64 : 96) : (compact ? 20 : 44);
+    pieces.push({
+      page:i, kind, pivot:rims[i][segments/2].x-width/2,
+      center:(height-top-bottom)*.5, height:bottom-top, base:vertices, ribs, exposed,
+    });
+    vertices += (ribs+1)*(segments+1);
+    total += 6*ribs*segments;
+    if (!kind && !exposed) hidden+=6*(ribs-1)*segments;
+    if (i===cut && kind===1) frontCount+=6*ribs*segments;
+  }
+  for (let i = 0; i < count; i++) sheet(i);
+  for (const i of bookmarks) {
+    sheet(i,1);
+    if (i !== bookmarks[0]) for (let k=2;k<=5;k++) sheet(i,k);
+  }
+  const position=new Float32Array(vertices*3), uv=new Float32Array(vertices*2);
+  const page=new Float32Array(vertices*4), part=new Float32Array(vertices);
+  const indices=vertices>65535 ? new Uint32Array(total) : new Uint16Array(total);
+  let first=0, visible=frontCount, reverse=total-hidden;
+  for (const [id, {page:i,kind,exposed,base,ribs}] of pieces.entries()) {
+    const divider=kind>0;
+    const cuts=exposed ? spread : blank;
     for (let j = 0; j <= segments; j++) {
       const t = j / segments;
       const rim = rims[i][j];
@@ -98,36 +120,42 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
         const x = p.x + arc * 3.6 + sway;
         const y = p.y + (492 - p.y) * s * s * .054 + arc * (.5 - t) * 4;
         const z = p.z * (1 - 1.95 * s) - 38 * s;
-        position.push(x - width / 2, height / 2 - y, z);
-        uv.push(p.x / width, 1 - p.y / height);
-        page.push(i, t, d, kind);
-        part.push(id);
+        const here=base+j*(ribs+1)+k;
+        position[3*here]=x-width/2;
+        position[3*here+1]=height/2-y;
+        position[3*here+2]=z;
+        uv[2*here]=p.x/width;
+        uv[2*here+1]=1-p.y/height;
+        page[4*here]=i;
+        page[4*here+1]=t;
+        page[4*here+2]=d;
+        page[4*here+3]=kind;
+        part[here]=id;
         if (k && j) {
-          const here = base + j * (ribs + 1) + k;
-          const prev = here - ribs - 1;
-          // Keep hidden reverse faces in the model for individual motion,
-          // but submit just those exposed by the open cut or scroll.
-          const indices = i===cut && kind===1 ? front :
-            !divider && !exposed && k>1 ? hidden : triangles;
-          indices.push(prev - 1, here - 1, here, here, prev, prev - 1);
+          // Keep concealed backs in the model for independent movement.
+          // The marked leaf goes first for depth rejection during a turn.
+          let index;
+          if (i===cut && kind===1) { index=first; first+=6; }
+          else if (!divider && !exposed && k>1) { index=reverse; reverse+=6; }
+          else { index=visible; visible+=6; }
+          const prev=here-ribs-1;
+          indices[index]=prev-1;
+          indices[index+1]=here-1;
+          indices[index+2]=here;
+          indices[index+3]=here;
+          indices[index+4]=prev;
+          indices[index+5]=prev-1;
         }
       }
     }
   }
-  for (let i = 0; i < count; i++) sheet(i);
-  for (const i of bookmarks) {
-    sheet(i, 1);
-    // Loose flyleaves between the printed marker and the remaining stack.
-    if (i !== bookmarks[0]) for (let k = 2; k <= 5; k++) sheet(i, k);
-  }
   const model = new BufferGeometry();
-  model.setAttribute('position', new Float32BufferAttribute(position, 3));
-  model.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  model.setAttribute('page', new Float32BufferAttribute(page, 4));
-  model.setAttribute('piece', new Float32BufferAttribute(part, 1));
-  // Front-to-back depth rejection matters as the paper fills the frame.
-  model.setIndex(front.concat(triangles,hidden));
-  model.setDrawRange(0, front.length + triangles.length);
+  model.setAttribute('position',new BufferAttribute(position,3));
+  model.setAttribute('uv',new BufferAttribute(uv,2));
+  model.setAttribute('page',new BufferAttribute(page,4));
+  model.setAttribute('piece',new BufferAttribute(part,1));
+  model.setIndex(new BufferAttribute(indices,1));
+  model.setDrawRange(0,visible);
   model.computeBoundingSphere();
-  return { model, pieces, frontCount: front.length };
+  return { model, pieces, frontCount, segments };
 }

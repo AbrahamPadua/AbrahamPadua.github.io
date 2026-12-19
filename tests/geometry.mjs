@@ -1,11 +1,77 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { Matrix4 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { bookmarks, count, makeLeaves } from '../src/scripts/sculpture/geometry.ts';
+import { fitSheets } from '../src/scripts/sculpture/folds.ts';
+import { makeAssembly } from '../src/scripts/sculpture/assembly.ts';
 import { makePoses } from '../src/scripts/sculpture/pieces.ts';
 
 const data = await readFile(new URL('../public/art/relief.bin', import.meta.url));
 const table = data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength);
+const fields = await readFile(new URL('../public/art/folds.bin', import.meta.url));
+const folds = fields.buffer.slice(fields.byteOffset,fields.byteOffset+fields.byteLength);
+// Page boundaries and side walls can have separate vertices for their UVs.
+// Weld identical positions within one sheet for this connectivity test only.
+function checkContinuity(position,sheet) {
+  const vertices=new Map(),parent=new Map();
+  function root(v) {
+    if (!parent.has(v)) {
+      const key=[position.getX(v),position.getY(v),position.getZ(v)].join(',');
+      if (!vertices.has(key)) vertices.set(key,v);
+      parent.set(v,vertices.get(key));
+    }
+    while(parent.get(v)!==v) {
+      parent.set(v,parent.get(parent.get(v)));
+      v=parent.get(v);
+    }
+    return v;
+  }
+  for(const face of [sheet.front,sheet.back]) {
+    for(let k=0;k<face.length;k+=3) {
+      const a=root(face[k]);
+      parent.set(root(face[k+1]),a);
+      parent.set(root(face[k+2]),a);
+    }
+  }
+  const start=root(sheet.front[0]);
+  for(const v of parent.keys()) assert.equal(root(v),start,'Detached fragment on sheet '+sheet.id);
+}
+
+// Compare each original binding cell in parameter space. The two triangles
+// in a whole cell cover exactly one unit, including at the fan and stem.
+function checkCoverage(model,sheets,segments) {
+  const {page,position,piece}=model.attributes;
+  const coverage=new Float64Array(count*segments);
+  for (const sheet of sheets) {
+    checkContinuity(position,sheet);
+    if (sheet.kind) continue;
+    assert.ok(sheet.back.length>0,'Missing back of leaf '+sheet.id);
+    const a=sheet.front;
+    for (let k=0;k<a.length;k+=3) {
+      const u=a[k],v=a[k+1],w=a[k+2];
+      const r=page.getX(u), t=page.getY(u);
+      const row=Math.floor(segments*(t+page.getY(v)+page.getY(w))/3);
+      const area=segments*((page.getZ(v)-page.getZ(u))*(page.getY(w)-t)-(page.getZ(w)-page.getZ(u))*(page.getY(v)-t));
+      assert.ok(area<.00001,'Folded surface flipped inside out');
+      coverage[r*segments+row]-=area;
+      assert.equal(piece.getX(u),sheet.id);
+    }
+    const back=sheet.back;
+    let cut,ends=0;
+    for(let k=0;k<back.length;k+=6) {
+      if(page.getW(back[k])===-1) cut=position.getZ(back[k]);
+      const last=back[k+2];
+      if(page.getW(last)!==-2) continue;
+      assert.ok(cut-position.getZ(last)>15,'Flat paper panel '+sheet.id);
+      ends++;
+    }
+    assert.ok(ends>0,'No reverse side');
+  }
+  let worst=0;
+  for (const area of coverage) worst=Math.max(worst,Math.abs(1-area));
+  console.log('Largest cell coverage error',worst);
+  assert.ok(worst<.0001,'Split paper must cover every cell exactly once');
+}
 for (const compact of [false,true]) {
   const hero = makeLeaves(table,compact).model;
   const edges = mesh => {
@@ -21,6 +87,78 @@ for (const compact of [false,true]) {
   const reference = edges(hero);
   assert.equal(new Set(hero.attributes.piece.array).size,count+3+8);
   assert.ok(hero.drawRange.count < hero.index.count, 'At rest, backs exist outside the visible draw range');
+  const leaves = fitSheets(makeLeaves(table,compact),folds);
+  const {model,sheets:pieces} = leaves;
+  assert.equal(pieces.filter(p=>p.stack==='stem').length,27);
+  assert.equal(pieces.filter(p=>p.stack==='fan').length,28);
+  checkCoverage(model,pieces,leaves.segments);
+  const resting = model.index.array.slice();
+  const visible = model.drawRange.count;
+  const assembly = makeAssembly(leaves,bookmarks[0]);
+  const poses = assembly.texture.image.data;
+  const first = poses.slice();
+  const identity = new Matrix4();
+  const seen = new Set(), moving = new Matrix4();
+  const ids = model.attributes.piece.array;
+  const triangles = model.index.array;
+  const angles=new Set();
+  const travel=new Vector3();
+  const firstSpot=new Map(),curved=new Set();
+  let peak = 0;
+  for (let frame=0;frame<=120;frame++) {
+    assembly.advance(frame/120);
+    const submitted = model.drawRange.count;
+    peak = Math.max(peak,submitted/3);
+    assert.ok(submitted>0 && submitted<=triangles.length && submitted%3===0);
+    const distinct = new Set();
+    let inFlight = 0;
+    for (const [id] of pieces.entries()) {
+      const offset=id*24;
+      moving.fromArray(poses,offset);
+      const f=poses[offset+20];
+      assert.ok(Number.isFinite(f) && f>=0 && f<=1);
+      assert.ok(moving.elements.every(Number.isFinite));
+      if (f>0 && f<1) {
+        inFlight++;
+        assert.ok(Math.abs(moving.determinant()-1)<.00001);
+        distinct.add(moving.elements.join(','));
+        const {pivot,center,depth}=pieces[id];
+        travel.set(pivot,center,depth*.52).applyMatrix4(moving);
+        const x=travel.x-pivot,y=travel.y-center;
+        const radius=Math.hypot(x,y);
+        if (radius>300) {
+          angles.add((8+Math.round(Math.atan2(y,x)*4/Math.PI))%8);
+          if (!firstSpot.has(id)) firstSpot.set(id,[x/radius,y/radius]);
+          const [dx,dy]=firstSpot.get(id);
+          if(Math.abs(dx*y-dy*x)>.16*radius) curved.add(id);
+        }
+      }
+      if (frame===120) {
+        assert.equal(f,0);
+        assert.ok(moving.equals(identity),'Sheet missed its original position');
+      }
+    }
+    assert.equal(distinct.size,inFlight,'Moving sheets must not share a pose');
+    for (let k=0;k<submitted;k+=3) {
+      const id=ids[triangles[k]];
+      assert.equal(id,ids[triangles[k+1]],'A flying face spans multiple sheets');
+      assert.equal(id,ids[triangles[k+2]]);
+      if (poses[id*24+20]>0 && poses[id*24+20]<1) seen.add(id);
+    }
+  }
+  assert.equal(seen.size,pieces.length,'Every independent sheet must fly on screen');
+  assert.equal(angles.size,8,'Sheets arrive from every quadrant and both axes');
+  assert.ok(curved.size>pieces.length*.8,'A gust must bend the path of the paper');
+  assembly.advance(0);
+  assert.deepEqual(first,poses,'First pose must match on every visit');
+  assembly.advance(.44);
+  assembly.settle();
+  assert.equal(model.drawRange.count,visible);
+  assert.deepEqual(model.index.array,resting,'An interrupted arrival restores every index, including hidden backs');
+  console.log(compact?'Phone':'Desktop','arrival',seen.size,'independent sheets, peak triangles',peak);
+  assembly.texture.dispose();
+  model.dispose();
+
   for (const cut of bookmarks) {
     const { model, pieces, frontCount } = makeLeaves(table,compact,cut);
     const { piece, position } = model.attributes;

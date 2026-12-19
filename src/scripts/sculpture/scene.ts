@@ -98,11 +98,18 @@ export async function mount(
     if (!pages) {
       pages = createLeafMotion(table,edges,compact,uniforms,request,measure);
       volume.add(pages.ribbons);
+      // Link the local paper shader while the hand is away. The hidden
+      // mesh has its own material and does not need a visible warmup draw.
+      void renderer.compileAsync(pages.ribbons, camera, scene);
     }
     return pages;
   }
   function prepareContacts() {
-    if (!disposed && active && !document.hidden && !pages) contacts();
+    if (!disposed && active && !document.hidden && !pages && !context.isContextLost()) contacts();
+  }
+  function scheduleContacts() {
+    if ('requestIdleCallback' in window) requestIdleCallback(prepareContacts, {timeout: 650});
+    else setTimeout(prepareContacts, 0);
   }
   let active = true, disposed = false, failed = false, frame = 0;
   let paperPoint: {x:number, y:number} | undefined;
@@ -146,7 +153,7 @@ export async function mount(
       still.style.visibility = 'hidden';
       host.dataset.renderer = 'three';
       if (arrival?.active) arrival.start();
-      else if ('requestIdleCallback' in window) requestIdleCallback(prepareContacts);
+      else scheduleContacts();
     }
   }
   function request() {
@@ -159,7 +166,7 @@ export async function mount(
     // before the browser can present a black frame.
     if (frame) cancelAnimationFrame(frame);
     render();
-    if ('requestIdleCallback' in window) requestIdleCallback(prepareContacts);
+    scheduleContacts();
   }
   function resize() {
     const box = area.getBoundingClientRect();

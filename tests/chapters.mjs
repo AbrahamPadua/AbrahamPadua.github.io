@@ -19,6 +19,18 @@ try {
   page.on('console',m=>{if(['error','warning'].includes(m.type()))console.log(m.text().slice(0,350));});
   const errors=[];
   await watchTurn(page);
+  // The first local riffle can trigger shader compilation on a cold GPU.
+  // Measure the actual resting silhouette after the last draw.
+  await page.addInitScript(()=>{
+    const gl=WebGL2RenderingContext.prototype;
+    const draw=gl.drawElements;
+    window.lastPaperDraw=0;
+    gl.drawElements=function(...args) {
+      const result=draw.apply(this,args);
+      window.lastPaperDraw=performance.now();
+      return result;
+    };
+  });
   await page.goto(root+'/');
   const canvas=page.locator('[data-renderer=three] canvas');
   const photo=label=>page.screenshot({path:out+tag+'-'+label+'.png'});
@@ -29,8 +41,10 @@ try {
   // Compare the actual paper silhouette across the black margins and
   // between two unlinked folds. Ignore the fixed copy at upper left.
   async function center(x,y) {
+    const before=await page.evaluate(()=>window.lastPaperDraw);
     await page.mouse.move(x,y);
-    await page.waitForTimeout(830);
+    await page.waitForFunction(previous=>window.lastPaperDraw>previous &&
+      performance.now()-window.lastPaperDraw>170, before, {timeout:6000});
     const clip=await canvas.boundingBox();
     const {data,info}=await sharp(await page.screenshot({clip})).greyscale().raw().toBuffer({resolveWithObject:true});
     let sum=0,count=0;
@@ -70,16 +84,23 @@ try {
     const [left,right]={audiosweep:[.16,.39],music:[.39,.59],attention:[.59,.83]}[id];
     const {data,info}=await sharp(await photo(id)).removeAlpha().raw().toBuffer({resolveWithObject:true});
     const samples=[];
-    for(let y=Math.ceil(box.y);y<box.y+.72*box.height;y+=5) {
-      for(let x=Math.ceil(box.x+left*box.width);x<box.x+right*box.width;x+=5) {
+    // The tip of Visual attention narrows to a few pixels at its base.
+    // Sample each row there so a five-pixel step cannot miss its end.
+    for(let y=Math.ceil(box.y);y<box.y+.73*box.height;) {
+      const step=id==='attention' && y>box.y+.69*box.height ? 1 : 5;
+      for(let x=Math.ceil(box.x+left*box.width);x<box.x+right*box.width;x+=step) {
         const i=3*(y*info.width+x);
         if(data[i]>95 && data[i]>1.8*data[i+1] && data[i+2]<60) samples.push([x,y]);
       }
+      y+=step;
     }
     assert.ok(samples.length>300, id+' bookmark is visible');
     const misses=await page.evaluate(({samples,id})=>samples.filter(([x,y])=>
       document.elementFromPoint(x,y)?.dataset.plate!==id),{samples,id});
     console.log(id,'ink inside link',samples.length-misses.length,'of',samples.length);
+    if (id==='attention') {
+      assert.deepEqual(misses.filter(([,y])=>y>box.y+.69*box.height),[],'The tip of the cat bookmark must remain clickable');
+    }
     assert.ok(misses.length<=samples.length*.005,id+' ink outside the link at '+JSON.stringify(misses.slice(0,4)));
   }
   for(const [id,u,v,slug] of [

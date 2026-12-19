@@ -16,9 +16,9 @@ Black #000000 holds the sculpture. Warm paper #F5F4F0 and ink #111111 carry the 
 
 ## Reading and motion
 
-On a fresh visit the camera starts close to the orange bookmark. The first sheets turn past it. A gust draws the others in from above, below and both sides. Give each cut edge a separate path and let the free end bow behind it. The stem rises into place and the lower fan pivots around its own base. Keep the same ivory highlights, warm shadows and orange ink as the bound sculpture.
+Start a fresh visit on black. Let the tip of the orange bookmark cross the top edge immediately. Two banks of sheets enter from opposite sides in pairs, followed by the taller arcs from above. Give each cut edge a separate path and let the free end bow behind it. Bring the stem in from the left and the lower fan from the right. No sheet comes from below. Keep the ivory highlights, warm shadows and orange ink of the bound sculpture.
 
-Take 3.32 seconds to settle into the composition above. Start the name at 2.46 seconds, followed by the introduction and subject links at 120 ms intervals. On a phone, frame the opening gust vertically and land in the closer crop.
+The first leaf moves while the 3D renderer starts. Continue from the visible tip and take 3.32 seconds to settle the full sculpture. Start the name at 2.46 seconds, followed by the introduction and subject links at 120 ms intervals. Frame the phone entrance vertically and land in the closer crop.
 
 Let a key, press, touch or scroll finish the entrance immediately. Skip it on Back, on a direct link to a subject or section, and for reduced motion or data saving. Keep the ordinary links and complete still available without WebGL.
 
@@ -28,8 +28,10 @@ The orange slivers mark other subjects on pointer entry. Pause over a bookmark f
 
 Audiosweep carries a point and three rings. Music carries a record. Visual attention carries three frames from the cat’s leap. A click takes the camera into the chosen crease. The surrounding leaves pivot away as the illustrated sheet lifts and unwinds from its two edges. Follow the print on that surface all the way to its measured place in the article. The cat sequence fills the entire upper row. Keep the lower row independently draggable.
 
+On the way home, fade the surrounding article first. Leave the illustration in place while the paper takes on its orange color. Roll its edges back into the same crease, then bring up the name, introduction and links. Keep native scrolling and Back. If there is no visible illustration to fold, use a short dissolve.
+
 Give the sheet 1.12 seconds to open. Keep the masthead, text, controls and second strip out of view. Once the whole print lies flat, hold its position while the orange changes to the page color over 360 ms. Fade in the rest of the page over 560 ms. A key press, touch, click or scroll should give immediate access to the article. Let the browser own the original navigation and Back.
 
 One selection moves adjacent sheets. A change can interrupt the previous selection. Native scrolling separates the pages into the archive, without pinning. Keep project links usable while sheets move. The reader gets a warm, still page with a trace of orange at the bound edge. Keyboard, pointer and touch reach the same links. Give short controls 44 px targets wherever space allows.
 
-Use a still first frame, a reduced-motion path with immediate state changes and the same content without WebGL. No essential gesture. Give the illustration step controls, Align and Reset. Preserve a plain library list and direct links to every entry. Restore selection and reading position on return.
+Use the settled sculpture and immediate state changes for reduced motion. Keep the same content without WebGL. No essential gesture. Give the illustration step controls, Align and Reset. Preserve a plain library list and direct links to every entry. Restore selection and reading position on return.

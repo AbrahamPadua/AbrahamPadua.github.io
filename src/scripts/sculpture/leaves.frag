@@ -106,7 +106,9 @@ vec3 inkOnPaper(vec3 color, vec2 paper, float index) {
   return color;
 }
 void main() {
-  float i = vPage.x;
+  // Sheet IDs are integers. Some drivers interpolate even a constant
+  // varying a fraction off its value, breaking the ink mask mid-fold.
+  float i = floor(vPage.x + .5);
   float t = vPage.y;
   float d = vPage.z;
   vec3 light = normalize(vec3(-.51 + uLight.x*.18, .72 + uLight.y*.14, .75));
@@ -137,7 +139,7 @@ void main() {
   if (vPage.w > .5) {
     bool gathered = vShade.y < .45;
 #ifdef UNFOLD
-    if (i == uCut && vPage.w == 1.) {
+    if (i == uCut && vPage.w < 1.5) {
       // Reveal the tucked foot continuously as it leaves the binding.
       gathered = gathered && t > .72 + .29*smoothstep(.01,.33,uUnroll);
     }

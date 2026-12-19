@@ -8,7 +8,8 @@ import { watchTurn, checkTurn } from './page-turn.mjs';
 const { base, close } = await serve();
 const launch = (...args) => chromium.launch({
   channel: process.env.BROWSER_CHANNEL || 'chrome',
-  headless: true, args: ['--disable-background-networking', ...args],
+  headless: true, args: ['--disable-background-networking',
+    ...(process.env.SOFTWARE_GL ? ['--use-angle=swiftshader','--disable-gpu-compositing'] : []), ...args],
 });
 const chrome = await launch('--enable-unsafe-swiftshader');
 const phone = { viewport:{width:390,height:844}, hasTouch:true, isMobile:true };
@@ -465,9 +466,22 @@ for (const [id,slug,cut,config,route] of [
     await p.locator('[data-refolding=paper] canvas.refolding').waitFor({timeout:24000});
     await selected(p,id);
     assert.equal(await attr(p,'html','data-assembly'),null);
+    let elapsed=0;
     for(const ms of [130,160,310,310,360,430]) {
       await p.clock.runFor(ms);
-      await p.screenshot({timeout:20000});
+      elapsed+=ms;
+      const sample=await p.screenshot({timeout:20000});
+      // The orange stock must never show through the monochrome cat
+      // contact print, including on software WebGL with interpolated IDs.
+      if (cut===86 && elapsed===290) {
+        const strip=await sharp(sample).extract({
+          left:Math.ceil(box.x)+5, top:Math.ceil(box.y)+8,
+          width:Math.floor(box.width)-10, height:Math.floor(box.height)-16,
+        }).removeAlpha().raw().toBuffer();
+        let orange=0;
+        for(let i=0;i<strip.length;i+=3) if (strip[i]>90 && strip[i]>1.55*strip[i+1]) orange++;
+        assert.ok(orange<strip.length/3000,'Orange gaps in the returning film strip: '+orange);
+      }
     }
     const frames=await p.evaluate(()=>window.returnFrames);
     const first=frames[0],last=frames.at(-1);

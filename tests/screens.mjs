@@ -22,7 +22,10 @@ try {
     page.on('response', r => {if(r.status() >= 400) console.error(r.status(), r.url());});
     const response = await page.goto(base + url, {waitUntil: 'load'});
     await page.evaluate(() => document.fonts.ready);
-    if (process.env.THREE) await page.waitForSelector('[data-renderer="three"]', { timeout: 20000 });
+    if (process.env.THREE) {
+      await page.waitForSelector('[data-renderer="three"]', { timeout: 20000 });
+      await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-assembly'));
+    }
     if (process.env.SCROLL_TO) await page.locator(process.env.SCROLL_TO).first().evaluate(el => el.scrollIntoView({block:'start'}));
     if (process.env.SCROLL_FRACTION) await page.evaluate(f => window.scrollTo(0, innerHeight * f), Number(process.env.SCROLL_FRACTION));
     if (process.env.CLICK) await page.locator(process.env.CLICK).first().click();

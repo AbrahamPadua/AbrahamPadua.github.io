@@ -20,7 +20,7 @@ try {
   const subject = process.argv[3] || 'audiosweep';
   await page.goto(root+'/?subject='+subject);
   await page.locator('[data-renderer=three] canvas').waitFor({timeout:25000});
-  await page.waitForTimeout(3800);
+  await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-assembly'));
   const {x,y,width,height} = await page.locator('canvas').boundingBox();
   const cdp = await page.context().newCDPSession(page);
   const comparison = async() => {

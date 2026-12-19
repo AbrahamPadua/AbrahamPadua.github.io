@@ -9,10 +9,12 @@ import { serve } from './serve.mjs';
 const {base, close} = await serve();
 const detail = process.argv.includes('--detail');
 const phone = process.argv.includes('--phone');
+const arrival = process.argv.includes('--arrival');
 const fps = 30;
 const [width,height] = phone ? [390,844] : detail ? [1586,992] : [1440,900];
 const clip = detail ? {x:688,y:368,width:720,height:480} : undefined;
-const name = phone ? 'paper-phone' : detail ? 'paper-detail' : 'paper-motion';
+const name = arrival ? (phone ? 'paper-assembly-phone' : 'paper-assembly') :
+  phone ? 'paper-phone' : detail ? 'paper-detail' : 'paper-motion';
 const review = '.impeccable/review/';
 await mkdir(review,{recursive:true});
 const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'chrome',
@@ -25,7 +27,7 @@ try {
   const start = Date.UTC(2026,11,17,0,0,0);
   await page.clock.install({time:new Date(start)});
   await page.clock.pauseAt(new Date(start + 2000));
-  await page.goto(base + '/');
+  await page.goto(base + (arrival ? '/' : '/?subject=audiosweep'));
   await page.evaluate(()=>document.fonts.ready);
   for (let tries=0; tries<160 && !await page.locator('[data-renderer=three]').count(); tries++) {
     await page.clock.runFor(20);
@@ -45,9 +47,9 @@ try {
       arrow.style.transform='translate('+e.clientX+'px,'+e.clientY+'px)';
     });
   },detail);
-  if (!phone) await showPointer();
-  if (detail || phone) await page.clock.runFor(3600);
-  const touch = phone && await page.context().newCDPSession(page);
+  if (!phone && !arrival) await showPointer();
+  if (arrival && !await page.locator('html[data-assembly=flying]').count()) throw Error('No assembly');
+  const touch = phone && !arrival && await page.context().newCDPSession(page);
   async function dragFilm(i) {
     const n = i-5*fps;
     const type = n===0 ? 'touchStart' : n===30 ? 'touchEnd' : 'touchMove';
@@ -80,9 +82,9 @@ try {
     '-c:v','libx264','-threads','3','-preset','medium','-crf','16','-movflags','+faststart',review+name+'.mp4'],
     {stdio:['pipe','ignore','inherit'], windowsHide:true});
   const done = once(encoder,'exit');
-  const frames = Number(process.argv.slice(2).find(arg=>/^\d+$/.test(arg)) || (phone ? 7 : detail ? 10 : 22)*fps);
+  const frames = Number(process.argv.slice(2).find(arg=>/^\d+$/.test(arg)) || (arrival ? 4 : phone ? 7 : detail ? 10 : 22)*fps);
   const click = (phone ? 2 : 17)*fps, drag = click + Math.round(2.3*fps);
-  for (let i=0;i<frames;i++) {
+  async function interact(i) {
     const time=i/fps, mouse=!phone && position(time);
     if (phone && i===fps) {
       const target=await page.locator('[data-id=attention] .subject-name').boundingBox();
@@ -109,9 +111,12 @@ try {
       if (!phone) await page.mouse.up();
       if (!await page.locator('.experiment[data-aligned]').count()) throw Error('Film did not align');
     }
+  }
+  for (let i=0;i<frames;i++) {
+    if (!arrival) await interact(i);
     await page.clock.runFor(Math.round(1000*(i+1)/fps)-Math.round(1000*i/fps));
-    const stem = phone ? 'phone-' : detail ? 'detail-' : 'frame-';
-    const sample=i%15===0 || (!detail && i>click && i<drag && i%3===0);
+    const stem = arrival ? name+'-' : phone ? 'phone-' : detail ? 'detail-' : 'frame-';
+    const sample=i%15===0 || (!arrival && !detail && i>click && i<drag && i%3===0);
     const png = await page.screenshot({clip,path:sample ? review+stem+i+'.png' : undefined});
     if (!encoder.stdin.write(png)) await once(encoder.stdin,'drain');
     if (i%60===0) console.log('Sampled frame',i);

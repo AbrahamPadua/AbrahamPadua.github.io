@@ -25,7 +25,7 @@ try {
   const opening=page.locator('.opening');
   const subject=()=>opening.getAttribute('data-subject');
   await canvas.waitFor({timeout:22000});
-  await page.waitForTimeout(3450);
+  await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-assembly'));
   // Compare the actual paper silhouette across the black margins and
   // between two unlinked folds. Ignore the fixed copy at upper left.
   async function center(x,y) {

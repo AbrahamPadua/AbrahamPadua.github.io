@@ -15,7 +15,7 @@ const phone = { viewport:{width:390,height:844}, hasTouch:true, isMobile:true };
 const motion = { reducedMotion:'no-preference' };
 const desktop = { viewport:{width:1440,height:900}, reducedMotion:'reduce' };
 const errors = [];
-const heavy = /(three-(?:core|renderer)\.|scene\.|unfold\.|spread\.|motion\.|relief\.bin|edges\.bin|paper\.webp)/;
+const heavy = /(three-(?:core|renderer)\.|scene\.|unfold\.|spread\.|motion\.|relief\.bin|edges\.bin|folds\.bin|paper\.webp)/;
 after(async () => { await chrome.close(); close(); assert.deepEqual(errors, []); });
 
 async function tab(t, path = '/', options = {}, browser = chrome, before) {
@@ -23,6 +23,7 @@ async function tab(t, path = '/', options = {}, browser = chrome, before) {
   t.after(async () => { await context.close(); });
   const page = await context.newPage();
   page.setDefaultTimeout(6500);
+  page.setDefaultNavigationTimeout(30000);
   page.on('pageerror', e => errors.push(t.name+' / '+e.message));
   page.on('console', m => { if (m.type()==='error') errors.push(t.name+' / '+m.text().slice(0,210)); });
   page.on('request', req => {
@@ -89,10 +90,202 @@ test('keyboard, footnote, saved subject, chapter link and browser history', asyn
   await p.waitForURL('**/archive/honors-thesis/');
 });
 
-test('the wave, stationary hover, parallax, release, scroll, idle, motion preference and context loss', async t => {
+// Capture the real browser compositor, including the frame that is visible
+// before the geometry request completes. Freeze only the browser clock.
+async function pauseEntry(page) {
+  const start = Date.now();
+  await page.clock.install({ time:new Date(start) });
+  await page.clock.pauseAt(new Date(start+1500));
+}
+async function firstDraw(page) {
+  for (let i=0;i<360 && !await page.locator('[data-renderer=three] canvas').count();i++) {
+    await page.clock.runFor(8);
+    await page.waitForTimeout(35);
+  }
+  assert.equal(await attr(page,'.opening','data-renderer'),'three');
+}
+// Compare colour at a similar lightness. Exposure changes as the sheets
+// turn, but the orange ink and the warm paper should keep their hue.
+async function stock(png) {
+  const pixels=await sharp(png).removeAlpha().raw().toBuffer();
+  let orange=0, warmth=0, ink=0, paper=0;
+  for(let i=0;i<pixels.length;i+=3) {
+    const r=pixels[i], g=pixels[i+1], b=pixels[i+2];
+    if (r>145 && r>1.65*g) { orange+=g/r; ink++; }
+    else if(r>180 && r<=225) { warmth+=r-b; paper++; }
+  }
+  assert.ok(ink>150 && paper>500,'Missing orange bookmark or loose paper');
+  return {orange:orange/ink,warmth:warmth/paper};
+}
+const gray = png => sharp(png).greyscale().resize(180).raw().toBuffer();
+function difference(a,b) {
+  assert.equal(a.length,b.length);
+  let total=0;
+  for (let i=0;i<a.length;i++) total+=Math.abs(a[i]-b[i]);
+  return total/a.length;
+}
+for (const [label,config,clip] of [
+  ['desktop',motion,{x:360,y:108,width:929,height:642}],
+  ['phone',{...phone,...motion},{x:0,y:228,width:390,height:460}],
+]) {
+  test('individual sheets join the original homepage on '+label,async t=>{
+    const p=await tab(t,'/',config,chrome,async page=>{
+      await pauseEntry(page);
+      await watchGL(page);
+    });
+    const phase=()=>attr(p,'html','data-assembly');
+    const frame=()=>p.screenshot({timeout:30000});
+    const brain=()=>p.screenshot({clip,timeout:30000});
+    assert.equal(await phase(),'waiting');
+    const poster=await p.evaluate(async()=>{
+      const image=new Image();
+      image.src=document.querySelector('link[rel=preload][href*="/art/assembly"]').href;
+      await image.decode();
+      return new URL(image.src).pathname;
+    });
+    assert.equal(poster,label==='phone'?'/art/assembly-portrait.webp':'/art/assembly.webp');
+    const waiting=await gray(await frame());
+    assert.ok(waiting.some(x=>x>150),'Empty screen before the first draw');
+    await firstDraw(p);
+    assert.equal(await phase(),'flying');
+    const first=await frame();
+    const start=await gray(first);
+    const shift=difference(waiting,start);
+    assert.ok(shift<1.6,'Loose sheets shifted by '+shift+' gray levels when WebGL started');
+    assert.equal(await p.locator('.introduction').evaluate(el=>getComputedStyle(el).opacity),'0');
+    // Let the GPU finish its submitted frame before the next sample.
+    await p.clock.runFor(1190);
+    await frame();
+    await p.clock.runFor(34);
+    const airborne=await frame();
+    const folding=await gray(airborne);
+    assert.ok(difference(start,folding)>12,'Paper stayed still');
+    await p.clock.runFor(2370);
+    assert.equal(await phase(),null);
+    assert.equal(await p.locator('.masthead').evaluate(el=>getComputedStyle(el).opacity),'1');
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+    const final=await brain();
+    assert.ok(difference(folding,await gray(await frame()))>10,'No transition to bound paper');
+    // A bookmarked URL creates the original steady-state renderer directly.
+    await p.goto(base+'/?subject=audiosweep');
+    assert.equal(await phase(),null);
+    await firstDraw(p);
+    const direct=await brain();
+    const bound=await stock(direct);
+    for (const sample of [first,airborne]) {
+      const loose=await stock(sample);
+      assert.ok(Math.abs(loose.orange-bound.orange)<.025,'The orange ink changed in flight');
+      assert.ok(Math.abs(loose.warmth-bound.warmth)<4,'The loose paper changed colour');
+    }
+    const delta=difference(await gray(final),await gray(direct));
+    t.diagnostic(label+' mean luma change from opening still '+shift.toFixed(2)+', from settled brain '+delta.toFixed(3));
+    assert.ok(delta<.08,'Entrance changed the finished sculpture');
+  });
+}
+
+test('the first visit yields immediately to a key, a press and the reduced motion preference',async t=>{
+  const p=await tab(t,'/',motion,chrome,pauseEntry);
+  const phase=()=>attr(p,'html','data-assembly');
+  await firstDraw(p);
+  await p.clock.runFor(800);
+  assert.equal(await phase(),'flying');
+  await p.keyboard.press('Tab');
+  assert.equal(await phase(),null);
+  assert.equal(await p.locator(':focus').innerText(),'Skip to content');
+  assert.equal(await p.locator('.introduction').evaluate(el=>getComputedStyle(el).opacity),'1');
+  await p.reload();
+  assert.equal(await phase(),'waiting');
+  const archive=await p.locator('.masthead .primary a').first().boundingBox();
+  await p.mouse.click(archive.x+5,archive.y+15);
+  assert.equal(new URL(p.url()).hash,'','An invisible link captured the skip gesture');
+  assert.equal(await phase(),null);
+  await firstDraw(p);
+  assert.equal(await phase(),null,'Delayed WebGL restarted the interrupted entrance');
+  await p.reload();
+  await firstDraw(p);
+  assert.equal(await phase(),'flying');
+  // Chrome dispatches a real media query change outside the virtual JS clock.
+  // Keep animation time frozen until the browser has applied the preference.
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await visible(p,'[data-renderer=still] picture');
+  assert.equal(await phase(),null);
+  assert.equal(await attr(p,'.opening','data-renderer'),'still');
+  assert.ok(await p.locator('.sculpture picture').isVisible());
+});
+
+test('an active flight survives rotation and yields to touch, scroll or a lost context',async t=>{
+  const p=await tab(t,'/',{...phone,...motion},chrome,pauseEntry);
+  const phase=()=>attr(p,'html','data-assembly');
+  await firstDraw(p);
+  await p.clock.runFor(620);
+  await p.setViewportSize({width:844,height:390});
+  await p.clock.runFor(48);
+  const rotated=await gray(await p.screenshot({timeout:30000}));
+  assert.equal(await phase(),'flying');
+  assert.ok(rotated.filter(x=>x>120).length>300,'Resizing cleared the flight');
+  const box=await p.locator('[data-renderer=three] canvas').boundingBox();
+  assert.equal(Math.round(box.width),844);
+  await p.touchscreen.tap(373,208);
+  assert.equal(await phase(),null);
+  assert.equal(await p.locator('.introduction').evaluate(el=>getComputedStyle(el).opacity),'1');
+  await p.reload();
+  await firstDraw(p);
+  await p.clock.runFor(460);
+  await p.evaluate(()=>window.scrollTo(0,240));
+  await p.locator('html:not([data-assembly])').waitFor({state:'attached'});
+  assert.equal(await p.evaluate(()=>scrollY),240,'The intro captured native scrolling');
+  await p.evaluate(()=>window.scrollTo(0,0));
+  await p.reload();
+  await firstDraw(p);
+  assert.equal(await phase(),'flying');
+  await p.locator('canvas').evaluate(el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+  await visible(p,'[data-renderer=still] picture');
+  assert.equal(await phase(),null);
+  await selected(p,'audiosweep');
+});
+
+test('the resting brain leaves room for all three links at short screen heights',async t=>{
+  const p=await tab(t);
+  for (const [width,height] of [[320,568],[375,630],[667,375],[844,390],[1366,660],[1920,820]]) {
+    await p.setViewportSize({width,height});
+    const bounds=await p.evaluate(()=>{
+      const box=sel=>document.querySelector(sel).getBoundingClientRect();
+      const index=box('.subjects'), sculpture=box('.sculpture');
+      return {bottom:index.bottom,paper:sculpture.bottom,top:index.top,
+        crown:sculpture.top+sculpture.height*.02,header:box('.masthead').bottom};
+    });
+    assert.ok(bounds.bottom<=height,width+'px cuts off the links');
+    assert.ok(bounds.header<=bounds.crown,width+'px clips the crown behind the name');
+    assert.ok(bounds.paper<=bounds.top,width+'px overlaps the subject index');
+  }
+});
+
+test('a slow geometry fetch keeps navigation available and yields to the still',async t=>{
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const p=await tab(t,'/',motion,chrome,async page=>{
+    await pauseEntry(page);
+    await page.route('**/relief.bin',async route=>{ await gate; await route.continue(); });
+  });
+  try {
+    await p.clock.runFor(1200);
+    assert.equal(await attr(p,'html','data-assembly'),'waiting');
+    assert.equal(await p.locator('.masthead').evaluate(el=>getComputedStyle(el).opacity),'1');
+    assert.equal(await p.locator('.masthead').evaluate(el=>getComputedStyle(el).pointerEvents),'auto');
+    await p.clock.runFor(3500);
+    assert.equal(await attr(p,'html','data-assembly'),null);
+    assert.ok(await p.locator('.sculpture picture').isVisible());
+    assert.equal(await p.locator('.subjects').evaluate(el=>getComputedStyle(el).opacity),'1');
+  } finally {release();}
+  await firstDraw(p);
+  assert.equal(await attr(p,'html','data-assembly'),null,'The fallback must not rewind to loose sheets');
+});
+
+test('paper assembly, stationary hover, parallax, release, scroll, idle, motion preference and context loss', async t => {
   const p = await tab(t, '/', motion, chrome, watchGL);
   await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
-  await p.waitForFunction(()=>window.renderCount > 4);
+  await p.waitForFunction(()=>!document.documentElement.hasAttribute('data-assembly'));
+  assert.ok(await draws(p)>4);
   await rest(p);
   const pre = await draws(p);
   const frame = () => p.screenshot({timeout:20000,clip:{x:465,y:118,width:658,height:427}});
@@ -154,7 +347,10 @@ test('Save-Data skips the renderer', async t => {
     await p.addInitScript(()=>Object.defineProperty(navigator,'connection',{value:{saveData:true}}));
   });
   await selected(p,'music');
+  await p.goto(base+'/');
   await p.waitForTimeout(700);
+  assert.equal(await attr(p,'html','data-assembly'),null);
+  assert.equal(await p.locator('link[rel=preload][href*="/art/assembly"]').count(),0);
   assert.deepEqual(await js3d(p),[]);
 });
 
@@ -234,7 +430,8 @@ test('a bookmark works with blocked session storage and no extra renderer', asyn
 test('a phone tap turns pages then releases them, and vertical touch still scrolls', async t => {
   const p = await tab(t,'/',{...phone,...motion},chrome,watchGL);
   await p.locator('[data-renderer=three] canvas').waitFor({timeout:20000});
-  await p.waitForFunction(()=>window.renderCount>3);
+  await p.waitForFunction(()=>!document.documentElement.hasAttribute('data-assembly'));
+  assert.ok(await draws(p)>3);
   await rest(p);
   const clip={x:40,y:265,width:340,height:310};
   const still = await p.screenshot({clip});
@@ -255,7 +452,10 @@ test('a tap on each illustrated page follows its link with and without WebGL', a
       ['music',201,325,'brain-dj'],
       ['attention',214,362,'visual-attention'],
     ]) {
-      if (pref===motion) await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+      if (pref===motion) {
+        await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+        await p.waitForFunction(()=>!document.documentElement.hasAttribute('data-assembly'));
+      }
       if (id!=='audiosweep') {
         await p.locator('[data-id='+id+'] .subject-name').tap();
         await selected(p,id);

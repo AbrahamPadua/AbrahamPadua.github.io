@@ -39,7 +39,7 @@ try {
   });
   await page.goto((server?.base||process.env.TEST_URL)+'/');
   await page.locator('[data-renderer=three] canvas').waitFor({timeout:25000});
-  await page.waitForTimeout(3400);
+  await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-assembly'));
   for(const [x,y] of [[451,290],[561,330],[514,201],[488,468],[429,298],[601,247],[509,528]]) {
     await page.mouse.move(511,301);
     await page.waitForTimeout(825);

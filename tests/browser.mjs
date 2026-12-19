@@ -593,12 +593,20 @@ test('a tap on each illustrated page follows its link with and without WebGL', a
 
 test('the four-frame portrait tablet print settles on the interactive page', async t=>{
   const p=await tab(t,'/?subject=attention',{...phone,...motion,
-    viewport:{width:820,height:1180},deviceScaleFactor:2},chrome,watchTurn);
+    viewport:{width:820,height:1180},deviceScaleFactor:2},chrome,async page=>{
+      await watchTurn(page);
+      await page.clock.install();
+    });
   await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()) + 500));
   await p.locator('[data-id=attention] .subject-link').press('Enter');
   await p.waitForURL('**/archive/visual-attention/');
   await visible(p,'[data-unfolding=paper] .unfolding');
   await p.evaluate(()=>window.dispatchEvent(new Event('resize')));
+  // Reading a high-DPI tablet framebuffer can consume the entire color
+  // change on a software renderer. Sample the turn in 50 ms intervals.
+  for (let i=0;i<43;i++) await p.clock.fastForward(50);
+  await p.clock.resume();
   await checkTurn(p);
 });
 

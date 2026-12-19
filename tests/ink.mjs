@@ -8,6 +8,7 @@ const server=process.env.TEST_URL ? null : await serve();
 const browser = await launch('--enable-unsafe-swiftshader');
 try {
   const page=await browser.newPage({viewport:{width:1440,height:900}});
+  await page.clock.install();
   await page.addInitScript(()=>{
     const proto=WebGL2RenderingContext.prototype;
     const draw=proto.drawElements;
@@ -39,11 +40,16 @@ try {
   await page.goto((server?.base||process.env.TEST_URL)+'/');
   await page.locator('[data-renderer=three] canvas').waitFor({timeout:25000});
   await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-assembly'));
-  for(const [x,y] of [[451,290],[561,330],[514,201],[488,468],[429,298],[601,247],[509,528]]) {
-    await page.mouse.move(511,301);
-    await page.waitForTimeout(825);
+  // Reading back two buffers per draw can outlast a turn on SwiftShader.
+  // Run every animation frame so those reads cannot skip the active pose.
+  await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now()) + 500));
+  async function move(x,y) {
     await page.mouse.move(x,y);
-    await page.waitForTimeout(825);
+    await page.clock.runFor(825);
+  }
+  for(const [x,y] of [[451,290],[561,330],[514,201],[488,468],[429,298],[601,247],[509,528]]) {
+    await move(511,301);
+    await move(x,y);
   }
   const result=await page.evaluate(()=>window.ink);
   console.log('Audiosweep ink protection',result);

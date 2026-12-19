@@ -21,7 +21,6 @@ export function createArrival(
   const landing = new Vector4();
   const uniforms = {
     uSheets: { value: parts.texture },
-    uSegments: { value: geometry.segments },
     uStage: { value: stage },
     uLanding: { value: landing },
   };

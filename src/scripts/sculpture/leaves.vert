@@ -13,7 +13,7 @@ void main() {
   float s = page.z;
   float leaf = page.w;
   vec3 p = position;
-#ifdef ASSEMBLY
+#ifdef FOLDS
   bool trimmed = leaf < .5 && s < -.25;
   vec3 right = trimmed ? vec3(0.) : movePage(i, t);
 #else
@@ -59,7 +59,7 @@ void main() {
   } else {
     // A turning sheet exposes its unprinted face and the neighbor beneath.
     // Keep the rest of the block nearly edge-on to the viewer.
-#ifdef ASSEMBLY
+#ifdef FOLDS
     if (trimmed) offset = attachment(i,t,s);
     else
 #endif

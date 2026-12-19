@@ -57,7 +57,7 @@ export async function mount(
     }),
     loader.loadAsync('/art/paper.webp'),
     loader.loadAsync('/art/leap.webp'),
-    entry && !entry.signal.aborted ? fetch('/art/folds.bin').then(res=>res.ok?res.arrayBuffer():undefined).catch(()=>undefined) : undefined,
+    fetch('/art/folds.bin').then(res=>res.ok?res.arrayBuffer():undefined).catch(()=>undefined),
   ]);
   const renderer = new WebGLRenderer({ canvas, context, alpha: false, antialias: !compact });
   const camera = new OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 1, 2400);
@@ -77,17 +77,20 @@ export async function mount(
     uPaper: { value: paper }, uFilm: { value: film },
     uLift: { value: 0 }, uMarkers: { value: 0 },
   };
-  const assemble = entry && !entry.signal.aborted && !scrollY && initial===0 && folds;
-  if (!assemble) entry?.abort();
+  // The settled sculpture must have the same cuts whether it was flown
+  // in, restored from a chapter or opened directly at a bookmark.
   const leaves = makeLeaves(table, compact);
   const geometry = leaves.model;
-  const arrival = assemble ? createArrival(entry,host,canvas,fitSheets(leaves,folds),request,settle) : undefined;
+  const sheets = folds && fitSheets(leaves,folds);
+  const arrival = sheets && entry && !entry.signal.aborted && !scrollY && initial===0
+    ? createArrival(entry,host,canvas,sheets,request,settle) : undefined;
+  if (!arrival) entry?.abort();
   let queue: WebGLSync | null = null;
   let primed = false;
   const material = new ShaderMaterial({
-    uniforms:{...uniforms,...arrival?.uniforms},
-    defines:arrival ? {ASSEMBLY:1} : {},
-    vertexShader:[chapter,arrival ? assembly : '',vertexShader].join('\n'),
+    uniforms:{...uniforms, uSegments:{ value:leaves.segments }, ...arrival?.uniforms},
+    defines:arrival ? { FOLDS:1, ASSEMBLY:1 } : sheets ? { FOLDS:1 } : {},
+    vertexShader:[chapter,sheets ? assembly : '',vertexShader].join('\n'),
     fragmentShader, side:DoubleSide,
   });
   const volume = new Mesh(geometry, material);

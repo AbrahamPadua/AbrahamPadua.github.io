@@ -1,11 +1,13 @@
 // One row per physical cut. Matrices transform the original bound points
 // in 3D. The front, side and folded tip share one pose and one bend.
+uniform float uSegments;
+#ifdef ASSEMBLY
 attribute float piece;
 uniform sampler2D uSheets;
 uniform vec4 uStage;
 uniform vec4 uLanding;
-uniform float uSegments;
 varying float vFlight;
+#endif
 
 // A cut through a triangle has the same barycentric displacement as that
 // triangle. Interpolate the two edges and two rows of the original binding.
@@ -23,6 +25,7 @@ vec3 attachment(float i, float t, float s) {
   return at;
 }
 
+#ifdef ASSEMBLY
 vec4 assemble(vec3 bound, vec4 sheet, inout vec3 world) {
   int id=int(piece);
   vec4 body=texelFetch(uSheets,ivec2(4,id),0);
@@ -73,3 +76,4 @@ vec4 assemble(vec3 bound, vec4 sheet, inout vec3 world) {
   vec2 pixel=mix(start,rest,approach);
   return vec4((pixel/uStage.xy-.5)*vec2(2.,-2.),(-4200.-world.z)/6500.,1.);
 }
+#endif

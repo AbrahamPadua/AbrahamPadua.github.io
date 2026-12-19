@@ -10,6 +10,9 @@ import fragmentShader from './leaves.frag?raw';
 import { bookmarks, height, width, makeLeaves } from './geometry';
 import { makeSpreads } from './spread';
 import { createLeafMotion } from './leaf-motion';
+import { fitSheets } from './folds';
+import { createArrival } from './arrival';
+import assembly from './assembly.vert?raw';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -36,13 +39,14 @@ export interface Sculpture {
 
 export async function mount(
   host: HTMLElement, initial: number, context: WebGL2RenderingContext, onFailure: () => void,
+  entry?: AbortController,
 ): Promise<Sculpture> {
   const canvas = host.querySelector('canvas')!;
   const area = canvas.parentElement!;
   const still = area.querySelector('picture')!;
   const loader = new TextureLoader();
   const compact = innerWidth < 768 || (navigator.hardwareConcurrency || 4) < 5;
-  const [table, edges, paper, film] = await Promise.all([
+  const [table, edges, paper, film, folds] = await Promise.all([
     fetch('/art/relief.bin').then(res => {
       if (!res.ok) throw Error('Page measurements unavailable');
       return res.arrayBuffer();
@@ -53,6 +57,7 @@ export async function mount(
     }),
     loader.loadAsync('/art/paper.webp'),
     loader.loadAsync('/art/leap.webp'),
+    entry && !entry.signal.aborted ? fetch('/art/folds.bin').then(res=>res.ok?res.arrayBuffer():undefined).catch(()=>undefined) : undefined,
   ]);
   const renderer = new WebGLRenderer({ canvas, context, alpha: false, antialias: !compact });
   const camera = new OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 1, 2400);
@@ -72,12 +77,33 @@ export async function mount(
     uPaper: { value: paper }, uFilm: { value: film },
     uLift: { value: 0 }, uMarkers: { value: 0 },
   };
-  const { model: geometry } = makeLeaves(table, compact);
-  const material = new ShaderMaterial({ uniforms, vertexShader: chapter+'\n'+vertexShader, fragmentShader, side: DoubleSide });
+  const assemble = entry && !entry.signal.aborted && !scrollY && initial===0 && folds;
+  if (!assemble) entry?.abort();
+  const leaves = makeLeaves(table, compact);
+  const geometry = leaves.model;
+  const arrival = assemble ? createArrival(entry,host,canvas,fitSheets(leaves,folds),request,settle) : undefined;
+  let queue: WebGLSync | null = null;
+  const material = new ShaderMaterial({
+    uniforms:{...uniforms,...arrival?.uniforms},
+    defines:arrival ? {ASSEMBLY:1} : {},
+    vertexShader:[chapter,arrival ? assembly : '',vertexShader].join('\n'),
+    fragmentShader, side:DoubleSide,
+  });
   const volume = new Mesh(geometry, material);
   scene.add(volume);
-  const pages = createLeafMotion(table, edges, compact, uniforms, request, measure);
-  volume.add(pages.ribbons);
+  // The contact mesh is only needed for a local riffle. Keep its spatial
+  // index and triangulation out of the critical path to the first frame.
+  let pages: ReturnType<typeof createLeafMotion> | undefined;
+  function contacts() {
+    if (!pages) {
+      pages = createLeafMotion(table,edges,compact,uniforms,request,measure);
+      volume.add(pages.ribbons);
+    }
+    return pages;
+  }
+  function prepareContacts() {
+    if (!disposed && active && !document.hidden && !pages) contacts();
+  }
   let active = true, disposed = false, failed = false, frame = 0;
   let paperPoint: {x:number, y:number} | undefined;
   let shiftMusic = 0, shiftAttention = 0;
@@ -88,39 +114,69 @@ export async function mount(
     console.warn('Sculpture material', gl.getShaderInfoLog(vert), gl.getShaderInfoLog(frag));
   };
 
-  // After the arrival wave and pointer gestures have settled there is no
+  // After the sheets and pointer gestures have settled there is no
   // idle GL loop. Offscreen or background tabs don't draw.
   function render() {
     frame = 0;
     if (disposed || !active || document.hidden || context.isContextLost()) return;
+    if (queue) {
+      // On a slow device let the submitted frame finish instead of
+      // accumulating stale positions behind the animation clock.
+      if (arrival?.active && context.clientWaitSync(queue,0,0)===context.TIMEOUT_EXPIRED) return;
+      context.deleteSync(queue);
+      queue=null;
+    }
     open.set(motion.first, motion.music, motion.attention);
     light.set(motion.x, motion.y);
     uniforms.uScroll.value = motion.scroll;
     uniforms.uLift.value = motion.spread;
     uniforms.uMarkers.value = motion.markers * (1-Math.min(1,motion.scroll*8));
-    pages.update(motion.scroll);
+    if (arrival?.active) arrival.update();
+    else pages?.update(motion.scroll);
     // The paper projects toward the viewer. Move the binding with the
     // tilt so the near edges travel further than the back of the book.
     volume.rotation.set(motion.y * .047 + motion.scroll * .08, motion.x * .088, 0);
     volume.position.x = shiftMusic * motion.music + shiftAttention * motion.attention + motion.x * 15;
     volume.position.y = -8 * motion.y - motion.scroll * 18;
     renderer.render(scene, camera);
+    if (arrival?.active) queue=context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE,0);
     if (failed) { onFailure(); return; }
     if (canvas.hidden) {
       canvas.hidden = false;
       still.style.visibility = 'hidden';
       host.dataset.renderer = 'three';
-      if (motion.scroll < .03) pages.play();
+      if (arrival?.active) arrival.start();
+      else if ('requestIdleCallback' in window) requestIdleCallback(prepareContacts);
     }
   }
   function request() {
     if (!frame && active && !disposed && !document.hidden) frame = requestAnimationFrame(render);
   }
+  function settle() {
+    if (disposed || failed || context.isContextLost()) return;
+    resize();
+    // Resizing a WebGL canvas clears it. Redraw the gathered mesh now,
+    // before the browser can present a black frame.
+    if (frame) cancelAnimationFrame(frame);
+    render();
+    if ('requestIdleCallback' in window) requestIdleCallback(prepareContacts);
+  }
   function resize() {
     const box = area.getBoundingClientRect();
+    if (arrival?.active) {
+      // A resize discards the previous framebuffer, even mid-flight.
+      // Submit its replacement before the browser can paint the new box.
+      if (arrival.size(renderer,box,compact) && !canvas.hidden) {
+        if (queue) { context.deleteSync(queue); queue = null; }
+        if (frame) cancelAnimationFrame(frame);
+        render();
+      }
+      return;
+    }
     const dpr = Math.min(Math.max(compact ? 1.4 : 1, devicePixelRatio), compact ? 1.55 : 2,
       (compact ? 1250 : 2180) / box.width);
-    renderer.setSize(Math.round(box.width * dpr), Math.round(box.height * dpr), false);
+    const w = Math.round(box.width*dpr), h = Math.round(box.height*dpr);
+    if (canvas.width !== w || canvas.height !== h) renderer.setSize(w,h,false);
     const style = getComputedStyle(area);
     const offset = (property: string) => {
       const center = parseFloat(style.getPropertyValue(property));
@@ -142,7 +198,7 @@ export async function mount(
     onRefresh: (e) => { motion.scroll = e.progress; request(); },
     onUpdate: (e) => {
       motion.scroll = e.progress;
-      if (motion.scroll > .04) { paperPoint = undefined; pages.close(); }
+      if (motion.scroll > .04) { paperPoint = undefined; pages?.close(); }
       request();
     },
   });
@@ -156,7 +212,7 @@ export async function mount(
     gsap.to(motion,{markers:+value,duration:.23,ease:'power2.out',overwrite:'auto',onUpdate:request});
   }
   function point(e: PointerEvent) {
-    if (!active || !e.isPrimary) return;
+    if (!active || !e.isPrimary || arrival?.active) return;
     const dx = e.clientX - lastX;
     const dy = e.clientY - lastY;
     lastX = e.clientX;
@@ -166,15 +222,15 @@ export async function mount(
     let distance = Infinity;
     paperPoint = undefined;
     if (motion.scroll > .04 || target.closest('.masthead,.introduction,.subjects')) {
-      pages.close();
+      pages?.close();
     } else if (target.closest('[data-plate]')) {
       distance = 0;
-      pages.close();
+      pages?.close();
     } else {
       const box = area.getBoundingClientRect();
       const x = (e.clientX - box.left) * width / box.width;
       const y = (e.clientY - box.top) * height / box.height;
-      distance = pages.hover(x, y, dx, dy, volume.matrixWorld);
+      distance = contacts().hover(x, y, dx, dy, volume.matrixWorld);
       if (!touch) paperPoint = { x, y };
     }
     if (touch) return;
@@ -189,7 +245,7 @@ export async function mount(
   function leave() {
     paperPoint = undefined;
     mark(false);
-    pages.close();
+    pages?.close();
     moveX(0); moveY(0);
   }
   const header = document.querySelector<HTMLElement>('.masthead');
@@ -205,24 +261,25 @@ export async function mount(
     region.addEventListener('pointercancel', leave, { signal });
   }
   host.addEventListener('pointerup', e => {
-    if (e.pointerType !== 'mouse') pages.release();
+    if (e.pointerType !== 'mouse') pages?.release();
   }, { passive: true, signal });
   window.addEventListener('blur', leave, { signal });
   canvas.addEventListener('webglcontextlost', onFailure, { signal });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) pages.stop();
+    if (document.hidden) { pages?.stop(); arrival?.stop(); }
     else request();
   }, { signal });
 
   return {
     select(index, expand = false) {
-      pages.close();
+      arrival?.stop();
+      pages?.close();
       gsap.to(motion, { spread: +(index===0 && expand), first: +(index === 0), music: +(index === 1), attention: +(index === 2),
         duration: expand ? .58 : .5, ease: 'power2.inOut', overwrite: 'auto', onUpdate: request,
         onComplete() {
           // A closing spread can put a different fold under a still pointer.
           if (paperPoint && active && motion.scroll < .04) {
-            pages.hover(paperPoint.x, paperPoint.y, 0, 0, volume.matrixWorld);
+            contacts().hover(paperPoint.x, paperPoint.y, 0, 0, volume.matrixWorld);
           }
         },
       });
@@ -237,7 +294,7 @@ export async function mount(
       };
     },
     visible(value) {
-      if (active && !value) pages.stop();
+      if (active && !value) { pages?.stop(); arrival?.stop(); }
       active = value;
       if (active) {
         request();
@@ -249,11 +306,13 @@ export async function mount(
       abort.abort();
       observer.disconnect();
       trigger.kill();
-      pages.dispose();
+      arrival?.dispose();
+      pages?.dispose();
       gsap.killTweensOf(motion);
       geometry.dispose();
       material.dispose();
       [paper, film, spreads].forEach((t: Texture) => t.dispose());
+      if (queue) context.deleteSync(queue);
       renderer.dispose();
       canvas.hidden = true;
       still.style.visibility = '';

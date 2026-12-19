@@ -7,6 +7,9 @@ varying vec2 vUv;
 varying vec4 vPage;
 varying vec3 vWorld;
 varying vec2 vShade;
+#ifdef ASSEMBLY
+varying float vFlight;
+#endif
 varying float vExposure;
 uniform float uLift;
 uniform float uMarkers;
@@ -110,6 +113,27 @@ void main() {
   vec3 normal = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
   float diffuse = max(0., dot(light, normal));
   vec3 color;
+#ifdef ASSEMBLY
+  // The cut itself always samples the same studio stock as the finished
+  // sculpture below. Only newly exposed paper needs surface lighting.
+  if (vFlight>0. && (vPage.w<-.5 || (vPage.w>.5 && i!=uChapters.x))) {
+    float side = vPage.w<-.5 ? -1.-vPage.w : d;
+    float dry = smoothstep(.005,.18,side);
+    float grainLight = grain(floor(vec2(387.*side,881.*t)));
+    float free = smoothstep(.015,.48,vFlight);
+    float fibre = grain(floor(vec2(540.*side,279.*t)));
+    float lightness = .823+.066*abs(dot(normal,light))+.053*cos(13.*t+.7)+.07*grainLight+.021*fibre;
+    float turn = 1.10-.52*side-.12*dry+.112*cos(4.1*side+6.*t);
+    float contact = 1.-.71*(1.-free)*smoothstep(.005,.13,side);
+    float rim = 1.-smoothstep(.0,.015,1.-side);
+    // Match the warmer shadows and cooler highlights of the studio paper.
+    float value = min(.936,lightness*turn*contact+.26*rim);
+    float warmth = mix(.046,.024,smoothstep(.58,.95,value));
+    vec3 stock = value-vec3(.0,warmth,1.91*warmth);
+    gl_FragColor=vec4(stock,1.);
+    return;
+  }
+#endif
   if (vPage.w > .5) {
     bool gathered = vShade.y < .45;
 #ifdef UNFOLD
@@ -177,11 +201,22 @@ void main() {
     // The narrow outer cut of each sheet carries the baked studio colour.
     // Occlusion at the new seam and directional light are evaluated live.
     vec3 edge = texture2D(uPaper, vUv, -.72).rgb;
-    if (edge.r < .009 && (t < .05 || t > .94 || i < 8. || i > 117.)) discard;
+    bool outside = edge.r < .009 && (t < .05 || t > .94 || i < 8. || i > 117.);
+#ifdef ASSEMBLY
+    // Unbound tips have no neighbouring shadow or plate background.
+    outside = outside && vFlight < .003;
+#endif
+    if (outside) discard;
     if (d < -.25) {
       color = edge * (1. - vShade.x * .36);
       color *= vec3(1. + vShade.y * .081, 1. - vShade.y * .06, 1. - vShade.y * .081);
       color *= 1. + (.026 * uLight.x * (vUv.x - .48) + .023 * uLight.y * vUv.y);
+#ifdef ASSEMBLY
+      // Baked occlusion relaxes on the exposed edge as its neighbour lifts.
+      float openEdge=smoothstep(.002,.21,vFlight);
+      if (t>.05 && t<.94 && i>8. && i<117.) openEdge*=smoothstep(.006,.055,edge.r);
+      color+=vec3(1.,.948,.906)*openEdge*max(0.,.71-color.r)*.9;
+#endif
       // An exposed sliver of the two inactive bookmarks, at their actual
       // positions on the gathered paper. Leave the resting picture clean.
       if (uMarkers > .001) {

@@ -2,6 +2,8 @@ import { subjects } from '../content/profile';
 import type { Sculpture } from './sculpture/scene';
 
 export function setupOpening(opening: HTMLElement) {
+  const entry = (window as Window & {paperEntry?:AbortController}).paperEntry;
+  const arriving = () => !!entry && !entry.signal.aborted;
   const names = [...opening.querySelectorAll<HTMLAnchorElement>('.subject-name')];
   const links = [...opening.querySelectorAll<HTMLAnchorElement>('.subject-link')];
   const footnote = opening.querySelector<HTMLButtonElement>('.note-mark')!;
@@ -27,6 +29,7 @@ export function setupOpening(opening: HTMLElement) {
     }
   }
   function fallback() {
+    entry?.abort();
     closePreview();
     sculpture?.destroy();
     sculpture = undefined;
@@ -46,7 +49,10 @@ export function setupOpening(opening: HTMLElement) {
     if (!eligible() || loading || sculpture) return;
     loading = true;
     try {
-      await still.decode().catch(() => {});
+      if (arriving()) {
+        // Let the first exposure paint before a cold GPU context can block the UI thread.
+        await new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+      } else await still.decode().catch(() => {});
       if (!eligible()) return;
       const gl = canvas.getContext('webgl2', {
         alpha: false, antialias: !compact.matches, powerPreference: 'low-power',
@@ -55,7 +61,7 @@ export function setupOpening(opening: HTMLElement) {
       const { mount } = await import('./sculpture/scene');
       if (!eligible()) return;
       const atStart = indexNow;
-      sculpture = await mount(opening, atStart, gl, unavailable);
+      sculpture = await mount(opening, atStart, gl, unavailable, entry);
       if (reduced.matches || failed) { fallback(); return; }
       sculpture.visible(inView);
       // A pointer may already be resting on the first bookmark when
@@ -70,11 +76,17 @@ export function setupOpening(opening: HTMLElement) {
     }
   }
   opening.dataset.renderer = 'still';
+  // A first arrival at the top of the page is visible by construction.
+  if (arriving() && !window.scrollY) {
+    inView=true;
+    void enhance();
+  }
   new IntersectionObserver(([entry]) => {
     inView = entry.isIntersecting;
     sculpture?.visible(inView);
     if (inView) {
-      if ('requestIdleCallback' in window) requestIdleCallback(enhance, { timeout: 1600 });
+      if (arriving()) void enhance();
+      else if ('requestIdleCallback' in window) requestIdleCallback(enhance, { timeout: 1600 });
       else setTimeout(enhance, 200);
     }
   }).observe(opening);
@@ -92,6 +104,7 @@ export function setupOpening(opening: HTMLElement) {
 
   function choose(index: number, intent: 'select' | 'preview' | 'activate' | 'restore' = 'select') {
     clearTimeout(hoverTimer);
+    if (intent !== 'restore') entry?.abort();
     previewing = intent === 'preview';
     const lift = previewing || intent === 'activate';
     const id = subjects[index].id;
@@ -161,7 +174,7 @@ export function setupOpening(opening: HTMLElement) {
     let touch=false;
     plate.addEventListener('pointerenter',e=>{
       touch=e.pointerType==='touch';
-      if(touch || reduced.matches || e.buttons) return;
+      if(touch || reduced.matches || e.buttons || arriving()) return;
       clearTimeout(hoverTimer);
       hoverTimer=window.setTimeout(()=>{
         if (plate.matches(':hover')) choose(i, 'preview');

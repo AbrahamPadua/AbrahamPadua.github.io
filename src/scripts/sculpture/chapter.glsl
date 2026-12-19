@@ -18,6 +18,7 @@ vec3 movePage(float i, float t) {
   vec2 uv = (vec2(i,t*(size.y/3.-1.))+.5)/size;
   vec4 first = texture2D(uSpreads,uv);
   vec3 a = first.xyz * uOpen.x * (1.+first.w*uLift);
+  if (uScroll == 0. && uOpen.y == 0. && uOpen.z == 0.) return a;
   vec3 b = texture2D(uSpreads,uv+vec2(0.,1./3.)).xyz * uOpen.y;
   vec3 c = texture2D(uSpreads,uv+vec2(0.,2./3.)).xyz * uOpen.z;
   // On departure, separate small gatherings around their lower hinges.

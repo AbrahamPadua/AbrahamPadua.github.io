@@ -6,7 +6,6 @@ uniform vec4 uHand;    // camera-space x, y, target stack, pressure
 uniform sampler2D uContacts;
 uniform vec2 uAxis;
 uniform vec2 uRun;     // thumb position in the local stack, leading wave
-uniform vec2 uArrival; // x, strength
 varying vec2 vUv;
 varying vec3 vFace;
 varying vec2 vLight;
@@ -57,16 +56,13 @@ void main() {
   float rolled = exp(-d*d/248.);
   float press = amount * (.48 + .52*rolled);
   float fan = amount * (9.4 * tanh(d*.123) - uRun.y * 5.4 * rolled);
-  float a = (edge.x + m.x - uArrival.x + phase*3.) / 96.;
-  float impulse = exp(-a*a*.52) * uArrival.y * freedom;
-  float entry = impulse * sin(a*2.44);
-  float lift = tip.x * (press + .20*impulse);
+  float lift = tip.x * press;
   float turn = tip.x * fan;
-  vec2 surface = normal * turn + n*(1.95*entry*tip.x);
+  vec2 surface = normal * turn;
   p.xy += vec2(surface.x,-surface.y);
   p.z += 16. + 19.*lift*(.77+.23*tip.y) + .56*abs(turn);
   vFace = vec3(clamp(tooth,2.,7.), turn, lift);
-  vLight = vec2(tip.x * (amount + .45*impulse), dot(n,vec2(-.54,-.82)));
+  vLight = vec2(tip.x * amount, dot(n,vec2(-.54,-.82)));
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.);
   // Keep the moving skin just in front of the book block even in a
   // deep cleft. Camera-space depth bias preserves registration in XY.

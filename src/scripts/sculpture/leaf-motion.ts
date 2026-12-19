@@ -132,17 +132,17 @@ function makeRims(table: ArrayBuffer, edges: ArrayBuffer, compact: boolean, meas
   mesh.setIndex(active);
   mesh.setDrawRange(0,0);
 
-  // Only submit triangles within reach of the finger or the arrival wave.
+  // Only submit triangles within reach of the finger.
   // The inactive geometry stays on the GPU between gestures.
   let last='';
-  function neighborhood(x: number,y: number,stack: number,head: number) {
-    const tag=[Math.floor(x/28),Math.floor(y/28),stack,Math.floor(head/28)].join('/');
+  function neighborhood(x: number,y: number,stack: number) {
+    const tag=[Math.floor(x/28),Math.floor(y/28),stack].join('/');
     if (tag===last) return;
     last=tag;
     let count=0;
     for(const r of runs) {
       const close=stack===r.stack && x>r.x0-154 && x<r.x1+154 && y>r.y0-154 && y<r.y1+154;
-      if (!close && !(head>r.x0-480 && head<r.x1+480)) continue;
+      if (!close) continue;
       active.array.set(faces.subarray(r.start,r.end),count);
       count+=r.end-r.start;
     }
@@ -206,17 +206,17 @@ export function createLeafMotion(
   shared: Record<string,IUniform>, request: ()=>void, measure: Measure,
 ) {
   const {mesh, find, neighborhood, contacts} = makeRims(table,edges,compact,measure);
-  const hand = new Vector4(-100,-100,0,0), run=new Vector2(), arrival=new Vector2(-800,0);
+  const hand = new Vector4(-100,-100,0,0), run=new Vector2();
   const axis = new Vector2(1,0);
   const material = new ShaderMaterial({
     vertexShader:chapter+'\n'+vertex, fragmentShader:fragment,
-    uniforms:{...shared,uContacts:{value:contacts},uHand:{value:hand},uRun:{value:run},uAxis:{value:axis},uArrival:{value:arrival}},
+    uniforms:{...shared,uContacts:{value:contacts},uHand:{value:hand},uRun:{value:run},uAxis:{value:axis}},
     side:DoubleSide,transparent:true,depthWrite:true,forceSinglePass:true,
   });
   const ribbons = new Mesh(mesh,material);
   ribbons.visible=false;
   ribbons.frustumCulled=false;
-  const state = { x:0, y:0, down:0, lead:0, flick:0, arrival:0, head:-300 };
+  const state = { x:0, y:0, down:0, lead:0, flick:0 };
   let stack=0,restX=0,restY=0,inside=false;
   let release: gsap.core.Tween|undefined;
   const move = (axis:'x'|'y') => gsap.quickTo(state,axis,{duration:.19,ease:'power2.out',onUpdate:request});
@@ -225,8 +225,8 @@ export function createLeafMotion(
   const turnY=gsap.quickTo(axis,'y',{duration:.18,ease:'power2.out',onUpdate:request});
   function stop() {
     release?.kill();
-    gsap.killTweensOf(state,'down,lead,flick,arrival,head');
-    state.down=state.arrival=0;
+    gsap.killTweensOf(state,'down,lead,flick');
+    state.down=0;
     inside=false;
     ribbons.visible=false;
   }
@@ -236,12 +236,6 @@ export function createLeafMotion(
     inside=false;
     gsap.to(state,{ down:0, duration:.43, ease:'power2.out',overwrite:'auto',onUpdate:request });
   }
-  function play() {
-    if(inside) return;
-    state.arrival=1;
-    gsap.fromTo(state,{head:-250},{head:width+250,duration:3.08,ease:'none',
-      onUpdate:request,onComplete:()=>{state.arrival=0;request();}});
-  }
   function hover(x: number, y: number, dx: number, dy: number, camera: Matrix4) {
     const pick=find(x,y,camera,shared.uOpen.value,shared.uLift.value);
     if(!pick || pick.distance>=contactRadius) {
@@ -249,10 +243,6 @@ export function createLeafMotion(
       return pick?.distance ?? Infinity;
     }
     release?.kill();
-    if(state.arrival) {
-      gsap.killTweensOf(state,'head');
-      gsap.to(state,{arrival:0,duration:.15,overwrite:'auto',onUpdate:request});
-    }
     const dist=Math.hypot(x-state.x,y-state.y);
     const polarity = stack===pick.stack && axis.x*pick.nx+axis.y*pick.ny<0 ? -1 : 1;
     const newArea = !inside || stack!==pick.stack || dist>135;
@@ -274,16 +264,14 @@ export function createLeafMotion(
   }
   function update(scroll: number) {
     const gain=1-clamp(scroll*16,0,1);
-    const wave=state.arrival*gain;
     const down=state.down*gain;
-    ribbons.visible=down>.002 || wave>.002;
+    ribbons.visible=down>.002;
     if(!ribbons.visible) return;
     hand.set(state.x,state.y,stack,down);
     run.set(state.lead,state.flick);
-    arrival.set(state.head,wave);
-    neighborhood(restX,restY,down>.002 ? stack : 0, wave>.002 ? state.head : -1000);
+    neighborhood(restX,restY,stack);
   }
-  return { ribbons, hover, close, update, play, stop,
+  return { ribbons, hover, close, update, stop,
     release() {
       release?.kill();
       if(inside) release=gsap.delayedCall(.62,close);

@@ -13,7 +13,12 @@ void main() {
   float s = page.z;
   float leaf = page.w;
   vec3 p = position;
+#ifdef ASSEMBLY
+  bool trimmed = leaf < .5 && s < -.25;
+  vec3 right = trimmed ? vec3(0.) : movePage(i, t);
+#else
   vec3 right = movePage(i, t);
+#endif
   vec3 offset = right;
   if (leaf > .5) {
     vec3 left = movePage(i - 1., t);
@@ -54,6 +59,10 @@ void main() {
   } else {
     // A turning sheet exposes its unprinted face and the neighbor beneath.
     // Keep the rest of the block nearly edge-on to the viewer.
+#ifdef ASSEMBLY
+    if (trimmed) offset = attachment(i,t,s);
+    else
+#endif
     if (s > -.8) {
       vec3 next = movePage(i + 1., t);
       vec3 gap = next - right;
@@ -79,6 +88,13 @@ void main() {
   offset.y -= max(0., offset.y) * smoothstep(383.,501.,p.y) * .54;
   p += offset;
   vWorld = (modelMatrix * vec4(p, 1.)).xyz;
+#ifdef ASSEMBLY
+  vFlight=0.;
+  if (uStage.w<1.) {
+    gl_Position = assemble(p, page, vWorld);
+    return;
+  }
+#endif
 #ifdef UNFOLD
   gl_Position = unfoldLeaf(page, p, vWorld);
 #else

@@ -101,7 +101,7 @@ for (const compact of [false,true]) {
   const seen = new Set(), moving = new Matrix4();
   const ids = model.attributes.piece.array;
   const triangles = model.index.array;
-  const angles=new Set();
+  const approaches=new Set();
   const travel=new Vector3();
   const firstSpot=new Map(),curved=new Set();
   let peak = 0;
@@ -118,6 +118,7 @@ for (const compact of [false,true]) {
       const f=poses[offset+20];
       assert.ok(Number.isFinite(f) && f>=0 && f<=1);
       assert.ok(moving.elements.every(Number.isFinite));
+      if (frame===0) assert.equal(f,1,'An arrival began in mid-flight');
       if (f>0 && f<1) {
         inFlight++;
         assert.ok(Math.abs(moving.determinant()-1)<.00001);
@@ -127,8 +128,11 @@ for (const compact of [false,true]) {
         const x=travel.x-pivot,y=travel.y-center;
         const radius=Math.hypot(x,y);
         if (radius>300) {
-          angles.add((8+Math.round(Math.atan2(y,x)*4/Math.PI))%8);
-          if (!firstSpot.has(id)) firstSpot.set(id,[x/radius,y/radius]);
+          if (!firstSpot.has(id)) {
+            assert.ok(y>-80,'Sheet '+id+' was launched from below');
+            approaches.add(y>Math.abs(x) ? 'top' : x<0 ? 'left' : 'right');
+            firstSpot.set(id,[x/radius,y/radius]);
+          }
           const [dx,dy]=firstSpot.get(id);
           if(Math.abs(dx*y-dy*x)>.16*radius) curved.add(id);
         }
@@ -147,7 +151,8 @@ for (const compact of [false,true]) {
     }
   }
   assert.equal(seen.size,pieces.length,'Every independent sheet must fly on screen');
-  assert.equal(angles.size,8,'Sheets arrive from every quadrant and both axes');
+  assert.deepEqual(approaches,new Set(['left','right','top']));
+  assert.equal(firstSpot.size,pieces.length);
   assert.ok(curved.size>pieces.length*.8,'A gust must bend the path of the paper');
   assembly.advance(0);
   assert.deepEqual(first,poses,'First pose must match on every visit');

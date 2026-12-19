@@ -114,7 +114,8 @@ try {
   }
   for (let i=0;i<frames;i++) {
     if (!arrival) await interact(i);
-    await page.clock.runFor(Math.round(1000*(i+1)/fps)-Math.round(1000*i/fps));
+    const tick = arrival ? i : i+1;
+    if (tick) await page.clock.runFor(Math.round(1000*tick/fps)-Math.round(1000*(tick-1)/fps));
     const stem = arrival ? name+'-' : phone ? 'phone-' : detail ? 'detail-' : 'frame-';
     const sample=i%15===0 || (!arrival && !detail && i>click && i<drag && i%3===0);
     const png = await page.screenshot({clip,path:sample ? review+stem+i+'.png' : undefined});

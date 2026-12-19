@@ -47,23 +47,22 @@ export function makeAssembly(leaves: ReturnType<typeof fitSheets>, bookmark: num
     const orderInBank = Math.abs(rank);
     const leader = key || (!kind && !lower && orderInBank <= 6);
     const reach = Math.max(0, (orderInBank - 6) / (rank < 0 ? 32 : 93));
-    const delay = lower ? (fan ? 0.558 + 0.0117 * order : 0.405 + 0.0102 * order) : 0.236 + 0.69 * reach;
+    // The orange insert leads from above. Its neighbours enter from
+    // opposite margins in pairs, then the long banks follow their wake.
+    const delay = lower ? (fan ? 0.558 + 0.0117 * order : 0.405 + 0.0102 * order) : 0.315 + 0.626 * reach;
     const end = leader
-      ? 0.127 + 0.021 * orderInBank + 0.003 * Math.sin(gust)
+      ? 0.26 + 0.016 * orderInBank + 0.003 * Math.sin(gust)
       : delay + (lower ? 0.003 : 0.004) * Math.sin(phase) + 0.002 * Math.cos(gust);
-    const duration = leader ? end / 0.9 : (lower ? 0.251 : 0.3) + 0.008 * Math.sin(gust + 0.1);
-    const bank = Math.sign(rank);
-    // Start on the actual folds on either side of the mark. Two small
-    // fans of paper pass the camera at different heights and depths.
+    const duration = leader ? end - 0.005 * Math.max(0, orderInBank - 1)
+      : (lower ? 0.251 : 0.292) + 0.008 * Math.sin(gust + 0.1);
+    const bank = lower ? (fan ? 1 : -1) : Math.sign(rank);
     const [sweep, height, turn] = firstPairs[leader ? orderInBank : 0];
     const initialX = 126 + bank * sweep;
     const initialY = -17 + bank * height;
     const lane = (orderInBank % 3) - 1;
     const angle = lower
-      ? fan
-        ? -1.26 + 0.19 * Math.sin(order * 0.22)
-        : -2.52 + 0.16 * Math.sin(order * 0.33)
-      : 1.28 * lane + 0.17 * Math.sin(page * 0.52) + 0.038 * Math.sin(phase);
+      ? 0.28 + 0.15 * Math.sin(order * 0.27)
+      : 0.73 + 0.52 * lane + 0.13 * Math.sin(page * 0.52) + 0.038 * Math.sin(phase);
     const distance = lower ? 1640 : 1920 + 55 * Math.sin(gust);
     const tilt = fan ? 0.19 + 0.034 * Math.sin(phase) : key ? 0.035 : -0.034 + 0.058 * Math.sin(phase + 0.75);
     const yaw = leader
@@ -131,7 +130,11 @@ export function makeAssembly(leaves: ReturnType<typeof fitSheets>, bookmark: num
     paths.length = 0;
   }
 
-  function advance(progress: number) {
+  function advance(progress: number, width = 1690, height = 1180) {
+    // Size the launch envelope in camera units, including very tall phones
+    // and wide windows. The leading tip starts just beyond the top edge.
+    const halfX = width * .5;
+    const halfY = height * .5;
     let n = 0;
     for (const path of paths) {
       const {
@@ -160,7 +163,7 @@ export function makeAssembly(leaves: ReturnType<typeof fitSheets>, bookmark: num
       } = path;
       const f = Math.min(1, Math.max(0, (end - progress) / duration));
       pixels[base + 20] = f;
-      if (f === 1) {
+      if (f === 1 && !leader) {
         pixels.fill(0, base, base + 16);
         pixels.fill(0, base + 21, base + 24);
         continue;
@@ -177,21 +180,25 @@ export function makeAssembly(leaves: ReturnType<typeof fitSheets>, bookmark: num
       }
       const free = smooth(0, 0.66, f);
       const bend = Math.sin(Math.PI * f) * smooth(0, 0.46, f);
-      const arc = angle + (lower ? 0.36 : 0.69) * f + 0.063 * Math.sin(phase) * bend;
-      const out = distance * f * f * (1.52 - 0.52 * f);
       const sweep = smooth(0.02, 0.99, f);
       const gust = Math.sin(Math.PI * sweep);
-      // Approach through separate depth planes. Change from the arc of
-      // the gust to the local grain for the last few centimetres.
-      const air = smooth(0.12, 0.49, f);
-      const x = leader
-        ? initialX * sweep - initialY * 0.31 * gust
-        : lower
-          ? Math.cos(arc) * out
-          : bank * 1.16 * out * (1 - air + air * Math.cos(arc));
-      const y = leader
-        ? initialY * sweep + initialX * 0.35 * gust
-        : Math.sin(arc) * out * (lower ? 0.42 + 0.58 * air : air);
+      let x: number, y: number;
+      if (leader) {
+        const depart = f ** 2.55;
+        const side = bank * (halfX * .9 + 266) + 125;
+        const top = halfY * .79 + 313;
+        x = initialX * sweep - initialY * .31 * gust + (bank ? side - initialX : 230) * depart;
+        y = initialY * (sweep - depart) + initialX * .35 * gust + (bank ? 84 : top) * depart;
+      } else {
+        // Turn the wind parallel to the binding during the last few
+        // centimetres. No sheet launches through the bottom of the frame.
+        const air = smooth(0.12, 0.49, f);
+        const arc = angle + (angle < .45 ? .56 : -.54) * bend + .057 * Math.sin(phase) * bend;
+        const out = distance * f * f * (1.52 - .52 * f);
+        const extra = Math.max(0, (angle > .82 ? halfY : halfX) * 1.65 + 530 - distance) * f ** 4;
+        x = bank * (lower ? 1 : 1.16) * (out + extra) * (1 - air + air * Math.cos(arc));
+        y = Math.sin(arc) * (out + extra) * air;
+      }
       const z = 5.2 * layer * smooth(0, leader ? 0.29 : 0.21, f) + 33 * bend * Math.sin(phase + f * 3.1);
       const flutter = spin * 0.028 * bend * Math.sin(phase + 8.2 * f);
       angles.set(

@@ -49,15 +49,25 @@ export function setupOpening(opening: HTMLElement) {
     if (!eligible() || loading || sculpture) return;
     loading = true;
     try {
-      if (arriving()) {
-        // Let the first exposure paint before a cold GPU context can block the UI thread.
-        await new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
-      } else await still.decode().catch(() => {});
+      if (!arriving()) await still.decode().catch(() => {});
       if (!eligible()) return;
       const gl = canvas.getContext('webgl2', {
         alpha: false, antialias: !compact.matches, powerPreference: 'low-power',
       });
       if (!gl) { unavailable(); return; }
+      // Start the paper requests alongside the Three.js import, only
+      // once we know this device is able to render the entrance.
+      if (arriving()) {
+        for (const file of ['relief.bin','folds.bin','edges.bin','paper.webp']) {
+          const link = document.createElement('link');
+          link.rel = 'preload';
+          link.as = file.endsWith('.bin') ? 'fetch' : 'image';
+          link.crossOrigin = 'anonymous';
+          link.fetchPriority = 'high';
+          link.href = '/art/' + file;
+          document.head.append(link);
+        }
+      }
       const { mount } = await import('./sculpture/scene');
       if (!eligible()) return;
       const atStart = indexNow;

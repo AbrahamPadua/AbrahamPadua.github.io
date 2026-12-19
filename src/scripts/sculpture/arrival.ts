@@ -29,13 +29,12 @@ export function createArrival(
     host.querySelector<HTMLElement>('.introduction')!,
     host.querySelector<HTMLElement>('.subjects')!,
   ];
-  // Ease into the gust, then let the individual sheets set the pace.
-  const gather = (t: number) => t * (1 - 0.65 * (1 - t) ** 5);
+  // Start at full speed. Each flight supplies its own deceleration.
   const clock = { time: 0 };
   const timeline = gsap.timeline({ paused: true, onComplete: () => entry.abort() });
   timeline
     .addLabel('paper', 0)
-    .to(clock, { time: 1, duration: 3.32, ease: gather, onUpdate: request }, 'paper')
+    .to(clock, { time: 1, duration: 3.32, ease: 'none', onUpdate: request }, 'paper')
     .addLabel('ink', 2.46)
     .to(copy, { opacity: 1, stagger: 0.12, duration: 0.56, ease: 'sine.inOut' }, 'ink')
     .set(copy, { pointerEvents: 'auto', stagger: 0.12 }, 'ink+=.18');
@@ -64,7 +63,6 @@ export function createArrival(
     size(renderer: WebGLRenderer, box: DOMRect, compact: boolean) {
       const width = document.documentElement.clientWidth;
       const height = host.offsetTop + host.offsetHeight;
-      // Same aperture as the first exposure in opening.css.
       const scale = Math.min(width / (portrait.matches ? 1160 : 1690), height / 1180);
       stage.set(width, height, scale, clock.time);
       landing.set(box.left, box.top + scrollY, box.width, box.height);
@@ -87,7 +85,7 @@ export function createArrival(
     },
     update() {
       stage.w = clock.time;
-      parts.advance(clock.time);
+      parts.advance(clock.time, stage.x / stage.z, stage.y / stage.z);
     },
     start() {
       root.dataset.assembly = 'flying';

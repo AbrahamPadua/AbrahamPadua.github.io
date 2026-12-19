@@ -137,24 +137,26 @@ for (const [label,config,clip] of [
     const frame=()=>p.screenshot({timeout:30000});
     const brain=()=>p.screenshot({clip,timeout:30000});
     assert.equal(await phase(),'waiting');
-    const poster=await p.evaluate(async()=>{
-      const image=new Image();
-      image.src=document.querySelector('link[rel=preload][href*="/art/assembly"]').href;
-      await image.decode();
-      return new URL(image.src).pathname;
-    });
-    assert.equal(poster,label==='phone'?'/art/assembly-portrait.webp':'/art/assembly.webp');
     const waiting=await gray(await frame());
-    assert.ok(waiting.some(x=>x>150),'Empty screen before the first draw');
+    assert.equal(Math.max(...waiting),0,'A poster appeared before WebGL');
     await firstDraw(p);
     assert.equal(await phase(),'flying');
-    const first=await frame();
-    const start=await gray(first);
-    const shift=difference(waiting,start);
-    assert.ok(shift<1.6,'Loose sheets shifted by '+shift+' gray levels when WebGL started');
+    const start=await gray(await frame());
+    assert.equal(Math.max(...start),0,'The first frame should be bare black');
     assert.equal(await p.locator('.introduction').evaluate(el=>getComputedStyle(el).opacity),'0');
-    // Let the GPU finish its submitted frame before the next sample.
-    await p.clock.runFor(1190);
+    // Allow the GPU to finish its submitted frame before the next sample.
+    await p.clock.runFor(48);
+    const tip=await gray(await frame());
+    await p.clock.runFor(48);
+    const edges=await gray(await frame());
+    assert.ok(tip.some(x=>x>30),'No motion at the start of the shot');
+    assert.ok(difference(tip,edges)>.02,'The first sheet paused');
+    assert.ok(edges.subarray(0,180).some(x=>x>30),'The leading tip missed the top edge');
+    await p.clock.runFor(556);
+    await frame();
+    await p.clock.runFor(34);
+    const first=await frame();
+    await p.clock.runFor(504);
     await frame();
     await p.clock.runFor(34);
     const airborne=await frame();
@@ -178,7 +180,7 @@ for (const [label,config,clip] of [
       assert.ok(Math.abs(loose.warmth-bound.warmth)<4,'The loose paper changed colour');
     }
     const delta=difference(await gray(final),await gray(direct));
-    t.diagnostic(label+' mean luma change from opening still '+shift.toFixed(2)+', from settled brain '+delta.toFixed(3));
+    t.diagnostic(label+' mean luma change from settled brain '+delta.toFixed(3));
     assert.ok(delta<.08,'Entrance changed the finished sculpture');
   });
 }
@@ -268,12 +270,10 @@ test('a slow geometry fetch keeps navigation available and yields to the still',
     await page.route('**/relief.bin',async route=>{ await gate; await route.continue(); });
   });
   try {
-    await p.clock.runFor(1200);
-    assert.equal(await attr(p,'html','data-assembly'),'waiting');
+    await p.clock.runFor(1000);
+    assert.equal(await attr(p,'html','data-assembly'),null);
     assert.equal(await p.locator('.masthead').evaluate(el=>getComputedStyle(el).opacity),'1');
     assert.equal(await p.locator('.masthead').evaluate(el=>getComputedStyle(el).pointerEvents),'auto');
-    await p.clock.runFor(3500);
-    assert.equal(await attr(p,'html','data-assembly'),null);
     assert.ok(await p.locator('.sculpture picture').isVisible());
     assert.equal(await p.locator('.subjects').evaluate(el=>getComputedStyle(el).opacity),'1');
   } finally {release();}
@@ -350,7 +350,7 @@ test('Save-Data skips the renderer', async t => {
   await p.goto(base+'/');
   await p.waitForTimeout(700);
   assert.equal(await attr(p,'html','data-assembly'),null);
-  assert.equal(await p.locator('link[rel=preload][href*="/art/assembly"]').count(),0);
+  assert.equal(await p.locator('link[rel=preload][href*="/art/"]').count(),0);
   assert.deepEqual(await js3d(p),[]);
 });
 

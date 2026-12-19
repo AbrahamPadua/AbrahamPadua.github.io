@@ -21,25 +21,15 @@ import Contact from '../components/Contact.astro';
       const root = document.documentElement;
       const entry = window.paperEntry = new AbortController();
       root.dataset.assembly = 'waiting';
-      const first = document.createElement('link');
-      first.rel = 'preload';
-      first.as = 'image';
-      first.fetchPriority = 'high';
-      first.href = matchMedia('(orientation: portrait)').matches ? '/art/assembly-portrait.webp' : '/art/assembly.webp';
-      document.head.append(first);
       const stop = () => entry.abort();
-      // Expose navigation early on a slow connection. If the renderer never
-      // starts, release the ordinary fallback and all of its links.
-      const delayed = setTimeout(() => { if (root.dataset.assembly === 'waiting') root.dataset.delayed=''; }, 1100);
-      const timeout = setTimeout(() => { if (root.dataset.assembly === 'waiting') stop(); }, 4600);
+      // A slow renderer must never leave the visitor staring into black.
+      const timeout = setTimeout(() => { if (root.dataset.assembly === 'waiting') stop(); }, 950);
       for (const event of ['keydown','pointerdown','wheel','touchstart','focusin','pagehide']) {
         window.addEventListener(event,stop,{capture:true,passive:true,signal:entry.signal});
       }
       window.addEventListener('scroll', () => { if (scrollY) stop(); }, {passive:true,signal:entry.signal});
       entry.signal.addEventListener('abort', () => {
-        clearTimeout(delayed);
         clearTimeout(timeout);
-        delete root.dataset.delayed;
         delete root.dataset.assembly;
         delete window.paperEntry;
       }, {once:true});

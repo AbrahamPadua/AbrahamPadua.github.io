@@ -6,29 +6,12 @@
   --outer: calc(100% + var(--header));
 }
 
-/* Only a direct visit starts on the loose paper. Keep the normal layout
+/* Only a direct visit starts with an empty frame. Keep the normal layout
    in place so the camera can fly directly into the responsive crop. */
 [data-assembly] body { overflow-x: clip; }
 [data-assembly] .opening { overflow: visible; }
-/* Match the aperture and centre in arrival.ts while the GPU starts. */
-[data-assembly=waiting] .opening::before {
-  content: ''; position: absolute; pointer-events: none;
-  top: calc((100% - var(--header)) / 2); left: 0; transform: translateY(-50%);
-  width: 100%; aspect-ratio: 1690/1180; max-height: var(--outer);
-  background: url('/art/assembly.webp') center / auto 100% no-repeat;
-}
-@media (orientation: portrait) {
-  [data-assembly=waiting] .opening::before {
-    height: var(--outer); aspect-ratio: auto;
-    background-image: url('/art/assembly-portrait.webp'); background-size: 100% auto;
-  }
-}
-@media (orientation: portrait) and (min-aspect-ratio: 1160/1180) {
-  [data-assembly=waiting] .opening::before { background-size: auto calc(300% * 1160 / 1180); }
-}
 [data-assembly] .masthead { background: transparent; }
 [data-assembly] :is(.masthead,.introduction,.subjects) { opacity: 0; pointer-events: none; }
-[data-assembly][data-delayed] .masthead { opacity: 1; pointer-events: auto; }
 [data-assembly] .sculpture picture { visibility: hidden; }
 [data-assembly] .plate-links a { pointer-events: none; }
 [data-assembly] .sculpture canvas {

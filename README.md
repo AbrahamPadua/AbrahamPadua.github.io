@@ -49,16 +49,21 @@ The opening works from a still image with ordinary links. When motion is enabled
 
 The homepage sends the live camera, open crease and light to the next document for an illustrated bookmark visit. [geometry.ts](src/scripts/sculpture/geometry.ts) builds the 126 main sheets, three bookmarks and eight flyleaves. Each gets an independent transform in [pieces.ts](src/scripts/sculpture/pieces.ts). [unfold.ts](src/scripts/sculpture/unfold.ts) measures the actual illustration, then GSAP drives the curved surface in [unfold.vert](src/scripts/sculpture/unfold.vert). The upper film uses the same cat atlas in WebGL and CSS. Keep the first visible frame and cell width in [alignment.css](src/styles/alignment.css) in sync with the eight-pose sprite sheet.
 
-The `piece` attribute identifies a physical sheet. For a future assembly sequence, the model already contains the hidden faces. While the leaves are apart, include those faces in the draw range and use each sheet’s own matrix for both edges. The current opening keeps touching edges together until they separate at a bookmark. The 1,387 traced edge segments in `edges.bin` guide the local riffle. Several segments can belong to one sheet.
+On a fresh homepage visit, [folds.ts](src/scripts/sculpture/folds.ts) splits the binding along valleys measured in the original paper plate. The 126 main folds, 27 stem leaves, 28 fan blades, three bookmarks and eight flyleaves give the shot 192 moving pieces. The front of each piece keeps the texture coordinates and depth of the original surface. Each exposed side tapers toward its own tips.
 
-Only matching arrivals with WebGL use the extra renderer. Direct visits, unavailable storage, reduced motion and data saving keep the regular document. Input cancels the reveal and the temporary canvas is released.
+[Arrival timing](src/scripts/sculpture/arrival.ts) gives the shot 3.32 seconds. [Assembly](src/scripts/sculpture/assembly.ts) supplies each piece with its own pivot, wind direction and landing time. The [vertex shader](src/scripts/sculpture/assembly.vert) bends free edges in flight. Hidden backs leave the draw list as the sheets land. The same trimmed faces remain in the scene during hover and scroll. The 1,387 traced edge segments in `edges.bin` guide the local riffle. Several segments can belong to one sheet.
+
+A fresh visit or reload plays the entrance. Back, links within the site, fragment and subject URLs, data saving and reduced motion skip it. Press, tap, scroll or use the keyboard to finish immediately.
+
+Only a matching bookmark visit with WebGL uses the extra renderer on an article. Direct visits, unavailable storage, reduced motion and data saving keep the regular document. Input cancels the reveal and the temporary canvas is released.
 
 The source plates and generated web assets are versioned. A normal build needs no image generation. If the paper plate changes, recalibrate the binding, boundaries and links, then rebuild the relief and traces.
 
 ```sh
 node scripts/prepare-art.mjs
 node scripts/measure-paper.mjs
+node --experimental-strip-types scripts/measure-folds.mjs
 node scripts/trace-leaves.mjs --inspect
 ```
 
-After changing the resting material or page geometry, run `node scripts/render-stills.mjs` with `TEST_URL` set to the dev server address Astro prints. It captures all three subjects for the fallback images. Rebuild and rerun the browser tests afterward.
+After changing the resting material or page geometry, run `node scripts/render-stills.mjs` with `TEST_URL` set to the dev server address Astro prints. It captures all three subjects for the fallback images. If the entrance changes, run `npm run build` and `node scripts/render-assembly.mjs` to capture the landscape and portrait opening frames. The CSS and WebGL cameras use the same proportions. Rebuild and rerun the browser tests afterward.

@@ -16,7 +16,13 @@ Black #000000 holds the sculpture. Warm paper #F5F4F0 and ink #111111 carry the 
 
 ## Reading and motion
 
-Use the whole opening for parallax. Tilt the binding and let the front edges travel farther. Ease the tilt down to 14% near the measured paper edges so a reader can hold one fold steady. A soft wave passes once on arrival. The main block, cerebellar fan and stem have their own paper grain. Lift only the nearest traced edges, tapering off along the actual fold. A tap releases them after a brief hold. Leave the brain still between gestures. Disable both the wave and renderer in reduced motion.
+On a fresh visit the camera starts close to the orange bookmark. The first sheets turn past it. A gust draws the others in from above, below and both sides. Give each cut edge a separate path and let the free end bow behind it. The stem rises into place and the lower fan pivots around its own base. Keep the same ivory highlights, warm shadows and orange ink as the bound sculpture.
+
+Take 3.32 seconds to settle into the composition above. Start the name at 2.46 seconds, followed by the introduction and subject links at 120 ms intervals. On a phone, frame the opening gust vertically and land in the closer crop.
+
+Let a key, press, touch or scroll finish the entrance immediately. Skip it on Back, on a direct link to a subject or section, and for reduced motion or data saving. Keep the ordinary links and complete still available without WebGL.
+
+Use the whole opening for parallax. Tilt the binding and let the front edges travel farther. Ease the tilt down to 14% near the measured paper edges so a reader can hold one fold steady. The main block, cerebellar fan and stem have their own paper grain. Lift only the nearest traced edges, tapering off along the actual fold. A tap releases them after a brief hold. Leave the brain still between gestures. Use the still frame in reduced motion.
 
 The orange slivers mark other subjects on pointer entry. Pause over a bookmark for 135 ms to pull up its illustrated page. Moving back onto plain paper closes the preview and restores the previous selection. Allow 105 ms for a direct move to a neighboring bookmark. A quick crossing leaves the current page alone. Keep the three text links as the keyboard and touch route to the same content.
 

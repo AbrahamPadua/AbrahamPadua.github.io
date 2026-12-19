@@ -48,11 +48,19 @@ export function setupOpening(opening: HTMLElement) {
   }
   async function enhance() {
     if (!eligible() || loading || sculpture) return;
+    // A returning leaf already has a renderer. Let it land before
+    // starting the optional interactive scene behind it.
+    const visit = (window as Window & { paperReturn?: { controller: AbortController } }).paperReturn;
+    if (visit && !visit.controller.signal.aborted) {
+      visit.controller.signal.addEventListener('abort', enhance, { once:true });
+      return;
+    }
     loading = true;
+    let deadline: number | undefined;
     try {
       if (arriving()) {
         // Commit the moving tip to the compositor before creating a context.
-        await new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve,0)));
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       } else await still.decode().catch(() => {});
       if (!eligible()) return;
       const gl = canvas.getContext('webgl2', {
@@ -62,6 +70,9 @@ export function setupOpening(opening: HTMLElement) {
       // Start the paper requests alongside the Three.js import, only
       // once we know this device is able to render the entrance.
       if (arriving()) {
+        // Cold GPU startup can block the main thread. Only time out
+        // waiting for the module and the assets it needs to assemble.
+        deadline = window.setTimeout(() => entry?.abort(), 1650);
         for (const file of ['relief.bin','folds.bin','edges.bin','paper.webp']) {
           const link = document.createElement('link');
           link.rel = 'preload';
@@ -86,6 +97,7 @@ export function setupOpening(opening: HTMLElement) {
       if (import.meta.env.DEV) console.warn('Using still artwork', error);
       unavailable();
     } finally {
+      clearTimeout(deadline);
       loading = false;
     }
   }

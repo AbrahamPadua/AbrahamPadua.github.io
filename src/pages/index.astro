@@ -55,9 +55,11 @@ import Contact from '../components/Contact.astro';
       const entry = window.paperEntry = new AbortController();
       root.dataset.assembly = 'waiting';
       const stop = () => entry.abort();
-      // Let the compositor bring in the first tip during GPU setup. If
-      // the load stalls, switch to the fully interactive still.
-      const timeout = setTimeout(() => { if (root.dataset.assembly === 'waiting') stop(); }, 1650);
+      // Cover a missing startup script. Once it has attached, the renderer
+      // watches its own asset requests, separate from context creation.
+      const timeout = setTimeout(() => {
+        if (!document.querySelector('.opening[data-renderer]')) stop();
+      }, 1650);
       for (const event of ['keydown','pointerdown','wheel','touchstart','focusin','pagehide']) {
         window.addEventListener(event,stop,{capture:true,passive:true,signal:entry.signal});
       }

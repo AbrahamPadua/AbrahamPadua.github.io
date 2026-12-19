@@ -130,10 +130,7 @@ export async function mount(
     if (queue) {
       // On a slow device let the submitted frame finish instead of
       // accumulating stale positions behind the animation clock.
-      if (arrival?.active && context.clientWaitSync(queue,0,0)===context.TIMEOUT_EXPIRED) {
-        if (canvas.hidden) request();
-        return;
-      }
+      if (arrival?.active && context.clientWaitSync(queue,0,0)===context.TIMEOUT_EXPIRED) return;
       context.deleteSync(queue);
       queue=null;
     }
@@ -150,7 +147,7 @@ export async function mount(
     volume.position.x = shiftMusic * motion.music + shiftAttention * motion.attention + motion.x * 15;
     volume.position.y = -8 * motion.y - motion.scroll * 18;
     renderer.render(scene, camera);
-    if (arrival?.active) queue=context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE,0);
+    if (arrival?.active && primed) queue=context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE,0);
     if (failed) { onFailure(); return; }
     if (canvas.hidden) {
       // Shader compilation can span frames. Sample the compositor again

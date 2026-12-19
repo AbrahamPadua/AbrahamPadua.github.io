@@ -39,7 +39,7 @@
   top: calc(-1 * var(--header)); left: calc(50% + 168 * var(--unit));
   width: calc(132 * var(--unit)); height: calc(410 * var(--unit));
   background: url('./arrival-tip.webp?inline') center/100% 100% no-repeat;
-  animation: lead-in 1.65s cubic-bezier(.17,.4,.46,.83) both;
+  animation: lead-in 3.6s cubic-bezier(.08,.4,.28,.72) both;
 }
 @media (orientation: portrait) { [data-assembly=waiting] .arrival-tip { --lens: 1160; } }
 @keyframes lead-in { from { transform: translate3d(0,-100%,0); } to { transform: translate3d(0,0,0); } }

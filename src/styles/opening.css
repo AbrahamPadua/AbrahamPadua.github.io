@@ -6,6 +6,24 @@
   --outer: calc(100% + var(--header));
 }
 
+/* Ordinary returns keep the browser's scroll destination. For a visible
+   bookmark, hold just its ink while the surrounding article recedes. */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) { animation: leave-article .32s ease-out both; mix-blend-mode: normal; }
+  ::view-transition-new(root) { animation: return-home .46s var(--ease) both; mix-blend-mode: normal; }
+  [data-refolding]::view-transition { background: var(--return-paper, var(--paper)); }
+  [data-refolding]::view-transition-old(root) { animation-duration: .24s; }
+  [data-refolding]::view-transition-new(root) { animation: wait-binding 1.8s linear both; }
+  [data-refolding]::view-transition-old(returning-ink) { animation: none; mix-blend-mode: normal; }
+}
+@keyframes leave-article { to { opacity: 0; } }
+@keyframes return-home { from { opacity: 0; transform: translateY(10px); } }
+@keyframes wait-binding { from, to { opacity: 0; } }
+.refolding {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  z-index: 6; pointer-events: none;
+}
+
 /* Only a direct visit starts with an empty frame. Keep the normal layout
    in place so the camera can fly directly into the responsive crop. */
 [data-assembly] body { overflow-x: clip; }

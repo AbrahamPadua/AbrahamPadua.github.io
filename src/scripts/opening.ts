@@ -1,4 +1,5 @@
 import { subjects } from '../content/profile';
+import { receiveReturn } from './receive-paper';
 import type { Sculpture } from './sculpture/scene';
 
 export function setupOpening(opening: HTMLElement) {
@@ -152,6 +153,7 @@ export function setupOpening(opening: HTMLElement) {
     if (previewing) restore();
   }
   restore();
+  receiveReturn(opening, index => sculpture?.pose(index));
   window.addEventListener('pageshow', restore);
   window.addEventListener('popstate', restore);
   window.addEventListener('blur', closePreview);

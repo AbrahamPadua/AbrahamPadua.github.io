@@ -409,6 +409,82 @@ test('an unfolding yields to Escape and ordinary reading, including Back and For
   assert.equal(await p.locator('[data-unfolding],.unfolding').count(),0);
 });
 
+// Watch the return shader itself. An ordinary page crossfade would leave
+// the URL and selected subject correct without folding any paper.
+async function watchReturn(page) {
+  await pauseEntry(page);
+  await page.addInitScript(() => {
+    const record = window.returnFrames = [];
+    const gl = WebGL2RenderingContext.prototype;
+    const draw = gl.drawElements;
+    gl.drawElements = function(...args) {
+      if (this.canvas.classList.contains('refolding')) {
+        const program = this.getParameter(this.CURRENT_PROGRAM);
+        const get = name => this.getUniform(program, this.getUniformLocation(program,name));
+        record.push({
+          cut:get('uCut'), roll:get('uUnroll'), white:get('uWhite'),
+          target:[...get('uTarget')], grid:[...get('uFilmGrid')], count:args[1],
+        });
+      }
+      return draw.apply(this,args);
+    };
+  });
+}
+for (const [id,slug,cut,config,route] of [
+  ['audiosweep','honors-thesis',27,motion,'.return'],
+  ['music','brain-dj',57,motion,'.route-line a'],
+  ['attention','visual-attention',86,{...phone,...motion},'back'],
+]) {
+  test('the article print folds into '+id+' on return home',async t=>{
+    const start = route==='back' ? '/?subject='+id : '/archive/'+slug+'/';
+    const p=await tab(t,start,config,chrome,watchReturn);
+    if (route==='back') await p.goto(base+'/archive/'+slug+'/');
+    await p.evaluate(()=>document.fonts.ready);
+    const box=await p.locator('.bookmark-ink').boundingBox();
+    if (route==='back') await p.goBack();
+    else await p.locator(route).evaluate(a=>a.click());
+    await p.waitForURL(url=>url.pathname==='/');
+    await p.locator('[data-refolding=paper] canvas.refolding').waitFor({timeout:24000});
+    await selected(p,id);
+    assert.equal(await attr(p,'html','data-assembly'),null);
+    for(const ms of [130,160,310,310,360,430]) {
+      await p.clock.runFor(ms);
+      await p.screenshot({timeout:20000});
+    }
+    const frames=await p.evaluate(()=>window.returnFrames);
+    const first=frames[0],last=frames.at(-1);
+    assert.equal(first.cut,cut);
+    assert.equal(first.roll,1);
+    assert.equal(first.white,1);
+    assert.equal(first.grid[1],cut===86?3:1);
+    assert.ok(first.target.every((v,i)=>Math.abs(v-[box.x,box.y,box.width,box.height][i])<1));
+    assert.ok(frames.some(f=>f.white>0 && f.white<1));
+    assert.ok(frames.some(f=>f.roll>0 && f.roll<1 && f.count>first.count));
+    assert.ok(frames.every((f,i)=>!i || (f.roll<=frames[i-1].roll && f.white<=frames[i-1].white)));
+    assert.ok(frames.every(f=>f.white===0 || f.roll===1));
+    assert.equal(last.roll,0);
+    assert.equal(await p.locator('[data-refolding],canvas.refolding').count(),0);
+    assert.equal(await p.evaluate(()=>scrollY),0);
+  });
+}
+
+test('returning via the name respects input and motion preferences', async t=>{
+  const p=await tab(t,'/archive/visual-attention/',motion,chrome,pauseEntry);
+  await p.locator('.signature a').evaluate(a=>a.click());
+  await p.waitForURL(base+'/');
+  await p.locator('[data-refolding=paper]').waitFor({timeout:24000});
+  await p.keyboard.press('Escape');
+  await selected(p,'audiosweep');
+  assert.equal(await p.locator('[data-refolding],canvas.refolding,[data-assembly]').count(),0);
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await p.goto(base+'/archive/visual-attention/');
+  await p.locator('.return').evaluate(a=>a.click());
+  await p.waitForURL(base+'/?subject=attention');
+  await selected(p,'attention');
+  assert.equal(await p.locator('[data-refolding],canvas.refolding,[data-assembly]').count(),0);
+  assert.deepEqual(await js3d(p),[]);
+});
+
 test('a bookmark works with blocked session storage and no extra renderer', async t=>{
   const p=await tab(t,'/?subject=music',motion,chrome,async page=>{
     await page.addInitScript(()=>{

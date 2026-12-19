@@ -10,6 +10,39 @@ import Contact from '../components/Contact.astro';
 ---
 <Page>
   <script is:inline slot="head">
+    // A native link and browser Back both land here. Consume only a
+    // matching, recent measurement, including on a history-cache restore.
+    window.addEventListener('pagereveal', event => {
+      const transition = event.viewTransition;
+      if (!transition || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      window.paperEntry?.abort();
+      try {
+        const key = 'paper-return';
+        const request = JSON.parse(sessionStorage.getItem(key) || 'null');
+        sessionStorage.removeItem(key);
+        if (request?.url !== location.href || Date.now() - request.at > 5000 ||
+            request.width !== innerWidth || request.height !== innerHeight ||
+            navigator.connection?.saveData || !window.WebGL2RenderingContext) return;
+        const root = document.documentElement;
+        root.dataset.refolding = 'prepare';
+        if (request.index === 1) root.style.setProperty('--return-paper','#eeedf0');
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 1800);
+        controller.signal.addEventListener('abort', () => {
+          clearTimeout(timeout);
+          delete window.paperReturn;
+          delete root.dataset.refolding;
+          root.style.removeProperty('--return-paper');
+          transition.skipTransition();
+        }, { once: true });
+        // A compositor can finish while a slow GPU is still starting.
+        // In that case keep the homepage visible and discard the late turn.
+        const release = () => { if (root.dataset.refolding === 'prepare') controller.abort(); };
+        transition.finished.then(release, release);
+        window.paperReturn = { ...request, transition, controller, timeout };
+        window.dispatchEvent(new Event('paper-return'));
+      } catch { /* An ordinary page transition still works without storage. */ }
+    });
     // Choose the first exposure before paint. An ordinary link back to
     // the homepage and a restored history entry both skip the sequence.
     (() => {

@@ -3,6 +3,7 @@ import {
   Vector2, Vector3, Vector4, WebGLRenderer,
 } from 'three';
 import { gsap } from 'gsap';
+import type { Print } from '../receive-paper';
 import type { PaperPose } from './scene';
 import { bookmarks, makeLeaves } from './geometry';
 import { makeSpreads } from './spread';
@@ -13,7 +14,7 @@ import leaves from './leaves.vert?raw';
 import fragmentShader from './leaves.frag?raw';
 
 export async function unfold(
-  canvas: HTMLCanvasElement, pose: PaperPose, print: HTMLElement, finish: () => void,
+  canvas: HTMLCanvasElement, pose: PaperPose, print: Print, finish: () => void, reverse = false,
 ) {
   const loader = new TextureLoader();
   const [table, paper, film] = await Promise.all([
@@ -22,13 +23,10 @@ export async function unfold(
   ]);
   const { index, box, compact } = pose;
   const frame = canvas.getBoundingClientRect();
-  const rect = print.getBoundingClientRect();
-  if (!frame.width || !rect.width || rect.top > frame.bottom) throw Error('Offscreen print');
-  const target = new Vector4(rect.left, rect.top - frame.top, rect.width, rect.height);
+  const { left, top, width, height, first, count, aspect } = print;
+  if (!frame.width || !width || top > frame.bottom) throw Error('Offscreen print');
+  const target = new Vector4(left, top - frame.top, width, height);
   const plate = new Vector4(box[0], box[1] - frame.top, box[2], box[3]);
-  const cell = print.querySelector('span')?.getBoundingClientRect();
-  const first = cell ? -Number(getComputedStyle(print).getPropertyValue('--first')) % 8 : 0;
-  const count = cell ? Math.round(rect.width/cell.width) : 1;
   const cut = bookmarks[index];
   const context = canvas.getContext('webgl2', {
     alpha: false, antialias: !compact, powerPreference: 'low-power',
@@ -54,7 +52,7 @@ export async function unfold(
     uViewport: { value: new Vector2(frame.width, frame.height) },
     uPlate: { value: plate }, uTarget: { value: target },
     uFilmGrid: { value: new Vector2(first, count) },
-    uFilmAspect: { value: cell ? cell.height/cell.width : 1 },
+    uFilmAspect: { value: aspect },
     uPageColor: { value: index === 1 ? new Vector3(238,237,240).divideScalar(255) :
       new Vector3(245,244,240).divideScalar(255) },
     uUnroll: { value: 0 }, uWhite: { value: 0 },
@@ -68,7 +66,8 @@ export async function unfold(
   brain.matrix.fromArray(pose.model);
   brain.frustumCulled = false;
   scene.add(brain);
-  const phase = { open: 0, unroll: 0, white: 0 };
+  const boundCount = model.drawRange.count;
+  const phase = { open: +reverse, unroll: +reverse, white: +reverse };
   const start = uniforms.uOpen.value.clone();
   const end = new Vector3(+(index===0), +(index===1), +(index===2));
   // Avoid a queue of obsolete frames on slower GPUs. Always submit the
@@ -79,7 +78,7 @@ export async function unfold(
   function draw() {
     const step = phase.unroll + phase.white;
     if (fence) {
-      if (step !== 1 && step !== 2 && step-previous < .075 &&
+      if (step !== 0 && step !== 1 && step !== 2 && Math.abs(step-previous) < .075 &&
           gl.clientWaitSync(fence,0,0) === gl.TIMEOUT_EXPIRED) return;
       gl.deleteSync(fence);
     }
@@ -89,21 +88,33 @@ export async function unfold(
     uniforms.uMarkers.value = pose.markers*(1.-phase.open);
     uniforms.uUnroll.value = phase.unroll;
     uniforms.uWhite.value = phase.white;
+    // A flat print uses only the marked leaf. Restore its neighbours on
+    // the first inward bend, before the background can become visible.
+    model.setDrawRange(0, phase.unroll < 1 ? boundCount : frontCount);
     if (phase.unroll < 1) poses.advance(phase.unroll);
-    else model.setDrawRange(0, frontCount);
     renderer.render(scene,camera);
     fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   }
   const root = document.documentElement;
   const motion = gsap.timeline({ paused: true, onComplete: finish });
-  // First free the bookmark and unwind the print. Hold the final geometry
-  // still through the stock change. Only then expose the live article.
-  motion.to(phase, { open: 1, duration: .23, ease: 'power2.out' }, 0)
-    .to(phase, { unroll: 1, duration: 1.12, ease: 'none', onUpdate: draw }, 0)
-    .call(() => { root.dataset.unfolding = 'white'; })
-    .to(phase, { white: 1, duration: .36, ease: 'sine.inOut', onUpdate: draw })
-    .call(() => { root.dataset.unfolding = 'read'; })
-    .to(canvas, { opacity: 0, duration: .56, ease: 'sine.inOut' });
+  if (reverse) {
+    // Keep the registered ink on the same paper while it returns to
+    // orange, rolls into the binding and reveals the homepage lettering.
+    motion.to(phase, { white: 0, duration: .26, ease: 'sine.inOut', onUpdate: draw })
+      .addLabel('bind')
+      .to(phase, { open: 0, duration: .24, ease: 'power2.inOut' }, 'bind+=.72')
+      .to(phase, { unroll: 0, duration: .96, ease: 'none', onUpdate: draw }, 'bind')
+      .to(canvas, { opacity: 0, duration: .38, ease: 'sine.inOut' }, '-=.04');
+  } else {
+    // First free the bookmark and unwind the print. Hold the final geometry
+    // still through the stock change. Only then expose the live article.
+    motion.to(phase, { open: 1, duration: .23, ease: 'power2.out' }, 0)
+      .to(phase, { unroll: 1, duration: 1.12, ease: 'none', onUpdate: draw }, 0)
+      .call(() => { root.dataset.unfolding = 'white'; })
+      .to(phase, { white: 1, duration: .36, ease: 'sine.inOut', onUpdate: draw })
+      .call(() => { root.dataset.unfolding = 'read'; })
+      .to(canvas, { opacity: 0, duration: .56, ease: 'sine.inOut' });
+  }
   function dispose() {
     motion.kill();
     if (fence) gl.deleteSync(fence);

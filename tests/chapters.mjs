@@ -133,6 +133,7 @@ try {
     await page.goBack();
     await page.waitForSelector('[data-subject='+id+']');
     assert.equal(await opening.getAttribute('data-turning'),null);
+    await page.locator('html[data-refolding]').waitFor({state:'detached'});
     await page.mouse.move(38,88);
   }
   await canvas.waitFor({timeout:22000});

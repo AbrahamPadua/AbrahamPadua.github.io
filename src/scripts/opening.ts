@@ -50,7 +50,10 @@ export function setupOpening(opening: HTMLElement) {
     if (!eligible() || loading || sculpture) return;
     loading = true;
     try {
-      if (!arriving()) await still.decode().catch(() => {});
+      if (arriving()) {
+        // Commit the moving tip to the compositor before creating a context.
+        await new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve,0)));
+      } else await still.decode().catch(() => {});
       if (!eligible()) return;
       const gl = canvas.getContext('webgl2', {
         alpha: false, antialias: !compact.matches, powerPreference: 'low-power',

@@ -129,7 +129,7 @@ for (const compact of [false,true]) {
         const radius=Math.hypot(x,y);
         if (radius>300) {
           if (!firstSpot.has(id)) {
-            assert.ok(y>-80,'Sheet '+id+' was launched from below');
+            assert.ok(y>=0,'Sheet '+id+' was launched from below at y='+y);
             approaches.add(y>Math.abs(x) ? 'top' : x<0 ? 'left' : 'right');
             firstSpot.set(id,[x/radius,y/radius]);
           }

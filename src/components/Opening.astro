@@ -4,6 +4,7 @@ import Arrow from './Arrow.astro';
 import '../styles/opening.css';
 ---
 <section class="opening dark" aria-label="Introduction" data-subject="audiosweep">
+  <span class="arrival-tip" aria-hidden="true"></span>
   <div class="introduction">
     <p class="role">{person.role}<br />{person.school}</p>
     <p class="interests">The brain, perception<br />and consciousness.<button class="note-mark" type="button" aria-label="Personal footnote" aria-expanded="true" aria-controls="aside-text" hidden>*</button><span class="print-mark" aria-hidden="true">*</span></p>

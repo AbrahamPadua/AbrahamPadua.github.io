@@ -15,7 +15,7 @@ const phone = { viewport:{width:390,height:844}, hasTouch:true, isMobile:true };
 const motion = { reducedMotion:'no-preference' };
 const desktop = { viewport:{width:1440,height:900}, reducedMotion:'reduce' };
 const errors = [];
-const heavy = /(three-(?:core|renderer)\.|scene\.|unfold\.|spread\.|motion\.|relief\.bin|edges\.bin|folds\.bin|paper\.webp)/;
+const heavy = /(three-(?:core|renderer)\.|scene\.|unfold\.|spread\.|leaves\.|motion\.|relief\.bin|edges\.bin|folds\.bin|paper\.webp)/;
 after(async () => { await chrome.close(); close(); assert.deepEqual(errors, []); });
 
 async function tab(t, path = '/', options = {}, browser = chrome, before) {
@@ -100,7 +100,9 @@ async function pauseEntry(page) {
 async function firstDraw(page) {
   for (let i=0;i<360 && !await page.locator('[data-renderer=three] canvas').count();i++) {
     await page.clock.runFor(8);
-    await page.waitForTimeout(35);
+    // CPU compilation can take several real seconds under SwiftShader.
+    // Keep the virtual preflight under budget while awaiting its first draw.
+    await page.waitForTimeout(100);
   }
   assert.equal(await attr(page,'.opening','data-renderer'),'three');
 }
@@ -137,12 +139,28 @@ for (const [label,config,clip] of [
     const frame=()=>p.screenshot({timeout:30000});
     const brain=()=>p.screenshot({clip,timeout:30000});
     assert.equal(await phase(),'waiting');
+    // CSS runs on the compositor, outside Playwright's JS clock. Seek it
+    // explicitly and let WebGL take over at the measured in-flight pose.
+    const tipAt=ms=>p.locator('.arrival-tip').evaluate((el,time)=>{
+      const [a]=el.getAnimations();
+      a.pause();
+      a.currentTime=time;
+    },ms);
+    await tipAt(0);
+    const empty=await gray(await frame());
+    assert.equal(Math.max(...empty),0,'The first frame should be bare black');
+    await tipAt(64);
+    const early=await gray(await frame());
+    assert.ok(early.subarray(0,180).some(x=>x>20),'First motion waited for WebGL');
+    await tipAt(420);
     const waiting=await gray(await frame());
-    assert.equal(Math.max(...waiting),0,'A poster appeared before WebGL');
+    assert.ok(difference(early,waiting)>.03,'A static poster replaced the entering sheet');
     await firstDraw(p);
     assert.equal(await phase(),'flying');
     const start=await gray(await frame());
-    assert.equal(Math.max(...start),0,'The first frame should be bare black');
+    const handoff=difference(start,waiting);
+    t.diagnostic('Compositor to WebGL mean luma change '+handoff.toFixed(3));
+    assert.ok(handoff<.16,'The tip jumped at handoff');
     assert.equal(await p.locator('.introduction').evaluate(el=>getComputedStyle(el).opacity),'0');
     // Allow the GPU to finish its submitted frame before the next sample.
     await p.clock.runFor(48);
@@ -270,7 +288,7 @@ test('a slow geometry fetch keeps navigation available and yields to the still',
     await page.route('**/relief.bin',async route=>{ await gate; await route.continue(); });
   });
   try {
-    await p.clock.runFor(1000);
+    await p.clock.runFor(1700);
     assert.equal(await attr(p,'html','data-assembly'),null);
     assert.equal(await p.locator('.masthead').evaluate(el=>getComputedStyle(el).opacity),'1');
     assert.equal(await p.locator('.masthead').evaluate(el=>getComputedStyle(el).pointerEvents),'auto');

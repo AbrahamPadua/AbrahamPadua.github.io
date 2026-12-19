@@ -55,8 +55,9 @@ import Contact from '../components/Contact.astro';
       const entry = window.paperEntry = new AbortController();
       root.dataset.assembly = 'waiting';
       const stop = () => entry.abort();
-      // A slow renderer must never leave the visitor staring into black.
-      const timeout = setTimeout(() => { if (root.dataset.assembly === 'waiting') stop(); }, 950);
+      // Let the compositor bring in the first tip during GPU setup. If
+      // the load stalls, switch to the fully interactive still.
+      const timeout = setTimeout(() => { if (root.dataset.assembly === 'waiting') stop(); }, 1650);
       for (const event of ['keydown','pointerdown','wheel','touchstart','focusin','pagehide']) {
         window.addEventListener(event,stop,{capture:true,passive:true,signal:entry.signal});
       }

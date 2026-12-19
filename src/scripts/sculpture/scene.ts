@@ -83,6 +83,7 @@ export async function mount(
   const geometry = leaves.model;
   const arrival = assemble ? createArrival(entry,host,canvas,fitSheets(leaves,folds),request,settle) : undefined;
   let queue: WebGLSync | null = null;
+  let primed = false;
   const material = new ShaderMaterial({
     uniforms:{...uniforms,...arrival?.uniforms},
     defines:arrival ? {ASSEMBLY:1} : {},
@@ -129,7 +130,10 @@ export async function mount(
     if (queue) {
       // On a slow device let the submitted frame finish instead of
       // accumulating stale positions behind the animation clock.
-      if (arrival?.active && context.clientWaitSync(queue,0,0)===context.TIMEOUT_EXPIRED) return;
+      if (arrival?.active && context.clientWaitSync(queue,0,0)===context.TIMEOUT_EXPIRED) {
+        if (canvas.hidden) request();
+        return;
+      }
       context.deleteSync(queue);
       queue=null;
     }
@@ -149,6 +153,13 @@ export async function mount(
     if (arrival?.active) queue=context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE,0);
     if (failed) { onFailure(); return; }
     if (canvas.hidden) {
+      // Shader compilation can span frames. Sample the compositor again
+      // after compilation and reveal the mesh on that same paint.
+      if (arrival?.active && !primed) {
+        primed = true;
+        request();
+        return;
+      }
       canvas.hidden = false;
       still.style.visibility = 'hidden';
       host.dataset.renderer = 'three';

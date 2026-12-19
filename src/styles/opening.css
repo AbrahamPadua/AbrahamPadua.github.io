@@ -28,6 +28,21 @@
    in place so the camera can fly directly into the responsive crop. */
 [data-assembly] body { overflow-x: clip; }
 [data-assembly] .opening { overflow: visible; }
+.arrival-tip { display: none; }
+/* A crop of the actual first leaf moves from the first paint, even
+   when context creation blocks the main thread. Its live position is
+   the initial condition for the 3D flight. Keep the lens in arrival.ts. */
+[data-assembly=waiting] .arrival-tip {
+  --lens: 1690;
+  --unit: min(100vw / var(--lens), 100svh / 1180);
+  display: block; pointer-events: none; position: absolute;
+  top: calc(-1 * var(--header)); left: calc(50% + 168 * var(--unit));
+  width: calc(132 * var(--unit)); height: calc(410 * var(--unit));
+  background: url('./arrival-tip.webp?inline') center/100% 100% no-repeat;
+  animation: lead-in 1.65s cubic-bezier(.17,.4,.46,.83) both;
+}
+@media (orientation: portrait) { [data-assembly=waiting] .arrival-tip { --lens: 1160; } }
+@keyframes lead-in { from { transform: translate3d(0,-100%,0); } to { transform: translate3d(0,0,0); } }
 [data-assembly] .masthead { background: transparent; }
 [data-assembly] :is(.masthead,.introduction,.subjects) { opacity: 0; pointer-events: none; }
 [data-assembly] .sculpture picture { visibility: hidden; }

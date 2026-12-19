@@ -130,7 +130,7 @@ export function makeAssembly(leaves: ReturnType<typeof fitSheets>, bookmark: num
     paths.length = 0;
   }
 
-  function advance(progress: number, width = 1690, height = 1180) {
+  function advance(progress: number, width = 1690, height = 1180, lead = 0) {
     // Size the launch envelope in camera units, including very tall phones
     // and wide windows. The leading tip starts just beyond the top edge.
     const halfX = width * .5;
@@ -186,9 +186,15 @@ export function makeAssembly(leaves: ReturnType<typeof fitSheets>, bookmark: num
       if (leader) {
         const depart = f ** 2.55;
         const side = bank * (halfX * .9 + 266) + 125;
-        const top = halfY * .79 + 313;
-        x = initialX * sweep - initialY * .31 * gust + (bank ? side - initialX : 230) * depart;
-        y = initialY * (sweep - depart) + initialX * .35 * gust + (bank ? 84 : top) * depart;
+        // Convert the first tip's screen distance to the long lens at its
+        // depth. The leading sheet accelerates as it clears the margin.
+        const top = (halfY - lead) * .768 + 286;
+        x = bank
+          ? initialX * sweep - initialY * .31 * gust + (side - initialX) * depart
+          : initialX * sweep + 230 * smooth(.18, 1, f);
+        y = bank
+          ? initialY * (sweep - depart) + initialX * .35 * gust + 84 * depart
+          : top * f * f * (2.33 - 1.33 * f) + 62 * gust;
       } else {
         // Turn the wind parallel to the binding during the last few
         // centimetres. No sheet launches through the bottom of the frame.

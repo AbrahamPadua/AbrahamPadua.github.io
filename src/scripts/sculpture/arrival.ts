@@ -15,6 +15,8 @@ export function createArrival(
   const root = document.documentElement;
   const portrait = matchMedia('(orientation: portrait)');
   const parts = makeAssembly(geometry, bookmarks[0]);
+  const tip = host.querySelector<HTMLElement>('.arrival-tip')!;
+  let travel = 0;
   const stage = new Vector4(0, 0, 0, 0);
   const landing = new Vector4();
   const uniforms = {
@@ -85,7 +87,8 @@ export function createArrival(
     },
     update() {
       stage.w = clock.time;
-      parts.advance(clock.time, stage.x / stage.z, stage.y / stage.z);
+      if (canvas.hidden) travel = Math.max(0, tip.getBoundingClientRect().bottom / stage.z);
+      parts.advance(clock.time, stage.x / stage.z, stage.y / stage.z, travel);
     },
     start() {
       root.dataset.assembly = 'flying';

@@ -1,4 +1,4 @@
-import { BufferAttribute } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Matrix4 } from 'three';
 import type { makeLeaves } from './geometry';
 
 type Book = ReturnType<typeof makeLeaves>;
@@ -79,7 +79,8 @@ export function fitSheets(book: Book, measurements: ArrayBuffer) {
   let vertices = 0;
   // Reserve space for the measured cuts. Only the inserts and the seven
   // scroll-facing sides need to be copied from the original geometry.
-  let capacity = count * segments * 19;
+  let capacity = count * segments * (segments < 80 ? 19 : 26);
+  let sheetUV = new Float32Array(capacity*2), crease = new Float32Array(capacity);
   let xyz = new Float32Array(capacity * 3),
     uv = new Float32Array(capacity * 2);
   let pages = new Float32Array(capacity * 4),
@@ -95,8 +96,10 @@ export function fitSheets(book: Book, measurements: ArrayBuffer) {
     uv = enlarge(uv, 2);
     pages = enlarge(pages, 4);
     ids = enlarge(ids, 1);
+    sheetUV = enlarge(sheetUV, 2);
+    crease = enlarge(crease, 1);
   }
-  function vertex(p: Point, id: number, page: number) {
+  function vertex(p: Point, id: number, page: number, band: number) {
     const g = groups[id];
     // An intersection belongs to both adjacent triangles, but never to
     // a neighbouring sheet. Match at the precision of a float attribute.
@@ -119,6 +122,7 @@ export function fitSheets(book: Book, measurements: ArrayBuffer) {
     pages[j * 4 + 1] = p.t;
     pages[j * 4 + 2] = -1 + 0.5 * p.across;
     ids[j] = id;
+    crease[j] = Math.max(0,Math.min(1,band));
     g.left = Math.min(g.left, p.x);
     g.right = Math.max(g.right, p.x);
     g.low = Math.min(g.low, p.y);
@@ -143,7 +147,11 @@ export function fitSheets(book: Book, measurements: ArrayBuffer) {
       if (points.length < 3) continue;
       const id = offset + k,
         g = groups[id];
-      for (let i = 0; i < points.length; i++) loop[i] = vertex(points[i], id, page);
+      const swapped = k===n-1 && offset!==0;
+      for (let i = 0; i < points.length; i++) {
+        const band = points[i][field]-k;
+        loop[i] = vertex(points[i], id, page, swapped ? 1-band : band);
+      }
       for (let i = 2; i < points.length; i++) g.front.push(loop[0], loop[i - 1], loop[i]);
       for (let i = 0; i < points.length; i++) {
         const a = points[i],
@@ -226,46 +234,108 @@ export function fitSheets(book: Book, measurements: ArrayBuffer) {
       }
   }
 
-  // Taper each hidden back to its own tips, including the boundary where
-  // a vertical sheet ends over the horizontally layered fan.
-  const starts = new Uint32Array(vertices);
+  // Give each cut a paper coordinate system of its own. Its first few
+  // millimetres wrap around the measured, irregular edge. The rest of the
+  // sheet runs inwards, with an independent free corner at each end.
+  const compact = segments < 80;
   const sheets = groups.map((g, id) => {
     if (!g.front.length) throw Error('Empty paper contour ' + id);
-    const vertical = g.stack !== 'fan';
-    const origin = vertical ? g.low : g.left;
-    const length = (vertical ? g.high : g.right) - origin;
+    const fanwise = g.stack === 'fan';
+    const span = fanwise ? g.right - g.left : g.high - g.low;
+    const breadth = Math.max(38, span * (fanwise ? .64 : .722) + Math.min(14, span * .08));
     const back: number[] = [];
-    const steps = id < stem ? 3 : 2;
-    function rib(v: number) {
-      if (starts[v]) return starts[v];
-      if (vertices + steps + 1 > capacity) grow();
-      const t = Math.min(1, Math.max(0, (xyz[3 * v + (vertical ? 1 : 0)] - origin) / length));
-      const z = xyz[3 * v + 2];
-      const depth = id < stem ? 1.87 * z + 21 : 0.79 * z + 20;
-      const span = Math.max(18, depth * Math.pow(4 * t * (1 - t), 0.21));
-      starts[v] = vertices;
-      for (let k = 0; k <= steps; k++) {
-        const j = vertices++;
-        xyz[3 * j] = xyz[3 * v];
-        xyz[3 * j + 1] = xyz[3 * v + 1];
-        xyz[3 * j + 2] = z - (span * k) / steps;
-        uv[2 * j] = uv[2 * v];
-        uv[2 * j + 1] = uv[2 * v + 1];
-        pages[4 * j] = pages[4 * v];
-        pages[4 * j + 1] = pages[4 * v + 1];
-        pages[4 * j + 2] = pages[4 * v + 2];
-        pages[4 * j + 3] = -1 - k / steps;
-        ids[j] = id;
+    const lip = Math.min(.045, 6.4 / breadth);
+    const along = (v: number) => Math.min(1,Math.max(0,
+      (fanwise ? xyz[v*3]-g.left : g.high-xyz[v*3+1])/span));
+    if (g.kind) {
+      for (const v of g.front) {
+        sheetUV[v*2] = pages[v*4+2];
+        sheetUV[v*2+1] = pages[v*4+1];
       }
-      return starts[v];
+    } else {
+      for (const v of g.front) {
+        sheetUV[v*2] = crease[v]*lip;
+        sheetUV[v*2+1] = along(v);
+      }
+
+      // Stitch the exact cuts to a regular two-dimensional lattice. A
+      // zipper of triangles can keep every knot of the detailed fore-edge
+      // without propagating its irregular spacing into the entire page.
+      const edge = Array.from(new Set(g.seams)).sort((a,b)=>along(a)-along(b));
+      if (edge.length<2) throw Error('Missing paper edge ' + id);
+      const across = compact ? 14 : 22;
+      const down = compact ? 24 : 40;
+      while (vertices + edge.length + across*(down+1) >= capacity) grow();
+      const seam = vertices;
+      for (const v of edge) {
+        const j = vertices++;
+        for(let d=0; d<3; d++) {
+          xyz[j*3+d]=xyz[v*3+d];
+          pages[j*4+d]=pages[v*4+d];
+        }
+        pages[j*4+3]=-1;
+        uv[j*2]=uv[v*2];
+        uv[j*2+1]=uv[v*2+1];
+        sheetUV[j*2]=sheetUV[v*2]=lip;
+        sheetUV[j*2+1]=sheetUV[v*2+1];
+        ids[j]=id;
+      }
+      const start = vertices;
+      let knot = 0;
+      for (let r=0; r<=down; r++) {
+        const v=r/down;
+        while(knot<edge.length-2 && along(edge[knot+1])<v) knot++;
+        const a=edge[knot], b=edge[knot+1];
+        const f=Math.max(0,Math.min(1,(v-along(a))/Math.max(.00001,along(b)-along(a))));
+        const at=(array: Float32Array, stride: number, d: number) =>
+          array[a*stride+d]*(1-f)+array[b*stride+d]*f;
+        const x=fanwise ? g.left+v*span : at(xyz,3,0);
+        const y=fanwise ? at(xyz,3,1) : g.high-v*span;
+        const z=at(xyz,3,2);
+        const binding = f<.5 ? a : b;
+        const t = at(pages,4,1);
+        for (let k=1; k<=across; k++) {
+          const j=vertices++;
+          const u=k/across;
+          // The long parts disappear edge-on into the binding. There is
+          // full paper width all the way to the last row, even at a tip.
+          xyz[j*3]=x;
+          xyz[j*3+1]=y;
+          xyz[j*3+2]=z-(1-lip)*breadth*u;
+          uv[j*2]=uv[binding*2];
+          uv[j*2+1]=uv[binding*2+1];
+          pages[j*4]=pages[binding*4];
+          pages[j*4+1]=t;
+          pages[j*4+2]=pages[binding*4+2];
+          pages[j*4+3]=-1-u;
+          sheetUV[j*2]=lip+(1-lip)*u;
+          sheetUV[j*2+1]=v;
+          ids[j]=id;
+          if (k>1 && r) {
+            const prev=j-across;
+            back.push(prev-1,j-1,prev,prev,j-1,j);
+          }
+        }
+      }
+      for (let a=seam,b=start; a<start-1 || b<start+down*across;) {
+        if (a<start-1 && (b===start+down*across || sheetUV[2*a+3]<sheetUV[(b+across)*2+1])) {
+          back.push(a,a+1,b);
+          a++;
+        } else {
+          back.push(a,b+across,b);
+          b+=across;
+        }
+      }
     }
-    for (let j = 0; j < g.seams.length; j += 2) {
-      let a = rib(g.seams[j]),
-        b = rib(g.seams[j + 1]);
-      for (let k = 0; k < steps; k++, a++, b++) back.push(a, b, a + 1, a + 1, b, b + 1);
-    }
+    const faces = new Uint32Array(g.front.length + back.length);
+    faces.set(g.front);
+    faces.set(back,g.front.length);
+    const geometry = new BufferGeometry();
+    geometry.setIndex(new BufferAttribute(faces,1));
     return {
       id,
+      geometry,
+      matrix: new Matrix4(),
       kind: g.kind,
       page: g.page,
       stack: g.stack,
@@ -273,9 +343,9 @@ export function fitSheets(book: Book, measurements: ArrayBuffer) {
       pivot: (g.left + g.right) / 2,
       center: (g.low + g.high) / 2,
       depth: g.depth,
-      span: Math.max(g.high - g.low, g.right - g.left),
-      front: new Uint32Array(g.front),
-      back: new Uint32Array(back),
+      span, breadth,
+      front: faces.subarray(0,g.front.length),
+      back: faces.subarray(g.front.length),
     };
   });
   const full = exposed.length + sheets.reduce((n, s) => n + s.front.length + s.back.length, 0);
@@ -291,7 +361,40 @@ export function fitSheets(book: Book, measurements: ArrayBuffer) {
   model.setAttribute('uv', new BufferAttribute(uv.subarray(0, vertices * 2), 2));
   model.setAttribute('page', new BufferAttribute(pages.subarray(0, vertices * 4), 4));
   model.setAttribute('piece', new BufferAttribute(ids.subarray(0, vertices), 1));
-  model.setIndex(new BufferAttribute(indices, 1));
+  model.setAttribute('sheetUV', new BufferAttribute(sheetUV.subarray(0,vertices*2),2));
+  // Each complete BufferGeometry owns its triangles. They share the vertex
+  // buffers so a lifted sheet can leave the batch without a GPU copy.
+  for (const s of sheets) {
+    for(const [name,attribute] of Object.entries(model.attributes)) s.geometry.setAttribute(name,attribute);
+  }
+  const index = new BufferAttribute(indices, 1).setUsage(DynamicDrawUsage);
+  model.setIndex(index);
   model.setDrawRange(0, used);
-  return { model, sheets, segments };
+  let remaining: Uint32Array | undefined;
+  function detach(sheet?: typeof sheets[number]) {
+    let count=used;
+    if (sheet) {
+      remaining ??= new Uint32Array(indices.length);
+      count=0;
+      for (const other of sheets) {
+        if (other === sheet) continue;
+        remaining.set(other.front,count);
+        count+=other.front.length;
+      }
+      for (const i of exposed) if (ids[i]!==sheet.id) remaining[count++]=i;
+      index.array=remaining;
+    } else index.array=indices;
+    index.clearUpdateRanges();
+    index.addUpdateRange(0,count);
+    index.needsUpdate=true;
+    model.setDrawRange(0,count);
+  }
+  function dispose() {
+    for(const sheet of sheets) sheet.geometry.dispose();
+    model.dispose();
+  }
+  return { model, sheets, segments, detach, dispose };
 }
+
+export type PaperStack = ReturnType<typeof fitSheets>;
+export type PaperSheet = PaperStack['sheets'][number];

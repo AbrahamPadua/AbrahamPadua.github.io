@@ -40,10 +40,26 @@ function checkContinuity(position,sheet) {
 // Compare each original binding cell in parameter space. The two triangles
 // in a whole cell cover exactly one unit, including at the fan and stem.
 function checkCoverage(model,sheets,segments) {
-  const {page,position,piece}=model.attributes;
+  const {page,position,piece,sheetUV}=model.attributes;
+  const geometries=new Set();
   const coverage=new Float64Array(count*segments);
   for (const sheet of sheets) {
     checkContinuity(position,sheet);
+    assert.ok(sheet.geometry.isBufferGeometry && !geometries.has(sheet.geometry));
+    geometries.add(sheet.geometry);
+    const faces=sheet.geometry.index.array;
+    assert.equal(faces.length,sheet.front.length+sheet.back.length);
+    const grid=new Map();
+    for(const v of new Set(faces)) {
+      assert.equal(piece.getX(v),sheet.id,'Independent surface has a foreign vertex');
+      const u=sheetUV.getX(v), t=sheetUV.getY(v);
+      assert.ok(u>=0 && u<=1 && t>=0 && t<=1,'Outside sheet '+sheet.id);
+      if(sheet.kind || page.getW(v) < -1) {
+        if(!grid.has(t)) grid.set(t,[]);
+        grid.get(t).push(v);
+      }
+    }
+    assert.ok(grid.has(0) && grid.has(1) && grid.size>=25,'Paper must have independent corners and interior rows');
     if (sheet.kind) continue;
     assert.ok(sheet.back.length>0,'Missing back of leaf '+sheet.id);
     const a=sheet.front;
@@ -56,16 +72,14 @@ function checkCoverage(model,sheets,segments) {
       coverage[r*segments+row]-=area;
       assert.equal(piece.getX(u),sheet.id);
     }
-    const back=sheet.back;
-    let cut,ends=0;
-    for(let k=0;k<back.length;k+=6) {
-      if(page.getW(back[k])===-1) cut=position.getZ(back[k]);
-      const last=back[k+2];
-      if(page.getW(last)!==-2) continue;
-      assert.ok(cut-position.getZ(last)>15,'Flat paper panel '+sheet.id);
-      ends++;
+    for(const row of grid.values()) {
+      row.sort((a,b)=>sheetUV.getX(a)-sheetUV.getX(b));
+      const a=row[0], b=row.at(-1);
+      assert.ok(row.length>=14 && sheetUV.getX(a)<.12 && sheetUV.getX(b)===1,
+        'Missing the full width of sheet '+sheet.id);
+      const extent=position.getZ(a)-position.getZ(b);
+      assert.ok(extent>sheet.breadth*.86 && extent>25, 'Tapered or flat paper panel '+sheet.id);
     }
-    assert.ok(ends>0,'No reverse side');
   }
   let worst=0;
   for (const area of coverage) worst=Math.max(worst,Math.abs(1-area));
@@ -160,6 +174,17 @@ for (const compact of [false,true]) {
   assembly.settle();
   assert.equal(model.drawRange.count,visible);
   assert.deepEqual(model.index.array,resting,'An interrupted arrival restores every index, including hidden backs');
+  // A pulled sheet is removed from the bound batch in its entirety.
+  const originalCount=new Uint32Array(pieces.length);
+  for(const v of resting.subarray(0,visible)) originalCount[ids[v]]++;
+  for(const s of pieces) {
+    leaves.detach(s);
+    const submitted=model.index.array.subarray(0,model.drawRange.count);
+    assert.ok(!submitted.some(i=>ids[i]===s.id),'The original cut is still visible behind sheet '+s.id);
+    assert.equal(submitted.length,visible-originalCount[s.id]);
+  }
+  leaves.detach();
+  assert.deepEqual(model.index.array,resting);
   console.log(compact?'Phone':'Desktop','arrival',seen.size,'independent sheets, peak triangles',peak);
   assembly.texture.dispose();
   model.dispose();

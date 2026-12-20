@@ -332,12 +332,15 @@ export async function mount(
   function point(e: PointerEvent) {
     if (!active || !e.isPrimary || arrival?.active || (hand.captured && e.type !== 'pointerdown'))
       return;
-    const dx = e.clientX - lastX;
-    const dy = e.clientY - lastY;
+    // A new finger has no incoming velocity. Don't use the vector
+    // from the previous tap (or the corner of the window) as a swipe.
+    const touch = e.pointerType === 'touch';
+    const landing = touch && e.type === 'pointerdown';
+    const dx = landing ? 0 : e.clientX - lastX;
+    const dy = landing ? 0 : e.clientY - lastY;
     lastX = e.clientX;
     lastY = e.clientY;
     const target = e.target as Element;
-    const touch = e.pointerType === 'touch';
     let distance = Infinity;
     paperPoint = undefined;
     if (motion.scroll > 0.04 || target.closest('.masthead,.introduction,.subjects')) {

@@ -68,8 +68,8 @@ try {
     await page.screenshot({path:folder+tag+'-'+name+'-off.png',clip});
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:cx,y:cy}]});
     await page.waitForTimeout(840);
-    await page.screenshot({path:folder+tag+'-'+name+'-on.png',clip});
     const now=await settled(name+' press');
+    await page.screenshot({path:folder+tag+'-'+name+'-on.png',clip});
     let peak=0, changed=0, far=0, distance=0, near=0, leaked=0;
     for(let i=0;i<now.length;i++){
       const diff=Math.abs(now[i]-original[i]);

@@ -136,7 +136,8 @@ export function createLeafMotion(
       if (dist > 135 || stack !== hand.z) state.down = 0;
       state.x = x;
       state.y = y;
-      const dir = dx * pick.nx + dy * pick.ny < 0 ? -1 : 1;
+      const dir = Math.sign(dx * axis.x + dy * axis.y);
+      gsap.killTweensOf(state, 'lead,flick');
       state.lead = -32 * dir;
       state.flick = dir;
       gsap.to(state, {
@@ -146,14 +147,15 @@ export function createLeafMotion(
         overwrite: 'auto',
         onUpdate: request,
       });
-      gsap.to(state, {
-        lead: 0,
-        flick: 0,
-        duration: 0.62,
-        ease: 'sine.inOut',
-        overwrite: 'auto',
-        onUpdate: request,
-      });
+      if (dir) {
+        gsap.to(state, {
+          lead: 0,
+          flick: 0,
+          duration: 0.62,
+          ease: 'sine.inOut',
+          onUpdate: request,
+        });
+      }
     }
     toX(x, state.x);
     toY(y, state.y);

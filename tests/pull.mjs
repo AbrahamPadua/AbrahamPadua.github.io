@@ -32,7 +32,7 @@ async function testPage(phone = false) {
       if (!loc.has(program))
         loc.set(
           program,
-          ['uProbe', 'uPull', 'uGrip', 'uBend', 'uSize'].map((name) =>
+          ['uProbe', 'uPull', 'uGrip', 'uBend', 'uSize', 'uHand', 'uRun'].map((name) =>
             this.getUniformLocation(program, name)
           )
         );
@@ -43,8 +43,10 @@ async function testPage(phone = false) {
       else {
         const [dx, dy, f, id] = get(1);
         report.draws++;
-        if (id < 0) report.batch = args[1];
-        else if (args[1] < report.batch * 0.4) {
+        if (id < 0) {
+          report.batch = args[1];
+          if (get(5)[3] > 0.05 && report.sweep === undefined) report.sweep = Math.hypot(...get(6));
+        } else if (args[1] < report.batch * 0.4) {
           report.complete.push({
             faces: args[1] / 3,
             rest: report.remaining,
@@ -111,8 +113,11 @@ async function travel(p, { u, v, dx, dy, id, touch = false, cancel = false }) {
   const x = area.x + (u * area.width) / 1586,
     y = area.y + (v * area.height) / 992;
   const tap = touch && touchEvents(await p.context().newCDPSession(p));
-  if (tap) await tap('Start', x, y);
-  else {
+  if (tap) {
+    await tap('Start', x, y);
+    await step(p, 90);
+    assert.equal(await p.evaluate(() => window.report.sweep), 0, 'A stationary tap swept sideways');
+  } else {
     await p.mouse.move(x, y);
     await settle(p);
     await p.mouse.down();
@@ -196,6 +201,7 @@ try {
   assert.equal(await button.getAttribute('aria-pressed'), 'false');
   assert.equal(await p.evaluate(() => window.scrollY), 0);
   assert.ok((await p.evaluate(() => window.report.picks)) >= 10);
+  assert.ok((await p.evaluate(() => window.report.sweep)) > 0, 'Moving pointer lost its riffle');
   console.log('Keyboard and release passed');
   await p.close();
   const phone = await testPage(true);

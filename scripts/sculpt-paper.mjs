@@ -139,22 +139,37 @@ function stem(i,v) {
   return [x,y,z,Math.max(10,depth*2)];
 }
 
+// A wedge of thin paper curves around a diagonal cleft at the back
+// of the book. The two lobes share a recessed central seam.
+const fanTop=curve([[933,631],[979,660],[1022,615],[1080,597],[1150,567],[1230,558],[1270,563],[1323,572]]);
+const fanSeam=curve([[947,738],[986,740],[1025,775],[1075,744],[1149,707],[1225,678],[1312,681]]);
+const fanBottom=curve([[941,808],[990,831],[1020,848],[1080,864],[1163,874],[1250,886],[1317,914]]);
+
 function fan(i,v) {
   const f=(i+.5)/fans;
   const t=.5-.5*cos(PI*v);
-  const angle=(f-.5)*2;
-  const r=sqrt(Math.max(.01,1-angle**2));
-  const mid=curve([[924,765],[978,732],[1014,749],[1042,754],[1097,727],[1152,715],[1240,721],[1322,736]]);
-  const left=952+193*(1-r)**1.32;
-  const right=1130+186*r;
+  const a=(f-.5)*2;
+  const r=sqrt(Math.max(.01,1-a**2));
+  const left=941+170*(1-r)**1.3;
+  const right=1140+168*r+1.15*sin(2.11*i);
   const x=left+(right-left)*t;
-  const spread=113+50*smooth(1010,1205,x)-74*bell(x-1020-11*angle,65);
-  const slope=bell(x-1003+21*angle,22);
-  const y=mid(x)+angle*spread+3.8*sin(x*.035+f*3)+7*sin(x*.013-f*5)
-    -14*slope*r+1.2*sin(4*i+t*4)-7.5*sin(angle*4)*sin(2*PI*t);
-  const depth=(49+114*r)*Math.pow(sin(PI*v),.77);
-  const z=depth-54*slope*r-96*bell(f-.47,.064)+18*cos(t*9+i*.22)-18-60*bell(x-940,35);
-  return [x,y,z,Math.max(8,depth*2)];
+  const mid=fanSeam(x);
+  const h=a<0?mid-fanTop(x):fanBottom(x)-mid;
+  const pinch=bell(x-1014+31*a,110);
+  const bend=bell(x-1020+42*a,24);
+  const tilt=sin(PI*a);
+  const turn=a-.205*tilt*pinch+.025*tilt*smooth(1053,1228,x);
+  const wrinkle=1.22*sin(i*2.1+x*.05)+1.1*sin(i*.85+x*.115)+.82*sin(i*3.21+t*9);
+  // Roll the tip into the hidden face of each leaf. Supply enough
+  // depth at both ends to keep the edges continuous at an angle.
+  const roll=smooth(.855,1.,t);
+  const y=mid+turn*h-8*a*bell(x-1040,58)+wrinkle+4*tilt*bend+2.1*sin(x*.029-i*.43)
+    -3.8*cos(x*.064+i*.12)*pinch+1.3*sin(x*.019-i*.56)+1.7*sin(x*.022+i*.33)
+    -roll*(3.5+13*a)+a*5*bell(x-1170,91);
+  const depth=(47+95*r)*Math.pow(sin(PI*v),.62);
+  const z=depth-39*bend*r-83*bell(f-.503,.05)+6*cos(t*9+i*.17)
+    -16-64*bell(x-940,39)+6.5*sin(i*2.1+t*14);
+  return [x,y,z,Math.max(9,depth*1.85+81*roll+30*(1.-smooth(.02,.13,t)))];
 }
 
 // The orange leaves are indexed into the same binding. Their three

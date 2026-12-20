@@ -206,22 +206,33 @@ void main() {
     float fill=smoothstep(52.,339.,vWorld.x);
     float wrap=clamp(crown+fill*.89+.81*bounce,0.,1.);
     float lamp=clamp(1.-.00018*vWorld.x+.00011*vWorld.y,.82,1.09);
-    float lit=(.383+.672*smoothstep(-.86,.89,key))*(.21+.79*sky)*lamp;
-    lit+=bounce*(.19-.027*sky)+wrap*.032+crown*(.043+.055*sky);
-    float edge=1.-smoothstep(.0,4.25,d);
-    float width=22.5+7.*wrap+6.*bounce+10.*crown;
-    if(vPage.w<-.5) width=vPage.w< -1.5 ? 26.4 : 21.;
-    float slot=1./(1.+pow(max(.0,d)/width,1.89-.24*wrap));
+    float lit=(.347+.704*smoothstep(-.845,.908,key))*(.156+.844*sky)*lamp;
+    lit+=bounce*(.20-.03*sky)+wrap*.028+crown*(.044+.038*sky);
+    // The compressed edge traps light in the paper fibres. Its width
+    // changes with the angle of the cut and the projected footprint.
+    float contour=clamp(fwidth(d),.5,7.);
+    float gleam=.70+.30*abs(shell.z);
+    float edge=1.-smoothstep(.82,3.24+.33*contour,d);
+    float width=23.7+5.8*wrap+7.*bounce+8.5*crown;
+    if(vPage.w<-.5) width=vPage.w< -1.5 ? 27.3 : 22.4;
+    // Fibre density changes gently on each sheet, including in the
+    // darker channels. Keep the pattern in material coordinates.
+    float sizing=1.049+.089*sin(4.86*vMaterial.z+6.7*t)+.063*cos(21.*t+2.04*vMaterial.z);
+    width*=sizing;
+    float slot=1./(1.+pow(max(.0,d)/width,2.05-.40*wrap));
     float fibre=grain(floor(vMaterial.xy*vec2(438.,713.)));
     float tooth=grain(floor(vec2(vMaterial.x*203.+sin(vMaterial.y*511.),vMaterial.y*375.)));
     float fluff=fibre*.032+tooth*.017;
-    float side=.111+.874*slot+.043*diffuse;
-    if (vPage.w<-.5) side*=vPage.w< -1.5 ? .71+.25*slot : .94;
-    float value=lit*side+edge*(.315-.22*lit);
+    float side=.063+.929*slot+.038*diffuse;
+    if (vPage.w<-.5) side*=vPage.w< -1.5 ? .746+.212*slot : .94;
+    float cutLight=vPage.w< -1.5 ? .646-.51*lit : .369-.265*lit;
+    float value=lit*side+edge*cutLight*gleam;
     if(vPage.w>-.5) {
-      float backlight=bounce*.019+crown*.052+fill*.081;
-      value+=backlight*smoothstep(.11,.40,value)+.067*bounce;
+      float backlight=bounce*.019+crown*.052+fill*.066;
+      value+=.105*bounce*(1.-slot)+backlight*smoothstep(.11,.40,value)+.067*bounce;
     }
+    value+=.018*sky*slot;
+    if(vPage.w < -1.5) value+=.047*slot-.03*smoothstep(.73,.97,t);
     value*=1.-vShade.x*.31;
     value+=.065*vShade.y*slot;
     float opened=vFree;
@@ -237,14 +248,19 @@ void main() {
     vec2 margin=min(vMaterial.xy,1.-vMaterial.xy)*vec2(435.,650.);
     float rim=1.-smoothstep(.14,1.8,min(margin.x,margin.y));
     value=mix(value,loose+.096*rim,opened);
+    // The white stock scatters light back through the adjacent leaf.
+    // Lift the facing surfaces without washing out the deepest seam
+    // or the grain at the crest. Loose pages have no adjacent reflector.
+    float facing=smoothstep(.17,.46,value)*(1.-smoothstep(.5,.78,value));
+    value+=.064*facing*(1.-opened);
     // Matte stock rolls off into a broad, warm highlight. Keep the
     // fibres visible even on the brightest ridge and either side of a turn.
     float excess=max(0.,value-.703);
     value=clamp(min(value,.703)+.251*(1.-exp(-excess/.251))+fluff,.044,.973);
     // Keep the pigment constant as the camera goes from the full flight
     // to the close mobile crop. Only a little bounced light is warmer.
-    float warmth=mix(.053,.027,smoothstep(.52,.96,value))*smoothstep(0.,.34,value);
-    warmth+=.003*bounce*(1.-opened);
+    float warmth=mix(.049,.027,smoothstep(.52,.96,value))*smoothstep(0.,.34,value);
+    warmth+=.022*bounce*(1.-smoothstep(.62,.92,value))*(1.-opened);
     color=value-vec3(.0,warmth,1.94*warmth);
     // An inactive bookmark is visible only in the crease of the page
     // immediately before it. Its printed leaf opens from that same line.

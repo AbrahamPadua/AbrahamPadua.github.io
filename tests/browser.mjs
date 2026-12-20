@@ -563,10 +563,19 @@ test('returning via the name respects input and motion preferences', async t=>{
   assert.deepEqual(await js3d(p),[]);
 });
 
+// Advance the browser clock between actual GPU draws. A framebuffer
+// readback on a busy machine can outlast the phase we want to inspect.
+async function sampleUnfold(p) {
+  await visible(p,'[data-unfolding=paper] .unfolding');
+  for (let i=0;i<43;i++) await p.clock.fastForward(50);
+  await p.clock.resume();
+}
+
 test('a slow document swap preserves the print and rejects a mismatched source', async t=>{
   for (const delayed of [true,false]) {
     const p=await tab(t,'/?subject=music',motion,chrome,async page=>{
       await watchTurn(page);
+      if (delayed) await page.clock.install();
       await page.addInitScript(delayed=>{
         const save=Storage.prototype.setItem;
         Storage.prototype.setItem=function(key,value) {
@@ -583,8 +592,10 @@ test('a slow document swap preserves the print and rejects a mismatched source',
       },delayed);
     });
     await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+    if (delayed) await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()) + 500));
     await p.locator('[data-id=music] .subject-link').press('Enter');
     await p.waitForURL('**/archive/brain-dj/');
+    if (delayed) await sampleUnfold(p);
     await p.waitForFunction(()=>window.paperReport?.native);
     await checkTurn(p,delayed);
     if (!delayed) assert.deepEqual(await js3d(p),[]);
@@ -610,16 +621,21 @@ test('a bookmark works with blocked session storage and no extra renderer', asyn
 });
 
 test('a phone tap turns pages then releases them, and vertical touch still scrolls', async t => {
-  const p = await tab(t,'/',{...phone,...motion},chrome,watchGL);
+  const p = await tab(t,'/',{...phone,...motion},chrome,async page=>{
+    await watchGL(page);
+    await page.clock.install();
+  });
   await p.locator('[data-renderer=three] canvas').waitFor({timeout:20000});
   await p.waitForFunction(()=>!document.documentElement.hasAttribute('data-assembly'));
   assert.ok(await draws(p)>3);
   await rest(p);
   const clip={x:40,y:265,width:340,height:310};
+  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()) + 500));
   const still = await p.screenshot({clip});
   await p.touchscreen.tap(201,380);
-  await p.waitForTimeout(450);
+  for (let i=0;i<9;i++) await p.clock.fastForward(50);
   assert.ok(!(await p.screenshot({clip})).equals(still));
+  await p.clock.resume();
   await rest(p);
   assert.ok((await p.screenshot({clip})).equals(still));
   await swipe(p,[197,568],[196,296]);
@@ -675,10 +691,7 @@ test('the four-frame portrait tablet print settles on the interactive page', asy
   await p.waitForURL('**/archive/visual-attention/');
   await visible(p,'[data-unfolding=paper] .unfolding');
   await p.evaluate(()=>window.dispatchEvent(new Event('resize')));
-  // Reading a high-DPI tablet framebuffer can consume the entire color
-  // change on a software renderer. Sample the turn in 50 ms intervals.
-  for (let i=0;i<43;i++) await p.clock.fastForward(50);
-  await p.clock.resume();
+  await sampleUnfold(p);
   await checkTurn(p);
 });
 

@@ -391,6 +391,27 @@ test('paper assembly, stationary hover, parallax, release, scroll, idle, motion 
   assert.equal(await attr(p,'.sculpture img','src'),'/art/attention.webp');
 });
 
+test('phone cut edges request smoothing within the device budget', async t=>{
+  for (const [cores,memory,expected] of [[8,8,true],[8,2,false],[2,8,false]]) {
+    const p=await tab(t,'/?subject=audiosweep',{...phone,...motion},chrome,async page=>{
+      await page.addInitScript(([cores,memory])=>{
+        Object.defineProperty(navigator,'deviceMemory',{value:memory});
+        Object.defineProperty(navigator,'hardwareConcurrency',{value:cores});
+        const original=HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext=function(type,options) {
+          if (type==='webgl2' && this.closest('.sculpture') && options) {
+            window.requestedSmoothing=options.antialias;
+          }
+          return original.call(this,type,options);
+        };
+      },[cores,memory]);
+    });
+    await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+    assert.equal(await p.evaluate(()=>window.requestedSmoothing),expected);
+    await p.close();
+  }
+});
+
 test('no WebGL keeps all three subjects and avoids the 3D chunks', async t => {
   const browser = await launch('--disable-webgl');
   try {

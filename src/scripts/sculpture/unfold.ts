@@ -12,6 +12,7 @@ import {
 } from 'three';
 import { gsap } from 'gsap';
 import type { Print } from '../receive-paper';
+import { paperContext } from './context';
 import type { PaperPose } from './scene';
 import { bookmarks, makeLeaves } from './geometry';
 import { makeSpreads } from './spread';
@@ -41,17 +42,13 @@ export async function unfold(
   const target = new Vector4(left, top - frame.top, width, height);
   const plate = new Vector4(box[0], box[1] - frame.top, box[2], box[3]);
   const cut = bookmarks[index];
-  const context = canvas.getContext('webgl2', {
-    alpha: false,
-    antialias: !compact,
-    powerPreference: 'low-power',
-  });
+  const context = paperContext(canvas, false);
   if (!context) throw Error('WebGL2 unavailable');
   const book = makeLeaves(table, compact, cut);
   const { model, sheets: pieces, frontCount } = book;
   const poses = makePoses(pieces, cut);
   const { texture: spreads } = makeSpreads();
-  const renderer = new WebGLRenderer({ canvas, context, alpha: false, antialias: !compact });
+  const renderer = new WebGLRenderer({ canvas, context, alpha: false });
   const ratio = Math.min(
     Math.max(devicePixelRatio, compact ? 1.35 : 1),
     2,

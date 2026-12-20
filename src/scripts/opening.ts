@@ -1,5 +1,6 @@
 import { subjects } from '../content/profile';
 import { receiveReturn } from './receive-paper';
+import { paperContext } from './sculpture/context';
 import type { Sculpture } from './sculpture/scene';
 
 export function setupOpening(opening: HTMLElement) {
@@ -84,11 +85,7 @@ export function setupOpening(opening: HTMLElement) {
         );
       }
       if (!eligible()) return;
-      const gl = canvas.getContext('webgl2', {
-        alpha: true,
-        antialias: !compact.matches,
-        powerPreference: 'low-power',
-      });
+      const gl = paperContext(canvas, true);
       if (!gl) {
         unavailable();
         return;

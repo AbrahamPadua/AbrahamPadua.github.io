@@ -67,7 +67,7 @@ export async function mount(
     }),
     loader.loadAsync('/art/leap.webp'),
   ]);
-  const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: !compact });
+  const renderer = new WebGLRenderer({ canvas, context, alpha: true });
   const camera = new OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 1, 2400);
   camera.position.z = 1300;
   const scene = new Scene();

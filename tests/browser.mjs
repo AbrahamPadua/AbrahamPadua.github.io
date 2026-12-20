@@ -571,6 +571,26 @@ async function sampleUnfold(p) {
   await p.clock.resume();
 }
 
+test('stalled frames retain the paper, colour change and full-resolution print', async t=>{
+  const p=await tab(t,'/?subject=attention',motion,chrome,async page=>{
+    await watchTurn(page);
+    await page.clock.install();
+  });
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()) + 500));
+  await p.locator('[data-id=attention] .subject-link').press('Enter');
+  await p.waitForURL('**/archive/visual-attention/');
+  await visible(p,'[data-unfolding=paper] .unfolding');
+  // Each wake is later than the whole fade. Jump straight to that
+  // tick so intermediate paints cannot sneak in between these samples.
+  for (let i=0;i<13;i++) await p.clock.fastForward(680);
+  const report=await p.evaluate(()=>window.paperReport);
+  assert.ok(report.minPixels<report.firstPixels,'Render cost did not adapt to stalled frames');
+  assert.ok(report.stages.includes('done'),'A stalled turn kept the article covered');
+  await p.clock.resume();
+  await checkTurn(p);
+});
+
 test('a slow document swap preserves the print and rejects a mismatched source', async t=>{
   for (const delayed of [true,false]) {
     const p=await tab(t,'/?subject=music',motion,chrome,async page=>{

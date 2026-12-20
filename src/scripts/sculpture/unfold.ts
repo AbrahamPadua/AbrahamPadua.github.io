@@ -57,7 +57,9 @@ export async function unfold(
     2,
     (compact ? 1250 : 2180) / Math.max(frame.width, frame.height)
   );
-  renderer.setSize(Math.round(frame.width * ratio), Math.round(frame.height * ratio), false);
+  const fullWidth = Math.round(frame.width * ratio);
+  const fullHeight = Math.round(frame.height * ratio);
+  renderer.setSize(fullWidth, fullHeight, false);
   const scene = new Scene();
   const camera = new OrthographicCamera(-1, 1, 1, -1, 1, 2400);
   camera.position.z = 1300;
@@ -107,6 +109,8 @@ export async function unfold(
   const gl = context;
   let fence: WebGLSync | null = null;
   let previous = -1;
+  let slowFrames = 0;
+  let scaled = false;
   function draw() {
     const step = phase.unroll + phase.white;
     if (fence) {
@@ -121,6 +125,16 @@ export async function unfold(
       gl.deleteSync(fence);
     }
     previous = step;
+    // Reduce fill cost only after measuring consecutive slow frames.
+    // The complete 3D geometry stays intact. Both the seam and the
+    // registered print must land at the original pixel density.
+    const moving = phase.unroll > 0 && phase.unroll < 1;
+    const downsample = moving && slowFrames >= 2 && fullWidth * fullHeight > 800_000;
+    if (scaled !== downsample) {
+      scaled = downsample;
+      const scale = scaled ? Math.max(0.62, Math.sqrt(650_000 / (fullWidth * fullHeight))) : 1;
+      renderer.setSize(Math.round(fullWidth * scale), Math.round(fullHeight * scale), false);
+    }
     uniforms.uOpen.value.lerpVectors(start, end, phase.open);
     uniforms.uLift.value = pose.lift + (end.x - pose.lift) * phase.open;
     uniforms.uMarkers.value = pose.markers * (1 - phase.open);
@@ -159,7 +173,19 @@ export async function unfold(
       })
       .to(canvas, { opacity: 0, duration: 0.56, ease: 'sine.inOut' });
   }
+  // A very slow frame can span the entire ink fade. Advance this one
+  // timeline from elapsed time so it always shows intermediate colours,
+  // without changing GSAP's global lag smoothing or slowing other tweens.
+  let lastTick = 0;
+  function advance() {
+    const now = performance.now();
+    const delta = now - lastTick;
+    lastTick = now;
+    if (slowFrames < 2) slowFrames = delta > 100 ? slowFrames + 1 : 0;
+    motion.totalTime(motion.totalTime() + Math.min(delta, 220) / 1000, false);
+  }
   function dispose() {
+    gsap.ticker.remove(advance);
     motion.kill();
     if (fence) gl.deleteSync(fence);
     book.dispose();
@@ -181,10 +207,8 @@ export async function unfold(
   }
   return {
     play() {
-      // Sync after the first shader compilation. Otherwise GSAP can count
-      // compilation time as the first part of the leaf's movement.
-      gsap.ticker.tick();
-      motion.play(0);
+      lastTick = performance.now();
+      gsap.ticker.add(advance);
     },
     dispose,
   };

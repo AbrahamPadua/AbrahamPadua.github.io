@@ -20,6 +20,7 @@ export async function watchTurn(page) {
       const loc = lookups.get(program);
       const read = name => this.getUniform(program,loc[name]);
       const p = read('uUnroll'), white = read('uWhite');
+      const pixels = this.drawingBufferWidth * this.drawingBufferHeight;
       if (report.draws === 0) {
         report.cut = read('uCut');
         report.target = [...read('uTarget')];
@@ -27,8 +28,12 @@ export async function watchTurn(page) {
         report.viewport = [...read('uViewport')];
         report.first = p;
         report.count = args[1];
+        report.firstPixels = pixels;
+        report.minPixels = pixels;
         report.poses = !!loc.uPoses;
       }
+      report.minPixels = Math.min(report.minPixels, pixels);
+      if (p===1 && pixels!==report.firstPixels) report.errors.push('Low resolution print');
       if (p>0 && p<1) report.moving++;
       if (white>0 && white<1) report.whitening++;
       if (p<report.last || white<report.white) report.errors.push('Reversed motion');

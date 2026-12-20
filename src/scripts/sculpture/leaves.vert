@@ -61,7 +61,7 @@ void main() {
     // The orange fore-edge clears the neighbouring stack before the
     // page unrolls. Its foot stays tucked into the end of the binding.
     if (wide<.5) {
-      float lift=(1.-smoothstep(.65,.99,t))*smoothstep(.002,.08,amount);
+      float lift=(1.-smoothstep(.82,.99,t))*smoothstep(.002,.08,amount);
       float lip=hull.x*512.+17.+16.*ripple+uLift*45.;
       offset.z=mix(offset.z,lip-p.z,lift);
     }

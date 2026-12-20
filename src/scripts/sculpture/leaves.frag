@@ -241,8 +241,10 @@ void main() {
     // fibres visible even on the brightest ridge and either side of a turn.
     float excess=max(0.,value-.703);
     value=clamp(min(value,.703)+.251*(1.-exp(-excess/.251))+fluff,.044,.973);
-    float warmth=mix(.052,.022,smoothstep(.53,.96,value))*smoothstep(0.,.34,value);
-    warmth+=.012*bounce*(1.-opened);
+    // Keep the pigment constant as the camera goes from the full flight
+    // to the close mobile crop. Only a little bounced light is warmer.
+    float warmth=mix(.053,.027,smoothstep(.52,.96,value))*smoothstep(0.,.34,value);
+    warmth+=.003*bounce*(1.-opened);
     color=value-vec3(.0,warmth,1.94*warmth);
     // An inactive bookmark is visible only in the crease of the page
     // immediately before it. Its printed leaf opens from that same line.

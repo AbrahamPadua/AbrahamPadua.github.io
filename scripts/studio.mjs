@@ -56,7 +56,7 @@ const meta = stack.sheets.map(
             dx += ripple * 3 * Math.sin(23 * t);
             dy += ripple * 7 * (Math.exp(-7 * t) + Math.sin(14 * t));
             const lip = position.getZ(row) + 17 + 16 * ripple;
-            dz = mix(dz, lip - z, 1 - smooth(0.65, 0.99, t));
+          dz = mix(dz, lip - z, 1 - smooth(0.82, 0.99, t));
           }
         }
         dy -= Math.max(0, dy) * smooth(383, 501, y) * 0.54;

@@ -1,5 +1,5 @@
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat } from 'three';
-import { bookmarks, count } from './geometry';
+import { bookmarks, count } from './geometry.ts';
 
 const rows = 97;
 const columns = count + 1;

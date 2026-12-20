@@ -1,11 +1,22 @@
 // Draw the sculpture in millimetre-like model units, one section at a
 // time. This source has no photographs or sampled colours. The binary
 // contains XYZ coordinates, depth, surface orientation and open sky only.
-// Run with node scripts/sculpt-paper.mjs.
-import { writeFile } from 'node:fs/promises';
+// Use --base to regenerate the original guides or --from-blender to
+// finish the edited contours exported from the working Blender model.
+import { readFile, writeFile } from 'node:fs/promises';
+
+const inStudio = process.argv.includes('--from-blender');
+if (!inStudio && !process.argv.includes('--base')) throw Error('Supply --from-blender or --base');
+const edited = inStudio ? await readFile('.impeccable/build/profiles.bin') : null;
 
 const rows=128;
 const count=126, stems=27, fans=28;
+if (edited && edited.length!==(count+stems+fans+3)*(rows+1)*8) throw Error('Unexpected profile count');
+function control(sheet,j,guide) {
+  if (!edited) return guide();
+  const k=8*(sheet*(rows+1)+j);
+  return Array.from({length:4},(_,c)=>edited.readInt16LE(k+2*c)/16);
+}
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const smooth=(a,b,x)=>{const f=clamp((x-a)/(b-a));return f*f*(3-2*f);};
 const {sin,cos,sqrt,PI,exp}=Math;
@@ -80,7 +91,7 @@ const bulge=(x,y)=>{
   a+=89*bell(x-central(y),23)*smooth(50,162,y)*smooth(470,339,y);
   a+=64*bell(x-457+23*sin(y/58),19)*bell(y-449,137);
   a+=40*bell(x-1079-20*sin(y/67),17)*bell(y-338,122);
-  return 1.38*Math.tanh(a/132)*99;
+  return 1.49*Math.tanh(a/138)*103;
 };
 const orbit=(x,y)=>front(y)*bell(x-433,128)+temporal(y)*bell(x-1023,118)
     +6.6*sin(y/52+x/58)+3.7*sin(y/31-x/40)+2.1*sin(.071*y+.021*x);
@@ -96,31 +107,32 @@ function cortex(i,v) {
     x=base+round*orbit(base,y);
   }
   const section=Math.sqrt(Math.max(.001,1-((base-790)/630)**2));
-  const ramp=Math.pow(Math.max(0,sin(PI*v)),.83);
+  const ramp=Math.pow(Math.max(0,sin(PI*v)),.74);
   const h=(95+257*section)*ramp;
   const fold=bulge(x,y)*smooth(0,.38,ramp)*round;
   const z=h-fold+round*9.4*sin(.034*x+.041*y)*ramp;
   // A planed inner edge and a fluted outer edge, on a slight rake.
-  x-=.19*fold+3.5*sin(7.5*v+.12*i)*ramp;
-  y+=fold*.112 + 3.4*sin(.63*i+5*v)+1.7*cos(i*.31-v*12);
+  x-=(.2+.055*sin(y*.011+x*.009))*fold+3.5*sin(7.5*v+.12*i)*ramp;
+  y+=fold*.102 + 2.7*sin(.63*i+5*v)+1.4*cos(i*.31-v*12);
   for(const guide of guides) {
     const di=i-guide.at+.5;
     const w=1-smooth(1.5,9,Math.abs(di));
     x+=w*(guide.x(y)+(di+.73)*9.44-x);
   }
   const end=Math.min(v,1-v);
-  x-=(1-smooth(0,.104,end))*(4+10*smooth(1160,1350,base));
-  return [x,y,z,Math.max(8,z+h*.88+8)];
+  x-=(1-smooth(0,.114,end))*(1.2+1.2*smooth(1160,1350,base));
+  return [x,y,z,Math.max(10,z+h*.88+10)];
 }
 
 function stem(i,v) {
   const base=675+10.35*i;
   const t=.5-.5*cos(PI*v);
   const top=lower(base)-47-6*sin(i*.12);
-  const tip=curve([[669,741],[730,771],[801,809],[868,868],[908,933],[946,959]]);
+  const tip=curve([[669,741],[730,771],[800,810],[847,866],[879,927],[906,950],[946,958]]);
   const bottom=tip(base);
   const y=top+(bottom-top)*t;
-  const x=base+.15*(y-top)-20*sin(t*PI+i/34)+3*sin(t*6.3+i*.32);
+  const x=base+.115*(y-top)-22*sin(t*PI+i/74)+3*sin(t*6.3+i*.32)
+    +15*smooth(893,944,base)*bell(y-750,72);
   const r=sqrt(Math.max(.05,1-((i-15)/17)**2));
   const depth=(71+60*r)*Math.pow(sin(PI*v),.77);
   const z=-29+depth+16*sin(t*5.3-i*.13)-38*bell(t-.24,.134);
@@ -133,15 +145,15 @@ function fan(i,v) {
   const angle=(f-.5)*2;
   const r=sqrt(Math.max(.01,1-angle**2));
   const mid=curve([[924,765],[978,732],[1014,749],[1042,754],[1097,727],[1152,715],[1240,721],[1322,736]]);
-  const left=887+246*(1-r)**2;
-  const right=1129+187*r;
+  const left=952+193*(1-r)**1.32;
+  const right=1130+186*r;
   const x=left+(right-left)*t;
-  const spread=108+51*smooth(986,1145,x)-65*bell(x-1048-17*angle,54);
+  const spread=113+50*smooth(1010,1205,x)-74*bell(x-1020-11*angle,65);
   const slope=bell(x-1003+21*angle,22);
   const y=mid(x)+angle*spread+3.8*sin(x*.035+f*3)+7*sin(x*.013-f*5)
-    -14*slope*r+2.1*sin(4*i+t*4)-6.5*sin(angle*4)*sin(2*PI*t);
+    -14*slope*r+1.2*sin(4*i+t*4)-7.5*sin(angle*4)*sin(2*PI*t);
   const depth=(49+114*r)*Math.pow(sin(PI*v),.77);
-  const z=depth-77*slope*r-78*bell(f-.47,.064)+21*cos(t*9+i*.22)-18;
+  const z=depth-54*slope*r-96*bell(f-.47,.064)+18*cos(t*9+i*.22)-18-60*bell(x-940,35);
   return [x,y,z,Math.max(8,depth*2)];
 }
 
@@ -160,7 +172,8 @@ const guides=marks.map((mark,j)=>({
 const profiles = [];
 function add(n,shape) {
   const start=profiles.length;
-  for(let i=0;i<n;i++) profiles.push(Array.from({length:rows+1},(_,j)=>shape(i,j/rows)));
+  for(let i=0;i<n;i++) profiles.push(Array.from({length:rows+1},(_,j)=>
+    control(start+i,j,()=>shape(i,j/rows))));
   for (let i=0;i<n;i++) {
     const leaf=profiles[start+i];
     for(let j=0;j<=rows;j++) {
@@ -215,13 +228,23 @@ function horizon(surfaces) {
   }
 }
 horizon(profiles);
-for(const mark of marks) {
+for(const [index,mark] of marks.entries()) {
   const x=curve(mark.map(([p],i)=>[i/20,p]));
   const y=curve(mark.map(([,p],i)=>[i/20,p]));
   profiles.push(Array.from({length:rows+1},(_,j)=>{
     const v=j/rows;
-    const z=3+321*sin(PI*v)**.54;
-    return [x(v),y(v),z,38+z*1.95,0,0,1,1];
+    const [px,py]=control(profiles.length,j,()=>[x(v),y(v)]);
+    let z=3+321*sin(PI*v)**.54;
+    if(index===0) {
+      // Seat Audiosweep on the adjoining fore-edges. The rolled lip at
+      // the head falls with the silhouette, even from an oblique view.
+      z=8;
+      for(let sheet=23;sheet<=30;sheet++) for(const p of profiles[sheet]) {
+        const d=Math.max(0,Math.abs(p[1]-py)-10);
+        z=Math.max(z,p[2]-d*d*.047);
+      }
+    }
+    return [px,py,z,38+z*1.95,0,0,1,1];
   }));
 }
 const data=new Int16Array(4+profiles.length*(rows+1)*8);

@@ -34,12 +34,14 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
 
   const xyz = new Float32Array(total*3);
   const uv = new Float32Array(total*2);
+  const cutUV = new Uint16Array(total*2);
   const plane = new Float32Array(total*4);
   const hull = new Int16Array(total*4);
   const ids = new Float32Array(total);
   const model = new BufferGeometry();
   model.setAttribute('position',new BufferAttribute(xyz,3));
   model.setAttribute('sheetUV',new BufferAttribute(uv,2));
+  model.setAttribute('cutUV',new BufferAttribute(cutUV,2,true));
   model.setAttribute('page',new BufferAttribute(plane,4));
   model.setAttribute('hull',new BufferAttribute(hull,4,true));
   model.setAttribute('piece',new BufferAttribute(ids,1));
@@ -59,7 +61,7 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
     const folded = kind ? faces : new Uint32Array(segments*(closed.length-1)*6);
     const step = kind ? 1 : small ? 2 : compact ? 2 : 4;
     const airborne = kind ? faces : new Uint32Array((segments/step)*ribs*6);
-    let left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity,depth=0;
+    let left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity,depth=0,back=Infinity;
     for(let j=0; j<=segments; j++) {
       const v=j/segments;
       const a=start+8*rows*v;
@@ -69,6 +71,7 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
       const hinge = small ? Math.min(125,Math.max(0,Math.round((x+630)/10))) : page;
       left=Math.min(left,x); right=Math.max(right,x);
       top=Math.max(top,y); bottom=Math.min(bottom,y); depth=Math.max(depth,z);
+      back=Math.min(back,z-length);
       const slope = fan ? .257+.026*Math.cos(order*.26+v*4) :
         (.205+.015*Math.sin(order*.15+v*6.5))*Math.min(1,.43+.036*order);
       const lip = Math.min(length*.48,small ? 56 : 78);
@@ -97,6 +100,9 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
         plane[n*4+2]=kind ? u : d;
         plane[n*4+3]=kind || (fan ? -2 : small ? -1 : 0);
         for(let c=0;c<4;c++) hull[n*4+c]=Math.max(-32767,Math.min(32767,records[a+4+c]*16));
+        // An insert is a folded sheet. Its own fore-edge supplies the
+        // depth of the curved surface it opens onto.
+        if(kind) hull[n*4]=Math.round(z*32767/512);
         if(j && k) connect(faces,6*((k-1)*segments+(j-1)),n,n-1,stride);
       }
       if(j && !kind) {
@@ -107,6 +113,18 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
       }
     }
     const span=fan ? right-left : top-bottom;
+    // Develop the cut edge onto the loose sheet. Some of the profile is
+    // bend (it straightens with distance), some is the actual cut. Keep
+    // that contour visible in both the breeze and the lifted paper.
+    for(let n=base;n<base+stride*(segments+1);n++) {
+      const u=uv[2*n],v=uv[2*n+1];
+      const across=(depth-xyz[3*n+2])/(depth-back);
+      const length=fan ? (xyz[3*n]-left)/span : (top-xyz[3*n+1])/span;
+      const edge=kind ? u : u+(small?.145:.218)*(across-u);
+      const along=kind ? v : v+.24*(length-v);
+      cutUV[2*n]=Math.round(Math.min(1,Math.max(0,edge))*65535);
+      cutUV[2*n+1]=Math.round(Math.min(1,Math.max(0,along))*65535);
+    }
     const geometry = new BufferGeometry();
     for(const [name,attribute] of Object.entries(model.attributes)) geometry.setAttribute(name,attribute);
     geometry.setIndex(new BufferAttribute(faces,1));

@@ -247,7 +247,9 @@ export function setupOpening(opening: HTMLElement) {
     const pose = sculpture?.pose(index);
     if (!pose) return;
     try {
-      sessionStorage.setItem('paper-arrival', JSON.stringify({ url, pose, at: Date.now() }));
+      sessionStorage.setItem('paper-arrival', JSON.stringify({
+        url, pose, from: event.activation?.from?.id, at: Date.now(),
+      }));
     } catch {
       return;
     }

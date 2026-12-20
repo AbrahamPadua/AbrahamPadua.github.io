@@ -17,7 +17,7 @@ import Contact from '../components/Contact.astro';
       if (area) area.prepend(area.querySelector('template').content.cloneNode(true));
     }, { once: true });
     // A native link and browser Back both land here. Consume only a
-    // matching, recent measurement, including on a history-cache restore.
+    // measurement from the same history entry, even after a slow swap.
     window.addEventListener('pagereveal', event => {
       const transition = event.viewTransition;
       if (!transition || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -26,7 +26,9 @@ import Contact from '../components/Contact.astro';
         const key = 'paper-return';
         const request = JSON.parse(sessionStorage.getItem(key) || 'null');
         sessionStorage.removeItem(key);
-        if (request?.url !== location.href || Date.now() - request.at > 5000 ||
+        const from = 'navigation' in window && window.navigation?.activation?.from?.id;
+        if (request?.url !== location.href ||
+            (from && request.from ? from !== request.from : Date.now() - request.at > 5000) ||
             request.width !== innerWidth || request.height !== innerHeight ||
             navigator.connection?.saveData || !window.WebGL2RenderingContext) return;
         const root = document.documentElement;

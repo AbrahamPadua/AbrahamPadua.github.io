@@ -45,7 +45,8 @@ export async function receivePaper() {
     if (!ink.width || ink.top >= innerHeight || ink.top + ink.height <= 0) return;
     try {
       sessionStorage.setItem('paper-return', JSON.stringify({
-        url, at: Date.now(), index, print: ink, width: innerWidth, height: innerHeight,
+        url, from: event.activation?.from?.id, at: Date.now(), index, print: ink,
+        width: innerWidth, height: innerHeight,
       }));
     } catch { return; }
     print.style.viewTransitionName = 'returning-ink';

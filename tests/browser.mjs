@@ -563,6 +563,34 @@ test('returning via the name respects input and motion preferences', async t=>{
   assert.deepEqual(await js3d(p),[]);
 });
 
+test('a slow document swap preserves the print and rejects a mismatched source', async t=>{
+  for (const delayed of [true,false]) {
+    const p=await tab(t,'/?subject=music',motion,chrome,async page=>{
+      await watchTurn(page);
+      await page.addInitScript(delayed=>{
+        const save=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(key,value) {
+          if (key==='paper-arrival') {
+            const request=JSON.parse(value);
+            // Change only the measurement's age or source. Both tabs
+            // still use a real cross-document navigation and renderer.
+            if (delayed) request.at-=16000;
+            else request.from='different-entry';
+            value=JSON.stringify(request);
+          }
+          return save.call(this,key,value);
+        };
+      },delayed);
+    });
+    await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+    await p.locator('[data-id=music] .subject-link').press('Enter');
+    await p.waitForURL('**/archive/brain-dj/');
+    await p.waitForFunction(()=>window.paperReport?.native);
+    await checkTurn(p,delayed);
+    if (!delayed) assert.deepEqual(await js3d(p),[]);
+  }
+});
+
 test('a bookmark works with blocked session storage and no extra renderer', async t=>{
   const p=await tab(t,'/?subject=music',motion,chrome,async page=>{
     await page.addInitScript(()=>{

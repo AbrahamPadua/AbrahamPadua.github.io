@@ -99,7 +99,17 @@ export async function watchTurn(page) {
 }
 
 export async function checkTurn(page, motion = true) {
-  if (motion) await page.waitForFunction(() => window.paperReport?.stages.includes('done'), null, {timeout:10000});
+  if (motion) {
+    try {
+      await page.waitForFunction(() => window.paperReport?.stages.includes('done'), null, {timeout:10000});
+    } catch (cause) {
+      const state=await page.evaluate(()=>({
+        route:location.pathname, at:Math.round(performance.now()), report:window.paperReport,
+        status:document.documentElement.dataset.unfolding,
+      }));
+      throw new Error('Unfinished paper transition '+JSON.stringify(state), {cause});
+    }
+  }
   const { report, rect, alive, opacity } = await page.evaluate(() => ({
     report:window.paperReport, rect:document.querySelector('.bookmark-ink').getBoundingClientRect().toJSON(),
     alive: !!document.querySelector('.unfolding'), opacity:getComputedStyle(document.querySelector('main')).opacity,

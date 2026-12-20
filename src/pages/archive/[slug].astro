@@ -30,7 +30,11 @@ const back = subject ? (subject === 'audiosweep' ? '/' : '/?subject=' + subject)
           const key = 'paper-arrival';
           const request = JSON.parse(sessionStorage.getItem(key) || 'null');
           sessionStorage.removeItem(key);
-          if (request?.url !== location.href || Date.now() - request.at > 5000) return resolve();
+          if (request?.url !== location.href) return resolve();
+          // The source entry survives a slow document swap. Chrome can
+          // assign a new destination ID between pageswap and pagereveal.
+          const from = 'navigation' in window && window.navigation?.activation?.from?.id;
+          if (from && request.from ? from !== request.from : Date.now() - request.at > 5000) return resolve();
           document.documentElement.dataset.unfolding = 'prepare';
           const controller = new AbortController();
           controller.signal.addEventListener('abort', () => {

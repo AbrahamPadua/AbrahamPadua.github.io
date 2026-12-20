@@ -119,6 +119,7 @@ export async function mount(
   let active = true,
     disposed = false,
     failed = false,
+    dirty = false,
     frame = 0;
   let paperPoint: { x: number; y: number } | undefined;
   let shiftMusic = 0,
@@ -155,11 +156,18 @@ export async function mount(
     console.warn('Sculpture material', gl.getShaderInfoLog(vert), gl.getShaderInfoLog(frag));
   };
 
-  // After the sheets and pointer gestures have settled there is no
-  // idle GL loop. Offscreen or background tabs don't draw.
+  // GSAP updates can arrive just before a queued paint. Keep the next
+  // callback available so the following tick can use that frame too.
+  // Once the motion stops, the last check does no work on the GPU.
+  function paintIfNeeded() {
+    if (dirty) render();
+    else frame = 0;
+  }
   function render() {
     frame = 0;
+    dirty = false;
     if (disposed || !active || document.hidden || context.isContextLost()) return;
+    frame = requestAnimationFrame(paintIfNeeded);
     if (queue) {
       // On a slow device let the submitted frame finish instead of
       // accumulating stale positions behind the animation clock.
@@ -205,7 +213,9 @@ export async function mount(
     }
   }
   function request() {
-    if (!frame && active && !disposed && !document.hidden) frame = requestAnimationFrame(render);
+    if (!active || disposed || document.hidden) return;
+    dirty = true;
+    if (!frame) frame = requestAnimationFrame(paintIfNeeded);
   }
   function settle() {
     if (disposed || failed || context.isContextLost()) return;

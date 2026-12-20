@@ -1,6 +1,14 @@
 import {
-  DoubleSide, Mesh, OrthographicCamera, Scene, ShaderMaterial, TextureLoader,
-  Vector2, Vector3, WebGLRenderer, type Texture,
+  DoubleSide,
+  Mesh,
+  OrthographicCamera,
+  Scene,
+  ShaderMaterial,
+  TextureLoader,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+  type Texture,
 } from 'three';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
@@ -12,6 +20,9 @@ import { makeSpreads } from './spread';
 import { createLeafMotion } from './leaf-motion';
 import paper from './paper.glsl?raw';
 import riffle from './riffle.vert?raw';
+import pull from './pull.glsl?raw';
+import { paperUniforms } from './paper-spring';
+import { sheetInteraction } from './sheet-interaction';
 import { createArrival } from './arrival';
 import assembly from './assembly.vert?raw';
 
@@ -39,62 +50,106 @@ export interface Sculpture {
 }
 
 export async function mount(
-  host: HTMLElement, initial: number, context: WebGL2RenderingContext, onFailure: () => void,
-  entry?: AbortController,
+  host: HTMLElement,
+  initial: number,
+  context: WebGL2RenderingContext,
+  onFailure: () => void,
+  entry?: AbortController
 ): Promise<Sculpture> {
   const canvas = host.querySelector('canvas')!;
   const area = canvas.parentElement!;
-  const still = area.querySelector('picture')!;
   const loader = new TextureLoader();
   const compact = innerWidth < 768 || (navigator.hardwareConcurrency || 4) < 5;
   const [table, film] = await Promise.all([
-    fetch('/art/relief.bin').then(res => {
+    fetch('/art/relief.bin').then((res) => {
       if (!res.ok) throw Error('Page measurements unavailable');
       return res.arrayBuffer();
     }),
     loader.loadAsync('/art/leap.webp'),
   ]);
-  const renderer = new WebGLRenderer({ canvas, context, alpha: false, antialias: !compact });
+  const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: !compact });
   const camera = new OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 1, 2400);
   camera.position.z = 1300;
   const scene = new Scene();
   const motion = {
-    x: 0, y: 0, scroll: 0, spread: 0, markers: 0,
-    first: +(initial === 0), music: +(initial === 1), attention: +(initial === 2),
+    x: 0,
+    y: 0,
+    scroll: 0,
+    spread: 0,
+    markers: 0,
+    first: +(initial === 0),
+    music: +(initial === 1),
+    attention: +(initial === 2),
   };
   const open = new Vector3();
   const light = new Vector2();
   const { texture: spreads, measure } = makeSpreads();
   const uniforms = {
     uSpreads: { value: spreads },
-    uOpen: { value: open }, uChapters: { value: new Vector3(...bookmarks) },
-    uScroll: { value: 0 }, uLight: { value: light },
+    uOpen: { value: open },
+    uChapters: { value: new Vector3(...bookmarks) },
+    uScroll: { value: 0 },
+    uLight: { value: light },
     uFilm: { value: film },
-    uLift: { value: 0 }, uMarkers: { value: 0 },
+    uLift: { value: 0 },
+    uMarkers: { value: 0 },
   };
   // The settled sculpture must have the same cuts whether it was flown
   // in, restored from a chapter or opened directly at a bookmark.
   const sheets = makeLeaves(table, compact);
   const geometry = sheets.model;
-  const pages=createLeafMotion(sheets,uniforms,request,measure);
-  const arrival = entry && !entry.signal.aborted && !scrollY && initial===0
-    ? createArrival(entry,host,canvas,sheets,request,settle) : undefined;
+  const pages = createLeafMotion(sheets, uniforms, request, measure);
+  const arrival =
+    entry && !entry.signal.aborted && !scrollY && initial === 0
+      ? createArrival(entry, host, canvas, sheets, request, settle)
+      : undefined;
   if (!arrival) entry?.abort();
   let queue: WebGLSync | null = null;
   let primed = false;
+  const data = paperUniforms();
   const material = new ShaderMaterial({
-    uniforms:{...uniforms, ...pages.uniforms, ...arrival?.uniforms},
-    defines:arrival ? { HOME:1, ASSEMBLY:1 } : { HOME:1 },
-    vertexShader:[chapter,paper,riffle,assembly,vertexShader].join('\n'),
-    fragmentShader, side:DoubleSide,
+    uniforms: { ...uniforms, ...pages.uniforms, ...data, ...arrival?.uniforms },
+    defines: arrival ? { HOME: 1, ASSEMBLY: 1 } : { HOME: 1 },
+    vertexShader: [chapter, paper, pull, riffle, assembly, vertexShader].join('\n'),
+    fragmentShader,
+    side: DoubleSide,
   });
   const volume = new Mesh(geometry, material);
   scene.add(volume);
-  let active = true, disposed = false, failed = false, frame = 0;
-  let paperPoint: {x:number, y:number} | undefined;
-  let shiftMusic = 0, shiftAttention = 0;
+  let active = true,
+    disposed = false,
+    failed = false,
+    frame = 0;
+  let paperPoint: { x: number; y: number } | undefined;
+  let shiftMusic = 0,
+    shiftAttention = 0;
   const abort = new AbortController();
   const signal = abort.signal;
+  const hand = sheetInteraction({
+    host,
+    area,
+    book: sheets,
+    renderer,
+    camera,
+    scene,
+    volume,
+    data,
+    signal,
+    request,
+    ready: () =>
+      !disposed &&
+      active &&
+      !arrival?.active &&
+      !canvas.hidden &&
+      !context.isContextLost() &&
+      motion.scroll < 0.04,
+    onChange: () => {
+      if (disposed) return;
+      pages.stop();
+      paperPoint = undefined;
+      resize();
+    },
+  });
   renderer.debug.onShaderError = (gl, _program, vert, frag) => {
     failed = true;
     console.warn('Sculpture material', gl.getShaderInfoLog(vert), gl.getShaderInfoLog(frag));
@@ -108,28 +163,33 @@ export async function mount(
     if (queue) {
       // On a slow device let the submitted frame finish instead of
       // accumulating stale positions behind the animation clock.
-      if (context.clientWaitSync(queue,0,0)===context.TIMEOUT_EXPIRED) {
+      if (context.clientWaitSync(queue, 0, 0) === context.TIMEOUT_EXPIRED) {
         request();
         return;
       }
       context.deleteSync(queue);
-      queue=null;
+      queue = null;
     }
+    hand.update();
     open.set(motion.first, motion.music, motion.attention);
+    if (hand.bookmark) open.multiplyScalar(1 - 0.96 * data.uPull.value.z);
     light.set(motion.x, motion.y);
     uniforms.uScroll.value = motion.scroll;
     uniforms.uLift.value = motion.spread;
-    uniforms.uMarkers.value = motion.markers * (1-Math.min(1,motion.scroll*8));
+    uniforms.uMarkers.value = motion.markers * (1 - Math.min(1, motion.scroll * 8));
     if (arrival?.active) arrival.update();
     else pages.update(motion.scroll);
     // The paper projects toward the viewer. Move the binding with the
     // tilt so the near edges travel further than the back of the book.
-    volume.rotation.set(motion.y * .047 + motion.scroll * .08, motion.x * .088, 0);
-    volume.position.x = shiftMusic * motion.music + shiftAttention * motion.attention + motion.x * 15;
+    volume.rotation.set(motion.y * 0.047 + motion.scroll * 0.08, motion.x * 0.088, 0);
+    volume.position.x = shiftMusic * motion.music + shiftAttention * motion.attention + motion.x * 21;
     volume.position.y = -8 * motion.y - motion.scroll * 18;
     renderer.render(scene, camera);
-    if (!canvas.hidden) queue=context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE,0);
-    if (failed) { onFailure(); return; }
+    if (!canvas.hidden) queue = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (failed) {
+      onFailure();
+      return;
+    }
     if (canvas.hidden) {
       // Shader compilation can span frames. Sample the compositor again
       // after compilation and reveal the mesh on that same paint.
@@ -139,10 +199,9 @@ export async function mount(
         return;
       }
       canvas.hidden = false;
-      still.style.visibility = 'hidden';
+      area.querySelector('picture')?.remove();
       host.dataset.renderer = 'three';
       if (arrival?.active) arrival.start();
-
     }
   }
   function request() {
@@ -150,35 +209,71 @@ export async function mount(
   }
   function settle() {
     if (disposed || failed || context.isContextLost()) return;
-    if (queue) { context.deleteSync(queue); queue=null; }
+    if (queue) {
+      context.deleteSync(queue);
+      queue = null;
+    }
     resize();
     // Resizing a WebGL canvas clears it. Redraw the gathered mesh now,
     // before the browser can present a black frame.
     if (frame) cancelAnimationFrame(frame);
     render();
-
   }
   function resize() {
     const box = area.getBoundingClientRect();
     if (arrival?.active) {
       // A resize discards the previous framebuffer, even mid-flight.
       // Submit its replacement before the browser can paint the new box.
-      if (arrival.size(renderer,box,compact) && !canvas.hidden) {
-        if (queue) { context.deleteSync(queue); queue = null; }
+      if (arrival.size(renderer, box, compact) && !canvas.hidden) {
+        if (queue) {
+          context.deleteSync(queue);
+          queue = null;
+        }
         if (frame) cancelAnimationFrame(frame);
         render();
       }
       return;
     }
-    const dpr = Math.min(Math.max(compact ? 1.4 : 1, devicePixelRatio), compact ? 1.55 : 2,
-      (compact ? 1250 : 2180) / box.width);
-    const w = Math.round(box.width*dpr), h = Math.round(box.height*dpr);
-    if (canvas.width !== w || canvas.height !== h) renderer.setSize(w,h,false);
+    const dpr = Math.min(
+      Math.max(compact ? 1.4 : 1, devicePixelRatio),
+      compact ? 1.55 : 2,
+      (compact ? 1250 : 2180) / box.width
+    );
+    const w = Math.round(box.width * dpr),
+      h = Math.round(box.height * dpr);
+    // While a sheet is loose, extend the same camera into the margins.
+    // Align the original drawing buffer to whole device pixels so the
+    // bound pages do not jump when the surface leaves the crop.
+    const bounds = host.getBoundingClientRect();
+    const left = hand.active ? Math.ceil(((box.left - bounds.left) * w) / box.width) : 0;
+    const top = hand.active ? Math.ceil((box.top * h) / box.height) : 0;
+    const nx = hand.active ? Math.ceil((bounds.width * w) / box.width) : w;
+    const ny = hand.active ? Math.ceil((bounds.bottom * h) / box.height) : h;
+    camera.left = -width * (0.5 + left / w);
+    camera.right = camera.left + (width * nx) / w;
+    camera.top = height * (0.5 + top / h);
+    camera.bottom = camera.top - (height * ny) / h;
+    camera.updateProjectionMatrix();
+    if (hand.active) {
+      canvas.style.setProperty('--stage-x', (-left * box.width) / w + 'px');
+      canvas.style.setProperty('--stage-y', (-top * box.height) / h + 'px');
+      canvas.style.setProperty('--stage-w', (nx * box.width) / w + 'px');
+      canvas.style.setProperty('--stage-h', (ny * box.height) / h + 'px');
+    } else {
+      for (const key of ['x', 'y', 'w', 'h']) canvas.style.removeProperty('--stage-' + key);
+    }
+    if (canvas.width !== nx || canvas.height !== ny) {
+      if (queue) {
+        context.deleteSync(queue);
+        queue = null;
+      }
+      renderer.setSize(nx, ny, false);
+    }
     const style = getComputedStyle(area);
     const offset = (property: string) => {
       const center = parseFloat(style.getPropertyValue(property));
       if (!Number.isFinite(center)) return 0;
-      return width * ((innerWidth * .51 - box.x) / box.width - center / 100);
+      return width * ((innerWidth * 0.51 - box.x) / box.width - center / 100);
     };
     shiftMusic = offset('--music-center');
     shiftAttention = offset('--attention-center');
@@ -190,26 +285,43 @@ export async function mount(
   resize();
 
   const trigger = ScrollTrigger.create({
-    trigger: host, start: () => 'top top+=' + host.offsetTop,
-    end: () => '+=' + host.offsetHeight * .88, invalidateOnRefresh: true,
-    onRefresh: (e) => { motion.scroll = e.progress; request(); },
+    trigger: host,
+    start: () => 'top top+=' + host.offsetTop,
+    end: () => '+=' + host.offsetHeight * 0.88,
+    invalidateOnRefresh: true,
+    onRefresh: (e) => {
+      motion.scroll = e.progress;
+      request();
+    },
     onUpdate: (e) => {
       motion.scroll = e.progress;
-      if (motion.scroll > .04) { paperPoint = undefined; pages.close(); }
+      if (motion.scroll > 0.04) {
+        hand.reset();
+        paperPoint = undefined;
+        pages.close();
+      }
       request();
     },
   });
-  const moveX = gsap.quickTo(motion, 'x', { duration: .62, ease: 'power3.out', onUpdate: request });
-  const moveY = gsap.quickTo(motion, 'y', { duration: .62, ease: 'power3.out', onUpdate: request });
-  let lastX = 0, lastY = 0;
+  const moveX = gsap.quickTo(motion, 'x', { duration: 0.62, ease: 'power3.out', onUpdate: request });
+  const moveY = gsap.quickTo(motion, 'y', { duration: 0.62, ease: 'power3.out', onUpdate: request });
+  let lastX = 0,
+    lastY = 0;
   let showing = false;
   function mark(value: boolean) {
-    if (value===showing) return;
-    showing=value;
-    gsap.to(motion,{markers:+value,duration:.23,ease:'power2.out',overwrite:'auto',onUpdate:request});
+    if (value === showing) return;
+    showing = value;
+    gsap.to(motion, {
+      markers: +value,
+      duration: 0.23,
+      ease: 'power2.out',
+      overwrite: 'auto',
+      onUpdate: request,
+    });
   }
   function point(e: PointerEvent) {
-    if (!active || !e.isPrimary || arrival?.active) return;
+    if (!active || !e.isPrimary || arrival?.active || (hand.captured && e.type !== 'pointerdown'))
+      return;
     const dx = e.clientX - lastX;
     const dy = e.clientY - lastY;
     lastX = e.clientX;
@@ -218,64 +330,91 @@ export async function mount(
     const touch = e.pointerType === 'touch';
     let distance = Infinity;
     paperPoint = undefined;
-    if (motion.scroll > .04 || target.closest('.masthead,.introduction,.subjects')) {
+    if (motion.scroll > 0.04 || target.closest('.masthead,.introduction,.subjects')) {
       pages.close();
     } else if (target.closest('[data-plate]')) {
       distance = 0;
       pages.close();
     } else {
       const box = area.getBoundingClientRect();
-      const x = (e.clientX - box.left) * width / box.width;
-      const y = (e.clientY - box.top) * height / box.height;
+      const x = ((e.clientX - box.left) * width) / box.width;
+      const y = ((e.clientY - box.top) * height) / box.height;
       distance = pages.hover(x, y, dx, dy, volume.matrixWorld);
       if (!touch) paperPoint = { x, y };
     }
     if (touch) return;
+    host.toggleAttribute('data-over-sheet', distance < 15 && !target.closest('[data-plate]'));
     mark(distance < 30);
     // Ease out of the broad tilt before the pointer reaches a cut, so
     // a stationary fingertip or cursor can pick out a single leaflet.
     const t = Math.max(0, Math.min(1, (distance - 15) / 80));
-    const gain = .14 + .86 * t * t * (3 - 2 * t);
-    moveX((e.clientX / innerWidth * 2 - 1) * gain);
-    moveY((e.clientY / innerHeight * 2 - 1) * gain);
+    const gain = 0.14 + 0.86 * t * t * (3 - 2 * t);
+    moveX(((e.clientX / innerWidth) * 2 - 1) * gain);
+    moveY(((e.clientY / innerHeight) * 2 - 1) * gain);
   }
   function leave() {
+    host.removeAttribute('data-over-sheet');
+    if (hand.captured) return;
     paperPoint = undefined;
     mark(false);
     pages.close();
-    moveX(0); moveY(0);
+    moveX(0);
+    moveY(0);
   }
   const header = document.querySelector<HTMLElement>('.masthead');
   for (const region of [host, header]) {
     if (!region) continue;
     region.addEventListener('pointermove', point, { passive: true, signal });
     region.addEventListener('pointerdown', point, { passive: true, signal });
-    region.addEventListener('pointerleave', e => {
-      const next = e.relatedTarget;
-      if (next instanceof Node && (host.contains(next) || header?.contains(next))) return;
-      if (e.pointerType !== 'touch') leave();
-    }, { signal });
+    region.addEventListener(
+      'pointerleave',
+      (e) => {
+        const next = e.relatedTarget;
+        if (next instanceof Node && (host.contains(next) || header?.contains(next))) return;
+        if (e.pointerType !== 'touch') leave();
+      },
+      { signal }
+    );
     region.addEventListener('pointercancel', leave, { signal });
   }
-  host.addEventListener('pointerup', e => {
-    if (e.pointerType !== 'mouse') pages.release();
-  }, { passive: true, signal });
+  host.addEventListener(
+    'pointerup',
+    (e) => {
+      if (e.pointerType !== 'mouse') pages.release();
+    },
+    { passive: true, signal }
+  );
   window.addEventListener('blur', leave, { signal });
   canvas.addEventListener('webglcontextlost', onFailure, { signal });
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { pages.stop(); arrival?.stop(); }
-    else request();
-  }, { signal });
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.hidden) {
+        hand.reset();
+        pages.stop();
+        arrival?.stop();
+      } else request();
+    },
+    { signal }
+  );
 
   return {
     select(index, expand = false) {
       arrival?.stop();
+      hand.reset();
       pages.close();
-      gsap.to(motion, { spread: +(index===0 && expand), first: +(index === 0), music: +(index === 1), attention: +(index === 2),
-        duration: expand ? .58 : .5, ease: 'power2.inOut', overwrite: 'auto', onUpdate: request,
+      gsap.to(motion, {
+        spread: +(index === 0 && expand),
+        first: +(index === 0),
+        music: +(index === 1),
+        attention: +(index === 2),
+        duration: expand ? 0.58 : 0.5,
+        ease: 'power2.inOut',
+        overwrite: 'auto',
+        onUpdate: request,
         onComplete() {
           // A closing spread can put a different fold under a still pointer.
-          if (paperPoint && active && motion.scroll < .04) {
+          if (paperPoint && active && motion.scroll < 0.04) {
             pages.hover(paperPoint.x, paperPoint.y, 0, 0, volume.matrixWorld);
           }
         },
@@ -283,15 +422,25 @@ export async function mount(
     },
     pose(index) {
       if (disposed || !active || canvas.hidden || context.isContextLost()) return;
-      const { left, top, width, height } = canvas.getBoundingClientRect();
+      const { left, top, width, height } = area.getBoundingClientRect();
       return {
-        index, box: [left, top, width, height], open: open.toArray(), light: light.toArray(),
-        model: volume.matrixWorld.toArray(), scroll: uniforms.uScroll.value, compact,
-        lift: uniforms.uLift.value, markers: uniforms.uMarkers.value,
+        index,
+        box: [left, top, width, height],
+        open: open.toArray(),
+        light: light.toArray(),
+        model: volume.matrixWorld.toArray(),
+        scroll: uniforms.uScroll.value,
+        compact,
+        lift: uniforms.uLift.value,
+        markers: uniforms.uMarkers.value,
       };
     },
     visible(value) {
-      if (active && !value) { pages.stop(); arrival?.stop(); }
+      if (active && !value) {
+        hand.reset();
+        pages.stop();
+        arrival?.stop();
+      }
       active = value;
       if (active) {
         request();
@@ -304,6 +453,7 @@ export async function mount(
       observer.disconnect();
       trigger.kill();
       arrival?.dispose();
+      hand.dispose();
       pages.dispose();
       gsap.killTweensOf(motion);
       sheets.dispose();
@@ -312,7 +462,6 @@ export async function mount(
       if (queue) context.deleteSync(queue);
       renderer.dispose();
       canvas.hidden = true;
-      still.style.visibility = '';
     },
   };
 }

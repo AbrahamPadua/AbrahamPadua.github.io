@@ -181,6 +181,11 @@ for (const [label,config,clip] of [
     assert.equal(await p.locator('.masthead').evaluate(el=>getComputedStyle(el).opacity),'1');
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
     const final=await brain();
+    assert.equal(await p.locator('.sculpture img').count(),0,'A still was mounted over WebGL');
+    const posters = await p.evaluate(()=>performance.getEntriesByType('resource')
+      .filter(r=>/\/art\/(audiosweep(-small)?|attention|music|paper|brain(-small)?)\.webp/.test(r.name))
+      .map(r=>r.name));
+    assert.deepEqual(posters,[],'The live sculpture downloaded a full-brain image');
     assert.ok(difference(folding,await gray(await frame()))>10,'No transition to bound paper');
     // A bookmarked URL creates the original steady-state renderer directly.
     await p.goto(base+'/?subject=audiosweep');

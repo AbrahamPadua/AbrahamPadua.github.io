@@ -1,14 +1,11 @@
 // Capture the first bookmark from the live shader at its maximum startup
 // travel. The moving crop is only needed while the WebGL context starts.
-import { chromium } from 'playwright';
+import { launch } from '../tests/chrome.mjs';
 import sharp from 'sharp';
 import { serve } from '../tests/serve.mjs';
 
 const server = process.env.TEST_URL ? null : await serve();
-const browser = await chromium.launch({
-  channel: process.env.BROWSER_CHANNEL || 'chrome',
-  args: ['--enable-unsafe-swiftshader','--disable-background-networking'],
-});
+const browser = await launch('--enable-unsafe-swiftshader');
 try {
   const page = await browser.newPage({viewport:{ width:1690, height:1180 }});
   const now = Date.now();

@@ -35,86 +35,116 @@ export function makeAssembly(leaves: PaperStack, bookmark: number) {
   const angles = new Euler(),
     anchor = new Vector3(),
     rotated = new Vector3();
-  const paths = sheets.map(({ id, kind, page, stack, order, pivot, center, span, depth, folded, airborne, matrix, breadth }) => {
-    const key = kind === 1 && page === bookmark;
-    const lower = stack !== 'main',
-      fan = stack === 'fan';
-    const phase = (id + 0.31) * goldenAngle;
-    const spin = Math.cos(phase) > 0.04 ? 1 : -1;
-    const gust = phase * 0.783;
-    const rank = key ? 0 : page < bookmark ? page - bookmark : page - bookmark + 1;
-    const orderInBank = Math.abs(rank);
-    const leader = key || (!kind && !lower && orderInBank <= 6);
-    const reach = Math.max(0, (orderInBank - 6) / (rank < 0 ? 32 : 93));
-    // The orange insert leads from above. Its neighbours enter from
-    // opposite margins in pairs, then the long banks follow their wake.
-    const delay = lower ? (fan ? 0.558 + 0.0117 * order : 0.405 + 0.0102 * order) : 0.315 + 0.626 * reach;
-    const end = leader
-      ? 0.26 + 0.016 * orderInBank + 0.003 * Math.sin(gust)
-      : delay + (lower ? 0.003 : 0.004) * Math.sin(phase) + 0.002 * Math.cos(gust);
-    const duration = leader ? end - 0.005 * Math.max(0, orderInBank - 1)
-      : (lower ? 0.251 : 0.292) + 0.008 * Math.sin(gust + 0.1);
-    const bank = lower ? (fan ? 1 : -1) : Math.sign(rank);
-    const [sweep, height, turn] = firstPairs[leader ? orderInBank : 0];
-    const initialX = 126 + bank * sweep;
-    const initialY = -17 + bank * height;
-    const lane = (orderInBank % 3) - 1;
-    const angle = lower
-      ? 0.28 + 0.15 * Math.sin(order * 0.27)
-      : 0.73 + 0.52 * lane + 0.13 * Math.sin(page * 0.52) + 0.038 * Math.sin(phase);
-    const distance = lower ? 1640 : 1920 + 55 * Math.sin(gust);
-    const tilt = fan ? 0.19 + 0.034 * Math.sin(phase) : key ? 0.035 : -0.034 + 0.058 * Math.sin(phase + 0.75);
-    const yaw = leader
-      ? -bank * (0.28 - 0.042 * bank + 0.025 * Math.sin(rank))
-      : fan
-        ? 0.032
-        : -bank * (0.214 - 0.046 * bank + 0.054 * Math.cos(gust));
-    const roll = leader
-      ? -0.07 + turn + 0.085 * bank
-      : lower
-        ? (fan ? -0.48 : -0.53) + 0.074 * Math.cos(gust)
-        : -bank * 0.87 * Math.sin(angle) + 0.106 * Math.sin(gust);
-    // Offset alternate flights in depth so the curling backs can pass
-    // one another. The last approach is parallel to the binding.
-    const layer = leader
-      ? key
-        ? 138
-        : -52 - 118 * orderInBank
-      : lower
-        ? fan
-          ? -935
-          : -765
-        : -1240 - 156 * lane - 455 * (Math.floor(orderInBank / 3) % 2);
-    const base = 24 * id;
-    pixels[base + 16] = pivot;
-    pixels[base + 17] = center;
-    pixels[base + 18] = Math.max(24, span);
-    pixels[base + 19] = phase;
-    return {
-      matrix, breadth, folded, airborne,
-      tucked: kind > 0 && !key,
-      base,
+  const paths = sheets.map(
+    ({
+      id,
+      kind,
+      page,
+      stack,
+      order,
       pivot,
       center,
+      span,
       depth,
-      phase,
-      end,
-      duration,
-      angle,
-      spin,
-      fan,
-      distance,
-      tilt,
-      yaw,
-      roll,
-      leader,
-      initialX,
-      initialY,
-      bank,
-      lower,
-      layer,
-    };
-  });
+      folded,
+      airborne,
+      matrix,
+      breadth,
+    }) => {
+      const key = kind === 1 && page === bookmark;
+      const lower = stack !== 'main',
+        fan = stack === 'fan';
+      const phase = (id + 0.31) * goldenAngle;
+      const spin = Math.cos(phase) > 0.04 ? 1 : -1;
+      const gust = phase * 0.783;
+      const rank = key ? 0 : page < bookmark ? page - bookmark : page - bookmark + 1;
+      const orderInBank = Math.abs(rank);
+      const leader = key || (!kind && !lower && orderInBank <= 6);
+      const reach = Math.max(0, (orderInBank - 6) / (rank < 0 ? 32 : 93));
+      // The orange insert leads from above. Its neighbours enter from
+      // opposite margins in pairs, then the long banks follow their wake.
+      const delay = lower
+        ? fan
+          ? 0.558 + 0.0117 * order
+          : 0.405 + 0.0102 * order
+        : 0.315 + 0.626 * reach;
+      const end = leader
+        ? 0.26 + 0.016 * orderInBank + 0.003 * Math.sin(gust)
+        : delay + (lower ? 0.003 : 0.004) * Math.sin(phase) + 0.002 * Math.cos(gust);
+      const duration = leader
+        ? end - 0.005 * Math.max(0, orderInBank - 1)
+        : (lower ? 0.243 : 0.263) + 0.02 * Math.sin(gust + 0.1);
+      const bank = lower ? (fan ? 1 : -1) : Math.sign(rank);
+      const [sweep, height, turn] = firstPairs[leader ? orderInBank : 0];
+      const initialX = 126 + bank * sweep;
+      const initialY = -17 + bank * height;
+      const lane = (orderInBank + Math.floor(orderInBank / 9)) % 5;
+      const angle = lower
+        ? 0.32 + 0.18 * Math.sin(order * 0.27)
+        : [0.17, 0.48, 1.06, 1.53, 2.23][lane] +
+          0.105 * Math.sin(page * 0.52) +
+          0.051 * Math.sin(phase);
+      const distance = lower ? 1820 : 2350 + 115 * Math.sin(gust);
+      const tilt = fan
+        ? 0.19 + 0.034 * Math.sin(phase)
+        : key
+          ? 0.035
+          : -0.034 + 0.058 * Math.sin(phase + 0.75);
+      const yaw = leader
+        ? -bank * (0.055 + 0.12 * Math.sin(rank))
+        : fan
+          ? 0.032
+          : -bank * (0.021 + 0.114 * Math.cos(gust));
+      const roll = leader
+        ? -0.07 + turn + 0.085 * bank
+        : lower
+          ? (fan ? -0.48 : -0.53) + 0.074 * Math.cos(gust)
+          : -bank * 0.79 * Math.sin(angle) + 0.21 * Math.sin(gust);
+      // Offset alternate flights in depth so the curling backs can pass
+      // one another. The last approach is parallel to the binding.
+      const layer = leader
+        ? key
+          ? 138
+          : -52 - 118 * orderInBank
+        : lower
+          ? fan
+            ? -935
+            : -765
+          : -1140 - 103 * lane - 251 * (Math.floor(orderInBank / 5) % 2);
+      const base = 24 * id;
+      pixels[base + 16] = pivot;
+      pixels[base + 17] = center;
+      pixels[base + 18] = Math.max(24, span);
+      pixels[base + 19] = phase;
+      return {
+        matrix,
+        breadth,
+        folded,
+        airborne,
+        tucked: kind > 0 && !key,
+        base,
+        pivot,
+        center,
+        depth,
+        phase,
+        end,
+        duration,
+        angle,
+        spin,
+        fan,
+        distance,
+        tilt,
+        yaw,
+        roll,
+        leader,
+        initialX,
+        initialY,
+        bank,
+        lower,
+        layer,
+      };
+    }
+  );
 
   function submit(n: number) {
     index.clearUpdateRanges();
@@ -131,12 +161,15 @@ export function makeAssembly(leaves: PaperStack, bookmark: number) {
   function advance(progress: number, width = 1690, height = 1180, lead = 0) {
     // Size the launch envelope in camera units, including very tall phones
     // and wide windows. The leading tip starts just beyond the top edge.
-    const halfX = width * .5;
-    const halfY = height * .5;
+    const halfX = width * 0.5;
+    const halfY = height * 0.5;
     let n = 0;
     for (const path of paths) {
       const {
-        matrix, breadth, folded, airborne,
+        matrix,
+        breadth,
+        folded,
+        airborne,
         base,
         pivot,
         center,
@@ -168,9 +201,9 @@ export function makeAssembly(leaves: PaperStack, bookmark: number) {
       // Each fore-edge stays present when it lands. Once a face lies
       // against its neighbour the hidden portion can leave the draw list.
       if (f > 0 || !path.tucked) {
-        const surface = f>.2 ? airborne : folded;
-        index.array.set(surface,n);
-        n+=surface.length;
+        const surface = f > 0.065 ? airborne : folded;
+        index.array.set(surface, n);
+        n += surface.length;
       }
       const free = smooth(0, 0.66, f);
       const bend = Math.sin(Math.PI * f) * smooth(0, 0.46, f);
@@ -178,29 +211,30 @@ export function makeAssembly(leaves: PaperStack, bookmark: number) {
       const gust = Math.sin(Math.PI * sweep);
       let x: number, y: number;
       if (leader) {
-        const depart = f ** 2.55;
-        const side = bank * (halfX * .9 + 266) + 125;
+        const depart = f ** 2.24;
+        const side = bank * (halfX * 1.12 + 455) + 125;
         // Convert the first tip's screen distance to the long lens at its
         // depth. The leading sheet accelerates as it clears the margin.
-        const top = (halfY - lead) * .768 + 286;
+        const top = (halfY - lead) * 0.768 + 282.4;
         x = bank
-          ? initialX * sweep - initialY * .31 * gust + (side - initialX) * depart
-          : initialX * sweep + 230 * smooth(.18, 1, f);
+          ? initialX * sweep - initialY * 0.31 * gust + (side - initialX) * depart
+          : initialX * sweep + 230 * smooth(0.18, 1, f);
         y = bank
-          ? initialY * (sweep - depart) + initialX * .35 * gust + 84 * depart
+          ? initialY * (sweep - depart) + initialX * 0.35 * gust + 84 * depart
           : top * f * f * (2.33 - 1.33 * f) + 62 * gust;
       } else {
         // Turn the wind parallel to the binding during the last few
         // centimetres. No sheet launches through the bottom of the frame.
         const air = smooth(0.12, 0.49, f);
-        const arc = angle + (angle < .45 ? .56 : -.54) * bend + .057 * Math.sin(phase) * bend;
-        const out = distance * f * f * (1.52 - .52 * f);
-        const extra = Math.max(0, (angle > .82 ? halfY : halfX) * 1.65 + 530 - distance) * f ** 4;
+        const arc = angle + (lower ? 0.28 : 0.25 * Math.cos(phase)) * bend;
+        const out = distance * f * f * (1.52 - 0.52 * f);
+        const extra = Math.max(0, (angle > 0.82 ? halfY : halfX) * 2.14 + 550 - distance) * f ** 4;
         x = bank * (lower ? 1 : 1.16) * (out + extra) * (1 - air + air * Math.cos(arc));
         y = Math.sin(arc) * (out + extra) * air;
       }
-      const z = 5.2 * layer * smooth(0, leader ? 0.29 : 0.21, f) + 33 * bend * Math.sin(phase + f * 3.1);
-      const flutter = spin * 0.028 * bend * Math.sin(phase + 8.2 * f);
+      const z =
+        5.2 * layer * smooth(0, leader ? 0.29 : 0.21, f) + 33 * bend * Math.sin(phase + f * 3.1);
+      const flutter = spin * 0.087 * bend * Math.sin(phase + 8.2 * f);
       angles.set(
         tilt * free + flutter,
         yaw * free + flutter * 0.55,

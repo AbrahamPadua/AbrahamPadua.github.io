@@ -6,10 +6,18 @@ varying vec2 vShade;
 varying float vExposure;
 varying vec4 vHull;
 varying vec3 vMaterial;
+varying float vFree;
+#ifdef HOME
+uniform bool uProbe;
+#endif
 void main() {
+  vFree=0.;
   vExposure = 0.;
   vPage = page;
   vMaterial=vec3(sheetUV,piece);
+#ifdef HOME
+  if (uProbe) vMaterial.xy=cutUV;
+#endif
   vHull=vec4(mat3(modelMatrix)*hull.xyz,hull.w);
   float i=page.x, t=page.y, s=page.z, leaf=page.w;
   vec3 p = position;
@@ -54,7 +62,8 @@ void main() {
     // page unrolls. Its foot stays tucked into the end of the binding.
     if (wide<.5) {
       float lift=(1.-smoothstep(.65,.99,t))*smoothstep(.002,.08,amount);
-      offset.z=mix(offset.z,445.+24.*ripple-42.*t-p.z,lift);
+      float lip=hull.x*512.+17.+16.*ripple+uLift*45.;
+      offset.z=mix(offset.z,lip-p.z,lift);
     }
     vShade = vec2(amount, breadth);
   } else {
@@ -69,20 +78,28 @@ void main() {
   offset.y -= max(0., offset.y) * smoothstep(383.,501.,p.y) * .54;
   p += offset;
 #ifdef HOME
-  if(leaf<.5) vShade.y=riffle(p,s,leaf,i);
+  if(leaf<.5) {
+    vShade.y=riffle(p,s,leaf,i);
+    vShade.x+=1.17*partNeighbors(p,leaf);
+  }
 #endif
   vWorld = (modelMatrix * vec4(p, 1.)).xyz;
 #ifdef ASSEMBLY
   vFlight=0.;
   if (uStage.w<1.) {
-    gl_Position = assemble(p, page, vWorld,vHull);
+    gl_Position = assemble(p, page, vWorld,vHull,vFree);
     return;
   }
 #endif
 #ifdef UNFOLD
   gl_Position = unfoldLeaf(page, p, vWorld);
 #else
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+  if (piece==uPull.w) {
+    vec3 face;
+    vWorld=drawOut(vWorld,face,vFree);
+    vHull.xyz=mix(vHull.xyz,face,vFree);
+  }
+  gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.);
   if (leaf>.5 && i>40.) gl_Position.z -= .061 * gl_Position.w;
 #endif
 }

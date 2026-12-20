@@ -4,192 +4,280 @@ import { Matrix4, Vector3 } from 'three';
 import { bookmarks, count, makeLeaves } from '../src/scripts/sculpture/geometry.ts';
 import { makeAssembly } from '../src/scripts/sculpture/assembly.ts';
 import { makePoses } from '../src/scripts/sculpture/pieces.ts';
+import { paperUniforms, takeSheet } from '../src/scripts/sculpture/paper-spring.ts';
 
 const data = await readFile(new URL('../public/art/relief.bin', import.meta.url));
-const table = data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength);
-assert.throws(()=>makeLeaves(table.slice(0,100),false),/Invalid paper/);
+const table = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+assert.throws(() => makeLeaves(table.slice(0, 100), false), /Invalid paper/);
 
 // Verify the actual 3D surfaces. Each regular lattice reaches all four
 // corners in paper space and extends behind its own visible fore-edge.
 // No triangle can bridge adjacent sheets. No colour plate is necessary.
 function checkSheets(leaves) {
-  const {model,sheets}=leaves;
-  const {sheetUV,page,piece,position,hull}=model.attributes;
-  assert.equal(sheets.length,count+27+28+3+8);
-  assert.equal(sheets.filter(p=>p.stack==='stem').length,27);
-  assert.equal(sheets.filter(p=>p.stack==='fan').length,28);
-  assert.equal(sheets.filter(p=>p.kind===1).length,3);
-  assert.equal(new Set(sheets.map(p=>p.geometry)).size,sheets.length);
-  assert.equal(new Set(sheets.map(p=>p.matrix)).size,sheets.length);
-  const owners=new Set();
-  for(const s of sheets){
-    const {base,ribs,segments,geometry,id}=s;
-    assert.ok(geometry.isBufferGeometry && geometry.attributes.position===position);
-    assert.ok(ribs>=12 && segments>=32);
-    const stride=ribs+1;
-    for(const surface of [geometry.index.array,s.folded,s.airborne]) {
-      for(const v of surface) assert.equal(piece.getX(v),id,'Bridged sheet '+id);
-      assert.ok(surface.includes(base) && surface.includes(base+ribs+segments*stride));
+  const { model, sheets } = leaves;
+  const { sheetUV, cutUV, page, piece, position, hull } = model.attributes;
+  assert.equal(sheets.length, count + 27 + 28 + 3 + 8);
+  assert.equal(sheets.filter((p) => p.stack === 'stem').length, 27);
+  assert.equal(sheets.filter((p) => p.stack === 'fan').length, 28);
+  assert.equal(sheets.filter((p) => p.kind === 1).length, 3);
+  assert.equal(new Set(sheets.map((p) => p.geometry)).size, sheets.length);
+  assert.equal(new Set(sheets.map((p) => p.matrix)).size, sheets.length);
+  const owners = new Set();
+  for (const s of sheets) {
+    const { base, ribs, segments, geometry, id } = s;
+    assert.ok(geometry.isBufferGeometry && geometry.attributes.position === position);
+    assert.ok(ribs >= 12 && segments >= 32);
+    const stride = ribs + 1;
+    for (const surface of [geometry.index.array, s.folded, s.airborne]) {
+      for (const v of surface) assert.equal(piece.getX(v), id, 'Bridged sheet ' + id);
+      assert.ok(surface.includes(base) && surface.includes(base + ribs + segments * stride));
     }
-    for(let j=0;j<=segments;j++) {
-      const edge=base+stride*j;
-      assert.equal(sheetUV.getX(edge),0);
-      assert.equal(sheetUV.getX(edge+ribs),1);
-      assert.equal(sheetUV.getY(edge),j/segments);
-      const breadth=position.getZ(edge)-position.getZ(edge+ribs);
-      assert.ok(breadth>=7.99,'Missing return face '+id);
-      if(j===segments/2) assert.ok(breadth>52,'Flat page '+id);
-      assert.ok(hull.getW(edge)>0);
-      for(let k=1;k<=ribs;k++) {
-        const v=edge+k;
-        assert.ok(position.getZ(v)<position.getZ(v-1),'Inverted rib '+id);
-        assert.ok(sheetUV.getX(v)>sheetUV.getX(v-1));
+    for (let j = 0; j <= segments; j++) {
+      const edge = base + stride * j;
+      assert.equal(sheetUV.getX(edge), 0);
+      assert.equal(sheetUV.getX(edge + ribs), 1);
+      assert.equal(sheetUV.getY(edge), j / segments);
+      const breadth = position.getZ(edge) - position.getZ(edge + ribs);
+      assert.ok(breadth >= 7.99, 'Missing return face ' + id);
+      if (j === segments / 2) assert.ok(breadth > 52, 'Flat page ' + id);
+      assert.ok(hull.getW(edge) > 0);
+      assert.ok(cutUV.getX(edge + ribs) - cutUV.getX(edge) > 0.7);
+      assert.ok(cutUV.getY(edge) >= 0 && cutUV.getY(edge) <= 1);
+      for (let k = 1; k <= ribs; k++) {
+        const v = edge + k;
+        assert.ok(position.getZ(v) < position.getZ(v - 1), 'Inverted rib ' + id);
+        assert.ok(sheetUV.getX(v) > sheetUV.getX(v - 1));
+        assert.ok(cutUV.getX(v) > cutUV.getX(v - 1));
       }
     }
     // Every cell is covered by two triangles in the same winding.
-    const indices=geometry.index.array;
-    assert.equal(indices.length,6*segments*ribs);
-    for(let i=0;i<indices.length;i+=6) {
-      const a=indices[i], b=indices[i+1], c=indices[i+2];
-      assert.equal(b,a+stride);
-      assert.equal(c,b+1);
-      assert.equal(indices[i+3],c);
-      assert.equal(indices[i+4],a+1);
-      assert.equal(indices[i+5],a);
+    const indices = geometry.index.array;
+    assert.equal(indices.length, 6 * segments * ribs);
+    for (let i = 0; i < indices.length; i += 6) {
+      const a = indices[i],
+        b = indices[i + 1],
+        c = indices[i + 2];
+      assert.equal(b, a + stride);
+      assert.equal(c, b + 1);
+      assert.equal(indices[i + 3], c);
+      assert.equal(indices[i + 4], a + 1);
+      assert.equal(indices[i + 5], a);
     }
     owners.add(s.id);
-    assert.equal(page.getW(base),s.kind||(s.stack==='fan'?-2:s.stack==='stem'?-1:0));
+    assert.equal(page.getW(base), s.kind || (s.stack === 'fan' ? -2 : s.stack === 'stem' ? -1 : 0));
   }
-  assert.equal(owners.size,sheets.length);
+  assert.equal(owners.size, sheets.length);
 }
-for (const compact of [false,true]) {
-  const leaves=makeLeaves(table,compact);
+
+// Pull each face from an off-centre pin. The free end must keep bending
+// with a stationary finger, then settle at all three refresh rates.
+function checkPulls(book) {
+  const { model, sheets } = book;
+  const rest = model.index.array.slice(0, model.drawRange.count);
+  const data = paperUniforms();
+  for (const sheet of sheets) {
+    const { id, folded } = sheet;
+    book.detach(sheet);
+    assert.equal(model.drawRange.count, rest.length - folded.length);
+    const others = model.index.array.subarray(0, model.drawRange.count);
+    assert.ok(!others.includes(sheet.base), 'Dragged sheet was drawn twice');
+    const pin = { x: sheet.pivot, y: sheet.center, u: 0.037, v: 0.38, sheet };
+    const motion = [];
+    for (const rate of [30, 60, 120]) {
+      const held = takeSheet(pin, data);
+      held.move(319, -135);
+      held.step(1 / rate);
+      const near = data.uBend.value.toArray();
+      for (let k = 1; k < rate / 10; k++) held.step(1 / rate);
+      const rise = data.uPull.value;
+      assert.equal(rise.w, id);
+      assert.equal(rise.x, 319);
+      assert.equal(rise.y, -135);
+      assert.ok(rise.z > 0.4 && rise.z < 0.76);
+      assert.notDeepEqual(data.uBend.value.toArray(), near);
+      motion.push(rise.z);
+      let result;
+      for (let k = 0; k < 2 * rate; k++) result = held.step(1 / rate);
+      assert.equal(result.moving, false);
+      assert.ok(data.uPull.value.z > 0.99);
+      assert.ok(data.uBend.value.toArray().every(Number.isFinite));
+      held.release();
+      held.step(0.065);
+      const returning = data.uPull.value.x;
+      assert.ok(returning > 0 && returning < 319);
+      held.resume();
+      held.move(returning + 54, -73);
+      assert.ok(held.held);
+      held.step(0.005);
+      assert.equal(data.uPull.value.x, returning + 54);
+      held.release();
+      for (let k = 0; k < rate; k++) result = held.step(1 / rate);
+      assert.equal(result.resting, true);
+      assert.ok(data.uPull.value.z < 0.002);
+    }
+    assert.ok(Math.max(...motion) - Math.min(...motion) < 0.025);
+  }
+  book.detach();
+  assert.deepEqual(model.index.array.subarray(0, model.drawRange.count), rest);
+}
+for (const compact of [false, true]) {
+  const leaves = makeLeaves(table, compact);
   checkSheets(leaves);
-  const {model,sheets:pieces} = leaves;
+  checkPulls(leaves);
+  const { model, sheets: pieces } = leaves;
   const reference = model.attributes.position.array;
   const resting = model.index.array.slice();
   const visible = model.drawRange.count;
-  const assembly = makeAssembly(leaves,bookmarks[0]);
+  const assembly = makeAssembly(leaves, bookmarks[0]);
   const poses = assembly.texture.image.data;
   const first = poses.slice();
   const identity = new Matrix4();
-  const seen = new Set(), moving = new Matrix4();
+  const seen = new Set(),
+    moving = new Matrix4();
   const ids = model.attributes.piece.array;
   const triangles = model.index.array;
-  const approaches=new Set();
-  const travel=new Vector3();
-  const firstSpot=new Map(),curved=new Set();
+  const approaches = new Set();
+  const travel = new Vector3();
+  const firstSpot = new Map(),
+    curved = new Set();
   let peak = 0;
-  for (let frame=0;frame<=120;frame++) {
-    assembly.advance(frame/120);
+  for (let frame = 0; frame <= 120; frame++) {
+    assembly.advance(frame / 120);
     const submitted = model.drawRange.count;
-    peak = Math.max(peak,submitted/3);
-    assert.ok(submitted>0 && submitted<=triangles.length && submitted%3===0);
+    peak = Math.max(peak, submitted / 3);
+    assert.ok(submitted > 0 && submitted <= triangles.length && submitted % 3 === 0);
     const distinct = new Set();
     let inFlight = 0;
     for (const [id] of pieces.entries()) {
-      const offset=id*24;
-      moving.fromArray(poses,offset);
-      const f=poses[offset+20];
-      assert.ok(Number.isFinite(f) && f>=0 && f<=1);
+      const offset = id * 24;
+      moving.fromArray(poses, offset);
+      const f = poses[offset + 20];
+      assert.ok(Number.isFinite(f) && f >= 0 && f <= 1);
       assert.ok(moving.elements.every(Number.isFinite));
-      if (frame===0) assert.equal(f,1,'An arrival began in mid-flight');
-      if (f>0 && f<1) {
+      if (frame === 0) assert.equal(f, 1, 'An arrival began in mid-flight');
+      if (f > 0 && f < 1) {
         inFlight++;
-        assert.ok(Math.abs(moving.determinant()-1)<.00001);
+        assert.ok(Math.abs(moving.determinant() - 1) < 0.00001);
         distinct.add(moving.elements.join(','));
-        const {pivot,center,depth}=pieces[id];
-        travel.set(pivot,center,depth*.52).applyMatrix4(moving);
-        const x=travel.x-pivot,y=travel.y-center;
-        const radius=Math.hypot(x,y);
-        if (radius>300) {
+        const { pivot, center, depth } = pieces[id];
+        travel.set(pivot, center, depth * 0.52).applyMatrix4(moving);
+        const x = travel.x - pivot,
+          y = travel.y - center;
+        const radius = Math.hypot(x, y);
+        if (radius > 300) {
           if (!firstSpot.has(id)) {
-            assert.ok(y>=0,'Sheet '+id+' was launched from below at y='+y);
-            approaches.add(y>Math.abs(x) ? 'top' : x<0 ? 'left' : 'right');
-            firstSpot.set(id,[x/radius,y/radius]);
+            assert.ok(y >= 0, 'Sheet ' + id + ' was launched from below at y=' + y);
+            approaches.add(y > Math.abs(x) ? 'top' : x < 0 ? 'left' : 'right');
+            firstSpot.set(id, [x / radius, y / radius]);
           }
-          const [dx,dy]=firstSpot.get(id);
-          if(Math.abs(dx*y-dy*x)>.16*radius) curved.add(id);
+          const [dx, dy] = firstSpot.get(id);
+          if (Math.abs(dx * y - dy * x) > 0.16 * radius) curved.add(id);
         }
       }
-      if (frame===120) {
-        assert.equal(f,0);
-        assert.ok(moving.equals(identity),'Sheet missed its original position');
+      if (frame === 120) {
+        assert.equal(f, 0);
+        assert.ok(moving.equals(identity), 'Sheet missed its original position');
       }
     }
-    assert.equal(distinct.size,inFlight,'Moving sheets must not share a pose');
-    for (let k=0;k<submitted;k+=3) {
-      const id=ids[triangles[k]];
-      assert.equal(id,ids[triangles[k+1]],'A flying face spans multiple sheets');
-      assert.equal(id,ids[triangles[k+2]]);
-      if (poses[id*24+20]>0 && poses[id*24+20]<1) seen.add(id);
+    assert.equal(distinct.size, inFlight, 'Moving sheets must not share a pose');
+    for (let k = 0; k < submitted; k += 3) {
+      const id = ids[triangles[k]];
+      assert.equal(id, ids[triangles[k + 1]], 'A flying face spans multiple sheets');
+      assert.equal(id, ids[triangles[k + 2]]);
+      if (poses[id * 24 + 20] > 0 && poses[id * 24 + 20] < 1) seen.add(id);
     }
   }
-  assert.equal(seen.size,pieces.length,'Every independent sheet must fly on screen');
-  assert.deepEqual(approaches,new Set(['left','right','top']));
-  assert.equal(firstSpot.size,pieces.length);
-  assert.ok(curved.size>pieces.length*.8,'A gust must bend the path of the paper');
+  assert.equal(seen.size, pieces.length, 'Every independent sheet must fly on screen');
+  assert.deepEqual(approaches, new Set(['left', 'right', 'top']));
+  assert.equal(firstSpot.size, pieces.length);
+  assert.ok(curved.size > pieces.length * 0.8, 'A gust must bend the path of the paper');
   assembly.advance(0);
-  assert.deepEqual(first,poses,'First pose must match on every visit');
-  assembly.advance(.44);
+  assert.deepEqual(first, poses, 'First pose must match on every visit');
+  assembly.advance(0.44);
   assembly.settle();
-  assert.equal(model.drawRange.count,visible);
-  assert.deepEqual(model.index.array,resting,'An interrupted arrival restores every index, including hidden backs');
+  assert.equal(model.drawRange.count, visible);
+  assert.deepEqual(
+    model.index.array,
+    resting,
+    'An interrupted arrival restores every index, including hidden backs'
+  );
   // A pulled sheet is removed from the bound batch in its entirety.
-  const originalCount=new Uint32Array(pieces.length);
-  for(const v of resting.subarray(0,visible)) originalCount[ids[v]]++;
-  for(const s of pieces) {
+  const originalCount = new Uint32Array(pieces.length);
+  for (const v of resting.subarray(0, visible)) originalCount[ids[v]]++;
+  for (const s of pieces) {
     leaves.detach(s);
-    const submitted=model.index.array.subarray(0,model.drawRange.count);
-    assert.ok(!submitted.some(i=>ids[i]===s.id),'The original cut is still visible behind sheet '+s.id);
-    assert.equal(submitted.length,visible-originalCount[s.id]);
+    const submitted = model.index.array.subarray(0, model.drawRange.count);
+    assert.ok(
+      !submitted.some((i) => ids[i] === s.id),
+      'The original cut is still visible behind sheet ' + s.id
+    );
+    assert.equal(submitted.length, visible - originalCount[s.id]);
   }
   leaves.detach();
-  assert.deepEqual(model.index.array,resting);
-  console.log(compact?'Phone':'Desktop','arrival',seen.size,'independent sheets, peak triangles',peak);
+  assert.deepEqual(model.index.array, resting);
+  console.log(
+    compact ? 'Phone' : 'Desktop',
+    'arrival',
+    seen.size,
+    'independent sheets, peak triangles',
+    peak
+  );
   assembly.texture.dispose();
   leaves.dispose();
 
   for (const cut of bookmarks) {
-    const book=makeLeaves(table,compact,cut);
-    const {model, sheets:pieces, frontCount}=book;
+    const book = makeLeaves(table, compact, cut);
+    const { model, sheets: pieces, frontCount } = book;
     const { piece, position } = model.attributes;
     const indices = model.index.array;
     assert.deepEqual(position.array, reference, 'Every gathered fore-edge matches the homepage in 3D');
-    assert.equal(pieces.length, count+27+28+3+8);
-    const depths = pieces.map(() => [Infinity,-Infinity]);
-    for (let k=0;k<indices.length;k+=3) {
-      const a = indices[k], b = indices[k+1], c = indices[k+2];
+    assert.equal(pieces.length, count + 27 + 28 + 3 + 8);
+    const depths = pieces.map(() => [Infinity, -Infinity]);
+    for (let k = 0; k < indices.length; k += 3) {
+      const a = indices[k],
+        b = indices[k + 1],
+        c = indices[k + 2];
       const id = piece.getX(a);
       assert.equal(id, piece.getX(b), 'A triangle bridges two sheets');
       assert.equal(id, piece.getX(c), 'A triangle bridges two sheets');
-      const [lo,hi]=depths[id];
-      const z=position.getZ(a);
-      depths[id][0]=Math.min(lo,z);
-      depths[id][1]=Math.max(hi,z);
-      if (k<frontCount) {
+      const [lo, hi] = depths[id];
+      const z = position.getZ(a);
+      depths[id][0] = Math.min(lo, z);
+      depths[id][1] = Math.max(hi, z);
+      if (k < frontCount) {
         assert.equal(pieces[id].page, cut);
         assert.equal(pieces[id].kind, 1);
       }
     }
-    assert.ok(depths.every(([lo,hi])=>hi-lo>20),'All paper parts have depth');
-    const poses=makePoses(pieces,cut);
-    const matrices=poses.texture.image.data;
-    const start=matrices.slice();
-    poses.advance(.5);
-    const distinct=new Set();
+    assert.ok(
+      depths.every(([lo, hi]) => hi - lo > 20),
+      'All paper parts have depth'
+    );
+    const poses = makePoses(pieces, cut);
+    const matrices = poses.texture.image.data;
+    const start = matrices.slice();
+    poses.advance(0.5);
+    const distinct = new Set();
     for (const [i] of pieces.entries()) {
-      const m=new Matrix4().fromArray(matrices,i*16);
-      assert.ok(Math.abs(m.determinant()-1)<.00001,'Sheet rotation preserves volume');
+      const m = new Matrix4().fromArray(matrices, i * 16);
+      assert.ok(Math.abs(m.determinant() - 1) < 0.00001, 'Sheet rotation preserves volume');
       distinct.add(m.toArray().join(','));
     }
-    assert.equal(distinct.size,pieces.length,'Each sheet can move independently');
+    assert.equal(distinct.size, pieces.length, 'Each sheet can move independently');
     poses.advance(0);
-    assert.deepEqual(matrices,start);
-    console.log(compact?'Phone':'Desktop','cut',cut,'independent parts',distinct.size,
-      'triangles',indices.length/3,'submitted',model.drawRange.count/3);
+    assert.deepEqual(matrices, start);
+    console.log(
+      compact ? 'Phone' : 'Desktop',
+      'cut',
+      cut,
+      'independent parts',
+      distinct.size,
+      'triangles',
+      indices.length / 3,
+      'submitted',
+      model.drawRange.count / 3
+    );
     poses.texture.dispose();
     book.dispose();
   }
-
 }

@@ -10,6 +10,12 @@ import Contact from '../components/Contact.astro';
 ---
 <Page>
   <script is:inline slot="head">
+    // A network error can prevent the module from starting even with
+    // scripting enabled. Keep the static edition available in that case.
+    window.addEventListener('DOMContentLoaded', () => {
+      const area = document.querySelector('.opening:not([data-renderer]) .sculpture');
+      if (area) area.prepend(area.querySelector('template').content.cloneNode(true));
+    }, { once: true });
     // A native link and browser Back both land here. Consume only a
     // matching, recent measurement, including on a history-cache restore.
     window.addEventListener('pagereveal', event => {

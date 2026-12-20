@@ -39,31 +39,21 @@ npm test
 npm run preview
 ```
 
-The tests build the static site, start a temporary server and use Playwright with installed Google Chrome. Set `BROWSER_CHANNEL` to select another installed Chromium channel. The graphics tests require WebGL 2 and enable software rendering for the test process. Reports and test frames go into the ignored `.impeccable/review/` folder.
+The tests build the static site, start a temporary server and use Playwright with installed Google Chrome. Set `BROWSER_CHANNEL` to select another installed Chromium channel. The motion tests use WebGL 2. Set `SOFTWARE_GL=1` to force software rendering for that test process. Reports and test frames go into the ignored `.impeccable/review/` folder.
 
 Run `npm run build` for the static files alone. Set `SITE_URL` to the actual site origin before a public build to include canonical URLs and the social preview image. Publish only `dist/` at the domain root. Review the [CV](public/abraham-padua-cv.pdf), public links, submission statuses and current term before publishing. The design studies and review films stay outside the build.
 
-## Paper artwork
+## The paper brain
 
-The opening works from a still image with ordinary links. When motion is enabled, [opening.ts](src/scripts/opening.ts) checks visibility, data saving and WebGL support. [scene.ts](src/scripts/sculpture/scene.ts) handles the camera, scroll and page turns. [spread.ts](src/scripts/sculpture/spread.ts) places the folds for both rendering and picking. [leaf-motion.ts](src/scripts/sculpture/leaf-motion.ts) handles the local turn.
+[Open the Blender model](assets/sculpture/Paper-Brain.blend) · [Edit and export a sheet](assets/sculpture/README.md) · [Review the browser captures](docs/review/README.md)
 
-The homepage sends the live camera, open crease and light to the next document for an illustrated bookmark visit. [geometry.ts](src/scripts/sculpture/geometry.ts) builds the 126 main sheets, three bookmarks and eight flyleaves. Each gets an independent transform in [pieces.ts](src/scripts/sculpture/pieces.ts). [receive-paper.ts](src/scripts/receive-paper.ts) measures the illustration in its actual layout. [unfold.ts](src/scripts/sculpture/unfold.ts) uses GSAP to drive the curved surface in [unfold.vert](src/scripts/sculpture/unfold.vert). The upper film uses the same cat atlas in WebGL and CSS. Keep the first visible frame and cell width in [alignment.css](src/styles/alignment.css) in sync with the eight-pose sprite sheet.
+The 192 individual sheets comprise 126 across the cortex, 27 in the stem, 28 in the cerebellum, three printed bookmarks and eight flyleaves. [The mesh builder](src/scripts/sculpture/geometry.ts) constructs each two-sided surface from measured curves in `public/art/relief.bin`. Every sheet has its own grid of triangles, coordinates on the paper, identity and pivot. The resting surfaces share a vertex buffer and a single draw call.
 
-On a fresh homepage visit, [folds.ts](src/scripts/sculpture/folds.ts) splits the binding along valleys measured in the original paper plate. The 126 main folds, 27 stem leaves, 28 fan blades, three bookmarks and eight flyleaves give the shot 192 moving pieces. The front of each piece keeps the texture coordinates and depth of the original surface. Each exposed side tapers toward its own tips.
+On a fresh visit the first frame is black. A small moving crop of the orange tip bridges the time before WebGL starts. [The entrance](src/scripts/sculpture/arrival.ts) measures its live position. Airborne sheets flex along two axes as they arrive through the sides and top. The animation lasts 3.32 seconds and yields to a press, tap, key or scroll. Back, site links and direct links to a subject or section skip it.
 
-The first frame is black. The browser moves a small crop of the orange leaf in from above while loading the renderer. [Arrival timing](src/scripts/sculpture/arrival.ts) measures its position on the paint that hands the motion to WebGL. The 3D flight lasts 3.32 seconds. All sheets enter through the top, left or right edge. [Assembly](src/scripts/sculpture/assembly.ts) supplies each piece with its own pivot, wind direction and landing time. The [vertex shader](src/scripts/sculpture/assembly.vert) bends free edges in flight. Hidden backs leave the draw list as the sheets land. The same trimmed faces remain in the scene during hover and scroll. The 1,387 traced edge segments in `edges.bin` guide the local riffle. Several segments can belong to one sheet.
+- Move across a fold to riffle that stack. [The contact calculation](src/scripts/sculpture/leaf-motion.ts) follows the actual 3D edges in the current camera pose.
+- Drag a sheet to lift it. On a phone start horizontally so a vertical gesture can still scroll. The [picker](src/scripts/sculpture/sheet-interaction.ts) reads a single depth-tested pixel for the sheet number and pin location. That sheet leaves the batch, bends around the pin and springs back on release. A stationary hold stops drawing.
+- Tab to **Pull a sheet**. Press Space or Enter, use the arrow keys to move through nearby leaves and press Escape to put one back.
+- Click an orange insert or use its ordinary link. The next document receives the camera pose, opening and light. [The unroll](src/scripts/sculpture/unfold.vert) carries the print to the bounds measured in [the article](src/scripts/receive-paper.ts). The cat strip grows from three positions into the full visible upper row. The orange falls away before the rest of the page appears. A return with a visible print reverses the motion in browsers with cross-document view transitions.
 
-A fresh visit or reload plays the entrance. Back, links within the site, fragment and subject URLs, data saving and reduced motion skip it. Press, tap, scroll or use the keyboard to finish immediately.
-
-An illustrated bookmark opens into the article. For a link home or browser Back, the outgoing article saves the visible print bounds and film crop. The incoming page uses a cross-document view transition to fade the article around that print. The same surface rolls back into the selected stack, then the homepage text appears. Session data expires after five seconds and applies only to the exact destination. The browser owns navigation, focus and scroll restoration. Input cancels either direction and releases the temporary canvas. Unavailable storage or WebGL, reduced motion and data saving leave the document usable.
-
-The source plates and generated web assets are versioned. A normal build needs no image generation. If the paper plate changes, recalibrate the binding, boundaries and links, then rebuild the relief and traces.
-
-```sh
-node scripts/prepare-art.mjs
-node scripts/measure-paper.mjs
-node --experimental-strip-types scripts/measure-folds.mjs
-node scripts/trace-leaves.mjs --inspect
-```
-
-After changing the resting material or page geometry, run `node scripts/render-stills.mjs` with `TEST_URL` set to the dev server address Astro prints. It captures all three subjects for the fallback images. If the orange leaf or its starting pose changes, run `npm run build` and `node scripts/render-tip.mjs` to update the small leading crop from the actual shader. Rebuild and rerun the browser tests afterward.
+Normal WebGL startup requires no full-brain photograph. The illustrated cat strip uses the same small atlas as the article. Reduced motion, data saving, disabled scripting and unavailable WebGL have a static edition with the same links. Slow loading can also show this fallback until the renderer is ready.

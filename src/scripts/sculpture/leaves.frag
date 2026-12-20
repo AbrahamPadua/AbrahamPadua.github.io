@@ -4,6 +4,10 @@ uniform float uScroll;
 uniform vec2 uLight;
 varying vec4 vHull;
 varying vec3 vMaterial;
+varying float vFree;
+#ifdef HOME
+uniform bool uProbe;
+#endif
 varying vec4 vPage;
 varying vec3 vWorld;
 varying vec2 vShade;
@@ -42,6 +46,7 @@ vec3 inkOnPaper(vec3 color, vec2 paper, float index) {
 #ifdef UNFOLD
     if (index == uCut) v = vPrint.xy * .66667;
 #endif
+    v.y=mix(v.y,(t-.258)*1.385,vFree);
     float r = length(v);
     float aa = clamp(fwidth(r)*.65,.002,.016);
     float ink = (1.-smoothstep(.032-aa,.032+aa,r)) * smoothstep(.15,.43,uLift);
@@ -54,7 +59,7 @@ vec3 inkOnPaper(vec3 color, vec2 paper, float index) {
   }
   if (index == uChapters.z) {
     // Three contact prints, inked directly onto the curving orange leaf.
-    float y = (t - .321 + .12 * x) / .121;
+    float y = mix((t - .321 + .12 * x) / .121,(t-.279)/.226,vFree);
     float u = (x - .026) / .935 * 3.;
 #ifdef UNFOLD
     if (index == uCut) {
@@ -87,6 +92,7 @@ vec3 inkOnPaper(vec3 color, vec2 paper, float index) {
 #ifdef UNFOLD
     if (index == uCut) delta = vPrint.xy*.786;
 #endif
+    delta.y=mix(delta.y,(t-.232)*1.385,vFree);
     float r = length(delta);
     float deep = line(r,.125,.393,.006);
     float shine = abs(dot(normalize(delta+vec2(.001)),vec2(.35,-.935)));
@@ -115,8 +121,13 @@ void main() {
   vec3 normal = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
   float diffuse = max(0., dot(light, normal));
   vec3 color;
-  if (vPage.w > .5) {
-    bool gathered = vShade.y < .45;
+  bool insert=vPage.w>.5;
+#ifdef ASSEMBLY
+  // Other inserts arrive with their unprinted backs to the camera.
+  if (vFlight>0. && i!=uChapters.x) insert=false;
+#endif
+  if (insert) {
+    bool gathered = vShade.y < .45 && vFree<.02;
 #ifdef UNFOLD
     if (i == uCut && vPage.w < 1.5) {
       // Reveal the tucked foot continuously as it leaves the binding.
@@ -138,7 +149,8 @@ void main() {
       // Shade only the exposed width of this face. Its cut edge is
       // bright, the neighboring page casts a narrow warm contact shadow.
       float gap = (1.-d) / max(.03,vExposure);
-      float lit = .23+.64*(1.-smoothstep(.0,1.31,gap));
+      float lit = .34+.53*(1.-smoothstep(.0,1.31,gap));
+      lit += .12*diffuse*(1.-smoothstep(.27,1.,d));
 #ifdef UNFOLD
       float opened = .42 + .42*exp(-2.*(1.-d)) + .11*diffuse;
       lit = mix(lit,opened,smoothstep(.035,.4,uUnroll));
@@ -148,6 +160,7 @@ void main() {
       float tint = .92+.075*diffuse+.052*cos(t*11.+vPage.w)+fiber*.042;
       color = vec3(1.,.954,.907) * lit * tint * binding;
       color += vec3(.18,.18,.16) * edge;
+      color = mix(color,vec3(1.,.965,.925)*(.56+.33*abs(dot(normal,light))+.05*fiber),vFree);
     } else {
       vec3 stock = vec3(1.11,.381,.025);
 #ifdef UNFOLD
@@ -162,22 +175,23 @@ void main() {
       float rim = 1.-smoothstep(.0,.012,thickness);
 #ifdef UNFOLD
       if (i == uCut) {
-        float free = smoothstep(.0,.49,uUnroll);
+        float free = smoothstep(.0,.34,uUnroll);
         float angle = vRoll.x;
         // Light follows the cylindrical lip, including the shadow the
         // backward-facing edge casts on the paper just underneath it.
         float roll = .53 + .47*cos(angle) + .18*sin(angle);
         float stockOnly = i == uChapters.z && vPrint.x>=vPrint.z && vPrint.x<=vPrint.w &&
           vPrint.y>=0. && vPrint.y<=1. ? 0. : 1.;
-        roll += .06*vRoll.y + (.09*fiber + .028*pulp)*(1.-uWhite)*stockOnly;
+        roll += .57*vRoll.y + (.09*fiber + .028*pulp)*(1.-uWhite)*stockOnly;
         lightness = mix(lightness,roll,free);
         rim *= 1.-free;
       }
 #endif
+      lightness=mix(lightness,.81+.19*abs(dot(normal,light))+.068*fiber,vFree);
       color *= lightness;
       color += vec3(.22,.168,.105) * rim;
     }
-    color *= mix(.4, 1., smoothstep(0., .54, vShade.x));
+    color *= mix(.4, 1., smoothstep(0., .54, max(vShade.x,vFree)));
   } else {
     // Two scales of light. Sky and the large softbox fall on the curved
     // envelope of the stack. The cut edge, narrow opening and bent face of
@@ -185,26 +199,30 @@ void main() {
     vec3 shell=normalize(vHull.xyz);
     float key=dot(shell,light);
     float sky=smoothstep(.02,1.,vHull.w);
-    float lamp=clamp(.974-.00021*vWorld.x+.00013*vWorld.y,.744,1.04);
-    float lit=(.435+.62*smoothstep(-.86,.86,key))*(.24+.76*sky)*lamp;
+    float bounce=1.-smoothstep(-472.,-228.,vWorld.x);
+    float lamp=clamp(1.011-.00025*vWorld.x+.00014*vWorld.y,.78,1.135);
+    float lit=(.40+.687*smoothstep(-.84,.85,key))*(.215+.785*sky)*lamp;
+    lit+=bounce*(.13+.16*sky);
     float edge=1.-smoothstep(.0,1.6,d);
-    float slot=1./(1.+pow(max(.0,d)/21.,1.48));
+    float slot=1./(1.+pow(max(.0,d)/(24.+3.*bounce),1.76));
     float fibre=grain(floor(vMaterial.xy*vec2(438.,713.)));
     float tooth=grain(floor(vec2(vMaterial.x*203.+sin(vMaterial.y*511.),vMaterial.y*375.)));
     float fluff=fibre*.046+tooth*.022;
-    float side=.223+.735*slot+.043*diffuse;
+    float side=.19+.771*slot+.057*diffuse;
     if(vPage.w< -1.5) side*=.83+.23*slot;
     float value=lit*side+edge*(.22-.12*lit)+fluff;
     value*=1.-vShade.x*.31;
     value+=.065*vShade.y*slot;
-    float opened=0.;
-#ifdef UNFOLD
-    opened=.56*smoothstep(.03,.51,uUnroll);
-#endif
+    float opened=vFree;
 #ifdef ASSEMBLY
-    opened=smoothstep(.0,.35,vFlight);
+    opened=max(opened,smoothstep(.003,.235,vFlight));
 #endif
-    float loose=.54+.32*abs(dot(shell,light))+.073*shell.z+fluff;
+    vec3 face=shell.z<0. ? -shell : shell;
+    vec3 plane=normalize(mix(face,normal,.14));
+    float sun=dot(plane,normalize(vec3(-.68,.77,.64)));
+    float loose=.52+.423*smoothstep(-.61,.94,sun)+.045*face.z+.71*fluff;
+    loose-=.045*smoothstep(.5,1.,vMaterial.y);
+    loose+=.015*sin(9.7*vMaterial.x+5.8*vMaterial.y);
     vec2 margin=min(vMaterial.xy,1.-vMaterial.xy)*vec2(435.,650.);
     float rim=1.-smoothstep(.14,1.8,min(margin.x,margin.y));
     value=mix(value,loose+.15*rim,opened);
@@ -213,7 +231,7 @@ void main() {
     color=value-vec3(.0,warmth,1.94*warmth);
     // An inactive bookmark is visible only in the crease of the page
     // immediately before it. Its printed leaf opens from that same line.
-    if (uMarkers>.001 && vPage.w>-.5) {
+    if (uMarkers>.001 && vPage.w>-.5 && vFree<.01) {
       vec3 mark=1.-step(vec3(.2),abs(uChapters-(i+1.)));
       float ink=dot(mark,1.-uOpen)*uMarkers*(1.-smoothstep(3.,9.,d));
       ink*=smoothstep(.045,.085,t)*(1.-smoothstep(.275,.38,t));
@@ -225,4 +243,7 @@ void main() {
   color *= 1. - shadow*vec3(.94,1.,1.04);
 #endif
   gl_FragColor = vec4(color, 1.);
+#ifdef HOME
+  if(uProbe) gl_FragColor=vec4((vMaterial.z+1.)/255.,vMaterial.xy,1.);
+#endif
 }

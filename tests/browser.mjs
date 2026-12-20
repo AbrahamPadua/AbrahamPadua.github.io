@@ -320,6 +320,41 @@ test('the resting brain leaves room for all three links at short screen heights'
   }
 });
 
+test('a slow first draw leaves the moving tip in charge and never starts a late flight', async t=>{
+  const p=await tab(t,'/',motion,chrome,async page=>{
+    await pauseEntry(page);
+    await page.addInitScript(()=>{
+      const gl=WebGL2RenderingContext.prototype;
+      const check=gl.clientWaitSync;
+      window.holdFrame=true;
+      window.pendingDraws=0;
+      gl.clientWaitSync=function(...args) {
+        if (window.holdFrame) {
+          window.pendingDraws++;
+          return this.TIMEOUT_EXPIRED;
+        }
+        return check.apply(this,args);
+      };
+    });
+  });
+  for (let i=0;i<140 && !(await p.evaluate(()=>window.pendingDraws));i++) {
+    await p.clock.runFor(10);
+    await p.waitForTimeout(90);
+  }
+  assert.ok(await p.evaluate(()=>window.pendingDraws>0),'No fence before handoff');
+  assert.equal(await attr(p,'html','data-assembly'),'waiting');
+  await visible(p,'.arrival-tip');
+  assert.equal(await p.locator('.sculpture canvas').isVisible(),false);
+  await p.clock.runFor(3500);
+  assert.equal(await attr(p,'html','data-assembly'),null);
+  await visible(p,'[data-renderer=still] picture');
+  assert.equal(await p.locator('.introduction').evaluate(el=>getComputedStyle(el).opacity),'1');
+  await p.evaluate(()=>{window.holdFrame=false;});
+  await firstDraw(p);
+  assert.equal(await attr(p,'html','data-assembly'),null);
+  assert.equal(await p.locator('.sculpture picture').count(),0);
+});
+
 test('a slow geometry fetch keeps navigation available and yields to the still',async t=>{
   let release;
   const gate=new Promise(resolve=>{release=resolve;});

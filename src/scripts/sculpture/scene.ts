@@ -199,10 +199,13 @@ export async function mount(
       return;
     }
     if (canvas.hidden) {
-      // Shader compilation can span frames. Sample the compositor again
-      // after compilation and reveal the mesh on that same paint.
+      // The first draw only queues shader compilation on some drivers.
+      // Keep the moving tip on the compositor until the GPU has actually
+      // finished that frame, then measure its new position at handoff.
       if (arrival?.active && !primed) {
         primed = true;
+        queue = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        context.flush();
         request();
         return;
       }
@@ -219,6 +222,12 @@ export async function mount(
   }
   function settle() {
     if (disposed || failed || context.isContextLost()) return;
+    // A skip while the driver starts has already shown the static
+    // sculpture. Leave it visible until the first draw is ready.
+    if (canvas.hidden && queue) {
+      resize();
+      return;
+    }
     if (queue) {
       context.deleteSync(queue);
       queue = null;
@@ -273,7 +282,9 @@ export async function mount(
       for (const key of ['x', 'y', 'w', 'h']) canvas.style.removeProperty('--stage-' + key);
     }
     if (canvas.width !== nx || canvas.height !== ny) {
-      if (queue) {
+      // A size change invalidates a visible frame. The hidden frame's
+      // fence guards shader startup independently of the buffer size.
+      if (queue && !canvas.hidden) {
         context.deleteSync(queue);
         queue = null;
       }

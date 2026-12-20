@@ -43,7 +43,7 @@ try {
       requestAnimationFrame(sample);
     });
     await page.goto(base + '/');
-    await page.waitForFunction(() => document.querySelector('.opening[data-renderer]') &&
+    await page.waitForFunction(() => document.querySelector('.opening:is([data-renderer="three"],[data-renderer="still"])') &&
       !document.documentElement.hasAttribute('data-assembly'));
     await page.waitForTimeout(250);
     const { draws, ticks, waiting, start, end, renderer, paint } = await page.evaluate(() => ({

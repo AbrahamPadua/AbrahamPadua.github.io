@@ -68,12 +68,19 @@ import Contact from '../components/Contact.astro';
       const timeout = setTimeout(() => {
         if (!document.querySelector('.opening[data-renderer]')) stop();
       }, 1650);
+      // Never strand the tip at the end of its 3.6 second travel while
+      // the graphics driver compiles the first frame. The links and
+      // settled still remain available if the driver takes longer.
+      const handoff = setTimeout(() => {
+        if (root.dataset.assembly === 'waiting') stop();
+      }, 3500);
       for (const event of ['keydown','pointerdown','wheel','touchstart','focusin','pagehide']) {
         window.addEventListener(event,stop,{capture:true,passive:true,signal:entry.signal});
       }
       window.addEventListener('scroll', () => { if (scrollY) stop(); }, {passive:true,signal:entry.signal});
       entry.signal.addEventListener('abort', () => {
         clearTimeout(timeout);
+        clearTimeout(handoff);
         delete root.dataset.assembly;
         delete window.paperEntry;
       }, {once:true});

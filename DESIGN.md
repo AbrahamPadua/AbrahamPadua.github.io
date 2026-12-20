@@ -14,6 +14,10 @@ Set the name in Geist semibold, navigation and body in Geist regular. Use Newsre
 
 Black #000000 holds the sculpture. Warm paper #F5F4F0 and ink #111111 carry the archive. The bookmark, underlines and active controls on black use #FF4D00. For small orange text on paper use #B63800. An underline, shape or word also communicates the selection.
 
+## Paper finish
+
+Use the [earlier paper study](assets/plates/brain.webp) to judge the light. Aim for warm, uncoated stock. Give the face of a sheet a wide, soft highlight and the cut edge a narrower one that changes with its angle. Leave a little grain in the brightest ridges. Keep the grain on the sheet as it turns. Let light reflected off a neighbor soften the shadow in a fold. That extra light falls away when the leaf is pulled free.
+
 ## Reading and motion
 
 Start a fresh visit on black. Let the tip of the orange bookmark cross the top edge immediately. Two banks of sheets enter from opposite sides in pairs, followed by the taller arcs from above. Give each cut edge a separate path and let the free end bow behind it. Bring the stem in from the left and the lower fan from the right. No sheet comes from below. Keep the ivory highlights, warm shadows and orange ink of the bound sculpture.

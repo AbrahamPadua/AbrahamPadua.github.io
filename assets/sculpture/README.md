@@ -17,6 +17,12 @@ Blender shows the folded form, two cameras, the paper material and studio lights
 | 182–186 | Music and four flyleaves |
 | 187–191 | Visual attention and four flyleaves |
 
+## Inspect the paper
+
+Use F12 for the lit front view. The saved Three quarters camera shows the distance between the leading and trailing edges. The uncoated stock uses a Principled BSDF with roughness 0.78 and Specular IOR Level 0.19. The shader mixes in 11.5% translucent paper to soften the light along a rim.
+
+The browser computes the reflected light, tooth and ink in [leaves.frag](../../src/scripts/sculpture/leaves.frag). Blender material changes stay in the studio file. When changing the finish, compare the open face, the narrow cut and the shadow below it against the [reference](../plates/brain.webp) at desktop width and in the phone crop. Regenerate the stills below after a web material change.
+
 ## Change a contour
 
 1. Work on a copy. Choose the **Bound** shape key and edit the **Fore-edge** vertex group with proportional editing. The **Back** row sets the return depth. Leave at least eight model units (8 mm) between front and back.

@@ -1,74 +1,111 @@
-# Paper Brain review
+# Abraham Padua · Paper Brain
 
-[Watch the entrance on desktop](paper-assembly.mp4) · [Watch the entrance on a phone](paper-assembly-phone.mp4) · [Return from Visual Attention](paper-return.mp4)
+[Compare the finish](finish.png) · [Pull three sheets out](paper-pull.mp4) · [Open Visual attention](paper-attention.mp4) · [Fold the strip back in](paper-return.mp4) · [Edit the model in Blender](../../assets/sculpture/Paper-Brain.blend)
 
-The four-second entrance clips start on black. The orange tip crosses the top edge first. Loose sheets sweep in from the left, right and above. The stem arrives from the left and the lower fan from the right. The camera lands in the normal desktop or phone layout. Pressing a key, tapping or scrolling finishes the motion immediately.
+Drag the edge of a white sheet, hold it by one corner, then change direction. The far edge lags behind. Release it to see the sheet return to its fold. On a touch screen, start horizontally. With a keyboard, tab to **Pull a sheet**, press Space, choose a nearby sheet with an arrow key and press Escape to put it back.
 
-The return clip follows the upper cat strip from the article back to the Visual Attention bookmark. The words and lower strip fade first. The page turns orange behind the print, curls inward and takes its place in the brain before the homepage lettering appears.
+Click an orange bookmark to follow it to its page. Hovering opens a preview. Leaving the area restores the selected entry. In Visual attention, three printed poses expand to fill the first strip of eight on desktop before the paper turns white and the rest of the article appears.
 
-### Earlier interaction studies
+## Motion in Chrome
 
-[Local riffle, 10 seconds](paper-detail.mp4) · [Hover and open, 22 seconds](paper-motion.mp4) · [Jump to the cat](paper-motion.mp4#t=15.5) · [Touch, 7 seconds](paper-phone.mp4) · [Traced folds](traced-edges.png)
+| Interaction | Capture |
+| --- | --- |
+| First visit | [Desktop](paper-assembly.mp4) · [Portrait phone](paper-assembly-phone.mp4) |
+| Individual leaves | [Drag and release](paper-pull.mp4) · [Local riffle at detail scale](paper-detail.mp4) |
+| Printed sheets | [Audiosweep](paper-audiosweep.mp4) · [Music](paper-music.mp4) · [Visual attention](paper-attention.mp4) |
+| Browsing | [Move between bookmarks and align the cat](paper-motion.mp4) · [Touch and swipe](paper-phone.mp4) |
+| Return home | [Visual attention](paper-return.mp4) |
 
-These clips predate the new entrance and show the interactions after arrival in Chrome. The close-up follows the pointer across the fan, the fold above it and the stem. The wider view crosses the margins and the fan, then opens and dismisses Music and Audiosweep. At 17 seconds the Visual attention bookmark opens. The cat’s leap unrolls into the upper strip. Once the paper turns white, the rest of the article fades in and the pointer drags the lower strip into alignment. The phone clip follows a touch from the subject name to the bookmark, then swipes the lower strip.
+The [capture script](../../tests/record.mjs) runs the production build in installed Google Chrome. It steps the browser clock to sample 30 frames per second and draws a small pointer for the desktop recordings. These clips show the intended timing. They cannot measure a visitor’s frame rate.
 
-The interaction studies include a pointer on desktop. The recorder uses Chrome with software WebGL. It advances Chrome’s clock in steps and samples the rendered page at 30 frames per second. The recordings show the intended timing. They cannot measure performance on a reader’s device.
+## Visual checks
 
-## Design comparison
-
-| Screen | Selected concept | Browser capture |
+| Screen | Approved study | Chrome |
 | --- | --- | --- |
-| Opening, desktop | [Design E](../../discovery/concepts/name-only/E-Paper-brain-footnote.png) | [1586 × 992](home-desktop.png) |
-| Opening, phone | [Close crop](../../discovery/concepts/name-only/E-Paper-brain-mobile.png) | [390 × 844](home-phone.png) |
-| Visual attention, desktop | [Film strips](../../discovery/concepts/name-only/E-Paper-brain-visual-attention.png) | [1586 × 992](attention-desktop.png) |
-| Visual attention, phone | [Three frames](../../discovery/concepts/name-only/E-Paper-brain-visual-attention-mobile.png) | [390 × 844](attention-phone.png) |
+| Opening | [Design E](../../discovery/concepts/name-only/E-Paper-brain-footnote.png) | [1586 × 992](home-desktop.png) |
+| Opening on a phone | [Close crop](../../discovery/concepts/name-only/E-Paper-brain-mobile.png) | [390 × 844](home-phone.png) |
+| Open bookmark | [Contact strip](../../discovery/concepts/name-only/E-Paper-brain-open.png) | [Three poses](attention-bookmark.png) |
+| Visual attention | [Two strips](../../discovery/concepts/name-only/E-Paper-brain-visual-attention.png) | [1586 × 992](attention-desktop.png) |
+| Visual attention on a phone | [Mobile study](../../discovery/concepts/name-only/E-Paper-brain-visual-attention-mobile.png) | [390 × 844](attention-phone.png) |
 
-The first browser pass compared the opening and interior layouts against Design E. The second checked the moving paper at a fixed camera position. I then checked the curls, shadows and printed figures at a series of fixed times through each opening. For the entrance I compared the moving tip immediately before and after WebGL took over and the gathered sculpture to a direct visit to Audiosweep on the homepage. The screenshot tests check the hue of the orange ink and the warmth of the stock at comparable brightness. On the phone, the upper strip starts at the third frame to keep the three poses on the bookmark in view.
+The Blender renders show the [front](blender-front.png) and [three-quarter view](blender-side.png) under studio lights. Open the [model guide](../../assets/sculpture/README.md) for sheet numbers, shape keys and export instructions. Chrome uses the exported contours, its own lighting and the printed illustrations.
 
 ## Five changes after inspection
 
-1. **Fold direction.** A uniform wave crossed the lower fan at the wrong angle. The sculpture now uses 1,387 traced edge segments with 31,298 measured points. Each segment has its own contact point and turn timing. The [trace](traced-edges.png) shows the main stack in white, the fan in orange and the stem in blue-green. A visible sheet can have several segments where folds obscure each other.
-2. **Movement.** The first entrance prototype used even strips. The new cuts follow the valleys in the original plate. Once the sheets settle, a touch opens a small group of folds. The hinge stays seated. Smoothing the edge near the silhouette and preserving the darkest shadows removed streaks and pinholes. Compare the [resting fan](fan-rest.png) and [lifted edges](fan-turn.png).
-3. **Hit detection.** Music moved the fan far enough for one touch to miss. Rendering and picking now share the page positions, including the camera angle. The illustrated bookmarks open on a short pause and keep their links reachable as the picture changes. The phone crop follows the same subject in both renderers.
-4. **Reading and typography.** Adjusted the name, navigation spacing and phone line breaks against the selected layouts. The chapter controls now appear above the entry. On small screens there is room for both arrows and the current step.
-5. **Access to content.** Repaired the shelf’s accessible names and reading-page contrast. Subject links, full course listings, book links and ordinary cross-references remain available without JavaScript. Reduced motion uses stills of the same sculpture.
+1. **Depth.** Blender now holds 192 separate numbered meshes. The WebGL renderer builds 192 indexed surfaces and batches them while bound. The depth test identifies the actual leaf and point under the pointer. Dragging removes that one object from the batch.
+2. **Edges.** The lower fan initially looked like parallel slats. The 28 sheets now gather along a recessed crease. Compare the [resting fan](fan-rest.png) and [opened cut](fan-turn.png). Only the sheets around the contact separate.
+3. **Paper.** Pale faces lost their grain under direct light, and the close crop looked too dark. A broader highlight, warm reflected light between sheets and fibre detail anchored to the surface keep the stock consistent through a turn. The [earlier picture](../../assets/plates/brain.webp) is a test reference outside the public site.
+4. **Bookmarks.** Neighboring sheets could cross the foot of the orange Audiosweep page. The cut now follows the depth of the binding through the tip. The printed strip and bookmark share material coordinates as the sheet bends.
+5. **Timing.** The first frame is black. The moving tip uses a small crop of the orange sheet while WebGL starts. The full sculpture assembles from the sides and above. Entering an article and returning both use the bookmark’s position and print, with the typography held back until the paper settles.
 
-## Checks
+## Light on the cut edge
 
-The December 19, 2026 review used Chrome 158.0.8127.108. The production build contains 12 content pages and a custom error page. A separate check on December 17 covered canonical URLs and social images with a temporary origin. The current build omits an origin. The error page has a noindex directive and no canonical URL.
+[Compare the picture with a fresh Chrome render at the same size](finish.png). Look for a broad band of light as a page bends and the thin highlight on its cut edge. In the lower pair, one source pixel occupies one image pixel.
 
-- `npm run check` checks the Astro and TypeScript sources. `npm test` builds the site and runs the Chrome interaction, paper and accessibility suites.
-- The 32 [browser interaction tests](../../tests/browser.mjs) cover keyboard access, touch, native scrolling, URLs, browser history, motion changes, WebGL context loss, idle rendering, data saving, filters, the three library views, the four trails, illustration controls, audio state and contact.
-- Desktop and phone captures start with a black frame. In both recordings the orange tip enters on frame two at 30 fps. In the SwiftShader check at 420 ms the mean grayscale change as the moving tip passed to WebGL was 0.010 on desktop and 0.017 on phone (0–255 scale). The settled brain matched a direct visit to the same bookmark to three decimal places in both crops. Each comparison resizes the image to 180 px wide.
-- [Geometry checks](../../tests/geometry.mjs) sample 121 poses on each mesh. The entrance separates 126 main folds, 27 stem leaves, 28 blades in the lower fan, three bookmarks and eight flyleaves. The tests check that each of the 192 pieces has a connected surface, travels independently and returns to its resting position. The first measured positions cover the left, top and right. All 192 start at or above the height of their binding pivot. The tests also check coverage in each original binding cell. The largest absolute error in normalized cell area was below 0.000005.
-- The return tests read the live shader on all three subjects. They check the original illustration bounds, the mobile crop, the orange and white phases, the return of the neighboring sheets and the final closed position. Additional checks cover the homepage name link, Back, Escape and reduced motion. A forced SwiftShader pass exposed orange flecks in the returning film. The fragment shader now recovers the integer sheet ID before applying the ink. The return test samples the strip for gaps with both renderers.
-- The three transitions into articles retain the 137-piece binding, with the stem and fan moving with the adjacent main sheets. Tests check depth, separate transforms and the positions of the gathered edges on desktop and phone.
-- [Paper checks](../../tests/edges.mjs) hold the camera still. They compare the image at rest with ten separate presses and check that the image returns to its starting state after each release. A pixel counts as changed when its grayscale value differs by six or more on a 0–255 scale. Boundary checks sample the adjacent stack within the gesture radius.
-- In the 1586 × 992 fixed-camera test, the furthest changed pixel was 62–72 CSS pixels from the contact point across ten presses. No sampled pixel changed across either stack boundary. All ten releases restored the starting grayscale image exactly.
-- [Edge measurements](../../tests/ridges.mjs) locate the two bright crests on either side of the touch. The gap widened from 16 to 31 capture pixels in the fan, 13 to 27 above it, 13 to 24 in the stem and 15 to 27 in the central fold. The captures use 1.5 device pixels per CSS pixel.
-- [Audiosweep checks](../../tests/ink.mjs) read the same frame immediately before and after each local riffle. Across 33 draws and 607,279 orange samples, no pale paper crossed the bookmark.
-- [Chapter checks](../../tests/chapters.mjs) measure the paper silhouette at 1440 × 900. The local riffle shader starts compiling during idle time. These checks measure the silhouette after the last draw. Moving across the margins shifted its center by 29.4 CSS pixels. Moving between two unlinked folds shifted it by 2.2 pixels. In the software-rendered run all 3,848 sampled orange points hit the right link (1,242 on Audiosweep, 1,086 on Music and 1,520 on Visual attention). The test samples every pixel at the narrow end of the cat bookmark. The checks also exercise dismissal, deliberate selections, quick passes, clicks and Back.
-- [Unfolding checks](../../tests/page-turn.mjs) read the live WebGL output at both ends of the color change. All four corners must be covered, every visible pose must contain ink, and the page must stay hidden until the paper has changed color. The tests compare the flattened cat poses against the upper strip in the finished page. Separate visits exercise delayed CSS, stalled geometry, interrupted motion, a real resize, a duplicate resize event, blocked storage, reduced motion and history navigation.
-- The cat comparison samples every third CSS pixel across the upper strip, excluding the outer margin and the orange playhead. The largest mean absolute difference for any one pose was 1.22 at 1440 × 900, 1.61 at 820 × 1180 and 1.56 at 390 × 844, measured in the green channel on a 0–255 scale. The three layouts show eight, four and three poses respectively.
-- [Page checks](../../tests/audit.mjs) inspect 13 built pages and nine views with an active trail at 12 widths from 320 to 1920 px. They also check internal links, IDs, imagery and metadata. Automated axe checks run at 390 and 1440 px.
-- `python -B tests/reading_history.py` checks synthetic data and privacy safeguards. Actual Amazon exports have yet to be supplied.
+The [browser test](../../tests/browser.mjs) samples matching crops of the picture and the live sculpture, excluding the black background and orange ink. The numbers are the 10th, 50th and 95th percentiles of the green channel on a 0–255 scale. They describe the distribution of light on the paper. The contours and folds differ from the photograph.
 
-## Loading and limits
+| Crop | Earlier picture | Chrome with software WebGL |
+| --- | --- | --- |
+| Desktop | 42 / 122 / 220 | 45 / 122 / 217 |
+| Phone | 45 / 140 / 224 | 47 / 132 / 221 |
 
-The browser handles navigation through [cross-document view transitions](https://developer.chrome.com/docs/web-platform/view-transitions/cross-document). On `pageswap`, the homepage saves the camera position, selected crease, light and scroll state. The next document measures the printed figure in its actual layout and rebuilds the 3D scene with that pose. The browser holds the outgoing view until the renderer is ready. The surrounding leaves turn outwards and the chosen sheet opens over 1.12 seconds. Its color changes over 360 ms. The final 560 ms bring in the masthead, text and controls.
+The phone crop has slightly darker midtones. At full size, the earlier picture measures 42 / 123 / 221 and the new WebGL render measures 42 / 123 / 224 on this machine. The bright areas retain fine texture in both views. The test also checks the color of the loose pages against the bound stack during flight. When WebGL starts on time, the sculpture draws entirely from its 3D surfaces. For reduced motion, data saving or a missing renderer, a still taken from the same model keeps all three links available.
 
-On return, the article supplies the print bounds and the number of visible film frames. The article recedes over 240 ms. The sheet takes 260 ms to recover its orange color, then folds back over 960 ms. The homepage text fades in over 380 ms. Returns to a saved reading position or from an entry without visible artwork use a short native dissolve.
+## Where the paper moves
 
-Input dismisses the effect immediately. The homepage gives the initial script and the paper asset requests separate 1.65-second deadlines. Creating the GPU context is outside those download timers. Opening an article has a two-second setup budget and returning home has 1.8 seconds. Visitors who prefer reduced motion or lack the required APIs can navigate normally.
+- [Geometry](../../tests/geometry.mjs) checks each sheet’s grip, front and back, pose and identity on desktop and phone. The model has 126 sheets in the main stack, 27 in the stem, 28 in the lower fan, three illustrated inserts and eight flyleaves. The browser reconstructs them from 379,784 bytes of contours and lighting data.
+- [Pulling](../../tests/pull.mjs) tests eight desktop grips, including adjacent white cuts and all three printed sheets, plus a horizontal touch drag. The checks track the pin on the sheet during bending, a stationary hold, keyboard selection, cancellation and the spring on release. A stationary finger opens a fold without adding sideways velocity.
+- [Presses](../../tests/edges.mjs) at ten locations keep the camera still. The farthest changed pixel was 72–84 CSS pixels from the contact using a six-level grayscale threshold. No changes crossed the sampled stack boundaries. Each release restored the initial grayscale image exactly.
+- [Ridge checks](../../tests/ridges.mjs) locate the two actual edges on either side of the finger. The gaps widened from 20 to 34 pixels in the fan, 13 to 23 just above it, 15 to 29 on the stem and 13 to 23 across a central fold. The captures use 1.5 device pixels per CSS pixel.
+- [Ink checks](../../tests/ink.mjs) read each frame twice, once with the local bend disabled and once with it enabled. The narrow orange edge shares pixels with two neighboring white leaves, which stay seated while the preview closes. There was no increase in the blue channel at any of the 5,954,394 sampled orange pixels across 281 draws. A white sheet moving over the ink would raise this channel.
+- [Bookmark checks](../../tests/chapters.mjs) test pointer travel, dismissal, short passes, all three click targets and Back. The center of the sculpture traveled 31.6 CSS pixels between the left and right margins and 2.2 pixels between two ordinary folds. All 3,641 sampled points hit their intended link.
+- [Print checks](../../tests/page-turn.mjs) compare each pose in the unrolled strip with the subsequent live article. The largest mean absolute difference across individual poses was 1.21 out of 255 for the eight desktop frames, 1.62 for the four tablet frames and 1.53 for the three phone frames. This samples every third CSS pixel in the green channel, excluding the playhead and outer edge.
 
-The desktop still is 206,082 bytes. The optional renderer, scene and motion scripts total 696,018 bytes before compression and 202,460 bytes when individually gzipped. The additional unfolding module is 11,914 bytes, or 5,383 gzipped.
+## Opening a bookmark
 
-The two textures and three measurement files add 616,362 bytes before compression. Each interactive homepage visit uses the same 123,198-byte fold measurements so the 192 cuts line up on fresh visits, direct links and returns. The leading tip is a 5,652-byte WebP crop of the WebGL leaf, inlined in the homepage stylesheet. These are local file sizes. Actual transfer sizes and frame times depend on hosting and hardware. The browser checks observed no 3D fetches in reduced motion or data-saving mode and no continuing draw calls after the scene settled or left the screen.
+A cross-document transition carries the current camera, light, fold and print to the new document. The article measures its actual illustration and reconstructs the selected sheet at the saved pose. The print unwinds on that surface for 1.48 seconds. The paper changes from orange to warm white over 360 ms. The lettering and controls fade in over the next 560 ms.
 
-In a normal-clock Chrome run, both cold load and reload played the full flight. The median interval between submitted WebGL draws was 33 ms for the incoming sheets and 17 ms for the return. The first tip moves on the compositor before those draws. The homepage defers initialization of its interactive renderer while the temporary return renderer is active. These timings describe one local run.
+Returning from the article reverses the sequence. If the figure has scrolled out of view, a short dissolve preserves the reading position. A key, press or scroll dismisses the motion. Slow loads, disabled scripts and browsers without the transition APIs retain normal links.
 
-The browser checks use installed Chrome with WebGL and emulated touch. The final checks used SwiftShader after the default Chrome process stalled. The interaction suite passed 31 of 32 checks together. The tablet check and the separate Audiosweep ink check passed on rerun after switching to a controlled animation clock for framebuffer sampling. Native phone GPUs, Safari, Firefox, screen-reader use and the audible character of the sound example still need direct evaluation. There was no deployment test.
+On slow hardware the animated canvas can temporarily lose resolution while it moves. Both endpoints keep the original resolution. One [regression check](../../tests/browser.mjs) advances the browser clock in 680 ms jumps to verify that the white fade remains visible and the article still opens.
 
-## Reproduce the captures
+## Timing and limits
 
-After a production build, run `node tests/record.mjs --arrival` with FFmpeg on the path. Add `--phone` to record the portrait entrance. Run `node tests/record.mjs --return` for the journey back. Set `SOFTWARE_GL=1` to force SwiftShader when recording or running the browser interaction tests. The recordings sample Chrome at 30 frames per second with a controlled clock. The entrance clips allow 200 ms of tip travel before handoff. Actual startup time depends on the device. Omit `--arrival` to start on the gathered brain and record the interactions. Use `--detail` for the close-up. For a still, use `node tests/screens.mjs home / 1586x992 390x844` against the local dev server. Set `TEST_URL` to the address Astro prints. Set `THREE=1` to wait for the assembly to finish. The capture tools write to `.impeccable/review/`. Only reviewed examples are copied here.
+The first frame is black. The 132 × 410 px moving tip is a 5,610-byte crop from the orange sheet. It crosses the top on the compositor while the browser prepares WebGL. The [opening](../../src/scripts/sculpture/scene.ts) now waits for the graphics driver to finish the first hidden frame. The tip’s current position determines where the sheet starts. After 3.5 seconds of waiting, the visitor sees the page with the rendered still. When the driver recovers, the interactive sculpture replaces the still without replaying the entrance.
+
+A [real-time measurement](../../tests/timing.mjs) in installed Chrome on Intel Iris Xe recorded a 3.33 s repeat desktop entrance with 199 submitted draws and a median interval of 16.7 ms. The simulated 390 × 844 phone took 3.60 s with a 455 ms gap on one run. A cold desktop visit used the fallback and reached the interactive sculpture. One earlier cold start stalled for 8.34 seconds between the first two draws. These timings vary with the driver and machine load. The clips use a controlled clock.
+
+The browser tests check the empty frame, tip handoff, stationary state, offscreen pause, context loss, input during assembly, reduced motion, data saving, no WebGL, disabled scripting, navigation, keyboard operation and touch. At the end of the flight, the sampled grayscale difference from a direct visit was 0.000 on desktop and phone.
+
+## Verification
+
+- Astro reported zero errors, warnings or hints in 46 files. The production build generated 13 pages.
+- Chrome 158.0.8127.108 ran through Playwright. The full run used SwiftShader for reproducibility. All 36 browser tests passed, followed by the geometry, interaction and page audits. Hardware runs also exercised the entrance, pulling, local motion, bookmarks and navigation. A separate first-draw test forced the driver to remain busy through the fallback deadline.
+- The [site audit](../../tests/audit.mjs) covered 13 routes, nine trail variants, 12 widths from 320 to 1920 px and 57 internal links. Automated axe checks ran at 390 and 1440 px. The audit reported zero issues.
+- Blender 5.3.1 reopened the saved file. Exporting the contours again reproduced the same web data. The browser never needs the studio file.
+- Three reading-history tests used synthetic records. Actual Audible and Kindle exports are still pending.
+- Phone and tablet tests used emulation. Physical phones, Safari, Firefox, assistive technology and a production host remain unverified.
+
+## Reproduce
+
+From the project root, use Node 22.12 or later, Google Chrome and FFmpeg. The tests start a temporary server. Set the environment variable `SOFTWARE_GL=1` to test with SwiftShader. Leave it unset for the normal graphics path. The recordings go to the ignored `.impeccable/review/` directory. Keep the reviewed files under `docs/review/` outside the published build.
+
+```sh
+npm run check
+npm test
+node tests/compare-paper.mjs
+node tests/timing.mjs
+python -B tests/reading_history.py
+node tests/record.mjs --arrival
+node tests/record.mjs --arrival --phone
+node tests/record.mjs --pull
+node tests/record.mjs --bookmark=audiosweep
+node tests/record.mjs --bookmark=music
+node tests/record.mjs --bookmark=attention
+node tests/record.mjs --return
+node tests/record.mjs --detail
+node tests/record.mjs --phone
+node tests/record.mjs
+```
+
+[Traced edges](traced-edges.png) documents the original picture study. The mesh uses the [Blender profiles](../../public/art/relief.bin).

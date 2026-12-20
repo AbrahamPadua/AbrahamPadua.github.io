@@ -115,6 +115,44 @@ async function stock(png) {
   assert.ok(ink>150 && paper>500,'Missing orange bookmark or loose paper');
   return {orange:orange/ink,warmth:warmth/paper};
 }
+// Compare tonal ranges in the same camera crop. The real cuts have
+// different outlines from the original study, so avoid aligning pixels.
+async function comparePaper(t, label, screen, clip, box) {
+  const file='assets/plates/brain'+(label==='phone'?'-small':'')+'.webp';
+  const {width,height}=await sharp(file).metadata();
+  const left=Math.max(0,Math.round((clip.x-box.x)*width/box.width));
+  const top=Math.max(0,Math.round((clip.y-box.y)*height/box.height));
+  const reference=await sharp(file).extract({
+    left,top,width:Math.min(width-left,Math.round(clip.width*width/box.width)),
+    height:Math.min(height-top,Math.round(clip.height*height/box.height)),
+  }).resize(clip.width,clip.height,{fit:'fill'}).png().toBuffer();
+  const sample=async png=>{
+    const pixels=await sharp(png).removeAlpha().raw().toBuffer();
+    const bins=new Uint32Array(256);
+    let n=0, mid=0, warmth=0, clipped=0;
+    for(let i=0;i<pixels.length;i+=3) {
+      const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+      if(r<15 || r-b>48) continue; // Black backdrop and orange ink
+      bins[g]++; n++;
+      if(g>245) clipped++;
+      if(g>=110 && g<=190) {mid++; warmth+=r-b;}
+    }
+    assert.ok(mid>10000,'Missing midtones on the paper');
+    function quantile(f) {
+      let covered=0;
+      return bins.findIndex(count=>(covered+=count)>=n*f);
+    }
+    return {shadow:quantile(.10),middle:quantile(.50),highlight:quantile(.95),
+      warmth:Number((warmth/mid).toFixed(2)),clipped:Number((clipped/n).toFixed(5))};
+  };
+  const old=await sample(reference), now=await sample(screen);
+  t.diagnostic(label+' stock reference '+JSON.stringify(old)+' rendered '+JSON.stringify(now));
+  assert.ok(Math.abs(now.shadow-old.shadow)<16,'Shadow detail changed');
+  assert.ok(Math.abs(now.middle-old.middle)<18,'Paper midtones changed');
+  assert.ok(Math.abs(now.highlight-old.highlight)<12,'Paper highlight strength changed');
+  assert.ok(Math.abs(now.warmth-old.warmth)<5,'Paper became too cool or warm');
+  assert.ok(now.clipped<.005,'Highlights lost the paper texture');
+}
 const gray = png => sharp(png).greyscale().resize(180).raw().toBuffer();
 function difference(a,b) {
   assert.equal(a.length,b.length);
@@ -192,6 +230,7 @@ for (const [label,config,clip] of [
     assert.equal(await phase(),null);
     await firstDraw(p);
     const direct=await brain();
+    await comparePaper(t,label,direct,clip,await p.locator('.sculpture').boundingBox());
     const bound=await stock(direct);
     for (const sample of [first,airborne]) {
       const loose=await stock(sample);

@@ -43,7 +43,17 @@ try {
         if (before[i] < 90 || before[i] < 1.85 * before[i + 1] || before[i + 2] > 54) continue;
         report.samples++;
         report.peak = Math.max(report.peak, diff);
-        if (diff > 25) report.leaked++;
+        if (diff > 25) {
+          report.leaked++;
+          report.firstLeak ??= {
+            frame: report.draws,
+            x: 145 + ((i / 4) % w),
+            y: Math.floor(i / (4 * w)),
+            hand: [...value],
+            before: [...before.slice(i, i + 3)],
+            after: [...after.slice(i, i + 3)],
+          };
+        }
       }
       return result;
     };
@@ -69,7 +79,10 @@ try {
     [410, 1],
   ]) {
     await page.mouse.move(511, 301);
-    await paint(790);
+    // The curved shoulder overlaps a second white fold as the
+    // Audiosweep preview closes. Flush several frames partway through
+    // the release, even if the GPU would coalesce the whole movement.
+    for (const ms of [110, 32, 32, 32, 584]) await paint(ms);
     await paint(65);
     const x = await page.evaluate(
       ([y, sign]) => {

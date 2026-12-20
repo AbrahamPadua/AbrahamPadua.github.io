@@ -1,14 +1,14 @@
 import { Vector4, type WebGLRenderer } from 'three';
 import { gsap } from 'gsap';
 import { bookmarks } from './geometry';
-import type { fitSheets } from './folds';
+import type { PaperStack } from './geometry';
 import { makeAssembly } from './assembly';
 
 export function createArrival(
   entry: AbortController,
   host: HTMLElement,
   canvas: HTMLCanvasElement,
-  geometry: ReturnType<typeof fitSheets>,
+  geometry: PaperStack,
   request: () => void,
   settle: () => void
 ) {

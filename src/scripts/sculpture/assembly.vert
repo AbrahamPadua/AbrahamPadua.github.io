@@ -1,64 +1,34 @@
-// One row per physical cut. Matrices transform the original bound points
-// in 3D. The front, side and folded tip share one pose and one bend.
-uniform float uSegments;
 #ifdef ASSEMBLY
-attribute float piece;
 uniform sampler2D uSheets;
 uniform vec4 uStage;
 uniform vec4 uLanding;
 varying float vFlight;
-#endif
 
-// A cut through a triangle has the same barycentric displacement as that
-// triangle. Interpolate the two edges and two rows of the original binding.
-vec3 attachment(float i, float t, float s) {
-  float row=min(floor(t*uSegments),uSegments-1.);
-  float v=t*uSegments-row;
-  float u=2.*(s+1.);
-  float next=isOpenSeam(i+1.)?i:i+1.;
-  float loose=mod(i+1.,18.)<.5 ? smoothstep(.0,.24,uScroll) : 0.;
-  float a=row/uSegments, b=(row+1.)/uSegments;
-  vec3 top=movePage(i,a), bottom=movePage(next,b);
-  vec3 other=v>u ? movePage(i,b) : movePage(next,a);
-  vec3 at=top*(1.-max(u,v))+bottom*min(u,v)+other*abs(u-v);
-  if (loose>0.) at=mix(at,mix(top,movePage(i,b),v),loose);
-  return at;
-}
-
-#ifdef ASSEMBLY
-vec4 assemble(vec3 bound, vec4 sheet, inout vec3 world) {
+vec4 assemble(vec3 bound, vec4 sheet, inout vec3 world, inout vec4 hull) {
   int id=int(piece);
   vec4 body=texelFetch(uSheets,ivec2(4,id),0);
   vec4 state=texelFetch(uSheets,ivec2(5,id),0);
   float f=state.x, free=state.y;
-  float t=sheet.y, s=sheet.z;
   vFlight=f;
   if (f>0.) {
     mat4 pose=mat4(texelFetch(uSheets,ivec2(0,id),0),texelFetch(uSheets,ivec2(1,id),0),
                    texelFetch(uSheets,ivec2(2,id),0),texelFetch(uSheets,ivec2(3,id),0));
     vec3 paper=bound;
-    vec2 delta=(paper.xy-body.xy)/body.z;
-    float along=mix(delta.y,delta.x,state.w);
-    float angle=along*4.6+body.w+f*5.7;
-    float flex=min(body.z*.058,26.)*state.z;
-    // The fine cuts in the cerebellar fan turn across the grain.
-    paper.xy+=mix(vec2(1.,.12),vec2(.12,1.),state.w)*flex*sin(angle);
-    paper.z+=flex*(1.6*cos(angle*.8)+.75*sin(6.28*along));
-    if (sheet.w<-.5) {
-      float width=-sheet.w-1.;
-      // The air bends the unsupported back while the cut stays visible.
-      float curl=sin(width*3.14159265);
-      vec2 across=mix(vec2(1.,0.),vec2(0.,1.),state.w);
-      vec2 drift=across*(6.*curl+width*9.*cos(angle*.77));
-      vec2 flatten=delta*body.z*mix(vec2(.29,.093),vec2(.08,.35),state.w);
-      float taper=smoothstep(0.,.44,1.-4.*along*along);
-      paper.xy+=free*taper*(drift-width*flatten);
-      paper.z+=curl*flex*.46*taper;
-    }
-    if (sheet.w>.5 && sheet.x!=uChapters.x) {
-      // Only the edges of the other two folded inserts are exposed.
-      paper.z-=s*free*243.;
-      paper.x+=s*free*(13.+11.*cos(4.*t));
+    float phase=body.w;
+    float scale=body.z;
+    float gust=phase+f*8.2;
+    float swing=sin(gust);
+    float clear=smoothstep(.0,.43,f);
+    vec2 size=vec2(abs(state.w),scale);
+    vec4 curve=vec4(.33*cos(gust*.66),.19*sin(gust*.96),-1.84+.82*swing,1.96*cos(gust+.57));
+    float signX=body.x < -355. ? -1. : 1.;
+    float angle=-1.54+(.67+.51*sin(gust*.79)+.24*sin(phase*1.43))*free;
+    vec3 normal;
+    vec3 leaf=flexPaper(sheetUV,size,curve,vec2(angle,1.22*swing),normal);
+    if (state.w<0.) { leaf.xy=vec2(-leaf.y,leaf.x); normal.xy=vec2(-normal.y,normal.x); }
+    if (sheet.w<.5 || sheet.x!=uChapters.x) {
+      paper=mix(paper,vec3(body.xy,120.)+leaf,clear);
+      hull.xyz=mat3(modelMatrix)*mat3(pose)*normal;
     }
     world=(modelMatrix*pose*vec4(paper,1.)).xyz;
   }

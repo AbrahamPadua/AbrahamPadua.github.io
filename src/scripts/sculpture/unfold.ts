@@ -8,6 +8,7 @@ import type { PaperPose } from './scene';
 import { bookmarks, makeLeaves } from './geometry';
 import { makeSpreads } from './spread';
 import { makePoses } from './pieces';
+import paper from './paper.glsl?raw';
 import chapter from './chapter.glsl?raw';
 import deformation from './unfold.vert?raw';
 import leaves from './leaves.vert?raw';
@@ -17,9 +18,9 @@ export async function unfold(
   canvas: HTMLCanvasElement, pose: PaperPose, print: Print, finish: () => void, reverse = false,
 ) {
   const loader = new TextureLoader();
-  const [table, paper, film] = await Promise.all([
+  const [table, film] = await Promise.all([
     fetch('/art/relief.bin').then(r => r.arrayBuffer()),
-    loader.loadAsync('/art/paper.webp'), loader.loadAsync('/art/leap.webp'),
+    loader.loadAsync('/art/leap.webp'),
   ]);
   const { index, box, compact } = pose;
   const frame = canvas.getBoundingClientRect();
@@ -32,7 +33,8 @@ export async function unfold(
     alpha: false, antialias: !compact, powerPreference: 'low-power',
   });
   if (!context) throw Error('WebGL2 unavailable');
-  const { model, pieces, frontCount } = makeLeaves(table, compact, cut);
+  const book = makeLeaves(table, compact, cut);
+  const { model, sheets: pieces, frontCount } = book;
   const poses = makePoses(pieces, cut);
   const { texture: spreads } = makeSpreads();
   const renderer = new WebGLRenderer({ canvas, context, alpha: false, antialias: !compact });
@@ -43,7 +45,7 @@ export async function unfold(
   const camera = new OrthographicCamera(-1,1,1,-1,1,2400);
   camera.position.z = 1300;
   const uniforms = {
-    uSpreads: { value: spreads }, uPaper: { value: paper }, uFilm: { value: film },
+    uSpreads: { value: spreads }, uFilm: { value: film },
     uOpen: { value: new Vector3().fromArray(pose.open) },
     uChapters: { value: new Vector3(...bookmarks) },
     uLight: { value: new Vector2().fromArray(pose.light) },
@@ -59,7 +61,7 @@ export async function unfold(
   };
   const material = new ShaderMaterial({
     uniforms, defines: { UNFOLD: 1 }, side: DoubleSide,
-    vertexShader: [chapter, deformation, leaves].join('\n'), fragmentShader,
+    vertexShader: [chapter, paper, deformation, leaves].join('\n'), fragmentShader,
   });
   const brain = new Mesh(model, material);
   brain.matrixAutoUpdate = false;
@@ -118,9 +120,9 @@ export async function unfold(
   function dispose() {
     motion.kill();
     if (fence) gl.deleteSync(fence);
-    model.dispose();
+    book.dispose();
     material.dispose();
-    for (const t of [poses.texture, paper, film, spreads]) t.dispose();
+    for (const t of [poses.texture, film, spreads]) t.dispose();
     renderer.dispose();
   }
   try {

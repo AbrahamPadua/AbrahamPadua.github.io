@@ -1,6 +1,5 @@
 // The same bound points and page UVs as the homepage. Use screen units
 // only for the last, flat state, measured against the finished article.
-attribute float piece;
 uniform sampler2D uPoses;
 uniform vec2 uViewport;
 uniform vec4 uPlate;
@@ -125,16 +124,13 @@ vec4 unfoldLeaf(vec4 sheet, vec3 local, inout vec3 world) {
     // Adjacent sheets turn around individual spines. Include their actual
     // backs in the depth buffer as the original fore-edges fan apart.
     int n = int(piece);
-    // Resting sheets touch along the next fore-edge. Constrain that edge
-    // to its neighbour while they turn together, except at a real cut.
-    bool touching = sheet.w < .5 && s >= -.5 && n < 125 && !isOpenSeam(sheet.x+1.);
     // Loose leaves are smooth on the reverse. As they rotate, release
     // the surface relief of the adjacent stack from their back edges.
     if (sheet.w > 1.5) {
       float reverse = 484. - 26.*(sheet.w-1.) - 174.*t + 18.*sin(s*3.14159);
       local.z = mix(local.z,reverse,smoothstep(.03,.5,p));
     }
-    vec3 turned = (modelMatrix * leafPose(touching ? n+1 : n) * vec4(local,1.)).xyz;
+    vec3 turned = (modelMatrix * leafPose(n) * vec4(local,1.)).xyz;
     point = focus + (onPlate(turned)-pivot)*zoom;
     depth = turned.z;
     vRoll.y = lift;

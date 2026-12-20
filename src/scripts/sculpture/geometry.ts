@@ -1,161 +1,157 @@
-import { BufferAttribute, BufferGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Matrix4 } from 'three';
 
-// World units correspond to the original plate in an orthographic projection.
-// Each section is one curved sheet, from the cut fore-edge to the far side.
-// The indices of the three bookmarks are editorial, not cortical coordinates.
 export const width = 1586;
 export const height = 992;
 export const bookmarks = [27, 57, 86];
 export const count = 126;
-const columns = 318;
-const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const profile = [48, 46, 55, 26, 18, -5, -16, -13, -26, -37, -47, -43, -39, -30, -33, -28, -16, -9, -5, -3, -2];
 
-function bend(x: number, t: number) {
-  const f = t * 20;
-  const left = Math.min(19, Math.floor(f));
-  const u = f - left;
-  const a = profile[Math.max(0, left - 1)], b = profile[left];
-  const c = profile[left + 1], d = profile[Math.min(20, left + 2)];
-  const lobe = b + .5 * u * (c-a + u * (2*a-5*b+4*c-d + u*(3*(b-c)+d-a)));
-  const outer = clamp((x - 170) / 140, 0, 1) * clamp((1410 - x) / 150, 0, 1);
-  const waves = 8 * Math.sin(x / 48 + 12 * t) + 4 * Math.sin(t * 20 - x / 63);
-  const front = Math.exp(-Math.pow((433 - x) / 124, 2));
-  const rear = Math.exp(-Math.pow((1023 - x) / 159, 2));
-  return outer * (front * lobe + (1 - front) * waves + rear * (32 - t * 44));
-}
-
-// Bind the measured edge to the book before it moves. The real leaf can
-// then travel with a chapter while flexing independently of its neighbors.
-export function makeBinding(table: ArrayBuffer) {
-  const bounds = new Uint16Array(table, 0, columns * 2);
-  const relief = new Uint8Array(table, 4 * columns);
-  if (relief.length !== 124 * columns) throw Error('Invalid paper profiles');
-  function point(x: number, row: number, y0?: number) {
-    const cx = clamp(x / 5, 36, 280);
-    const c = Math.floor(cx);
-    const top = lerp(bounds[c * 2], bounds[(c + 1) * 2], cx - c);
-    const bottom = lerp(bounds[c * 2 + 1], bounds[(c + 1) * 2 + 1], cx - c);
-    const t = y0 === undefined ? row : clamp((y0-top)/Math.max(1,bottom-top),0,1);
-    const y = y0 ?? lerp(top, bottom, t);
-    const cy = clamp(y / 8, 0, 122.99);
-    const line = Math.floor(cy);
-    const sample = (row: number) => lerp(relief[row * columns + c], relief[row * columns + c + 1], cx - c);
-    const crease = lerp(sample(line), sample(line + 1), cy - line) / 255;
-    const section = Math.sqrt(clamp(1 - Math.pow((x - 788) / 635, 2), 0, 1));
-    const round = Math.pow(Math.sin(t * Math.PI), .54);
-    const z = (85 + 228 * section + 105 * (crease - .55)) * round + crease * 13;
-    return { x, y, z, t };
-  }
-  return {
-    edge(i: number, t: number) {
-      const base = 163 + i * 10;
-      return point(base + bend(base,t),t);
-    },
-    trace(x: number, y: number) {
-      const { t,z } = point(x,0,y);
-      let base = x;
-      for (let k=0;k<5;k++) base=x-bend(base,t);
-      return { t, z, index: clamp((base-163)/10,0,count-.001) };
-    },
-  };
-}
-
-// All views share 3D sheets with disjoint indices, including their backs.
-// The resting camera submits only the surfaces it can actually see.
 export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
-  const { edge } = makeBinding(table);
-  const segments = compact ? 56 : 96;
-  const pieces: {
-    page: number; kind: number; pivot: number; center: number; height: number;
-    base: number; ribs: number; exposed: boolean;
-  }[] = [];
-  const rims = Array.from({ length: count + 1 }, (_, i) =>
-    Array.from({ length: segments + 1 }, (_, j) => edge(i, j / segments)));
-  // Count first. Directly filling the typed arrays avoids large temporary
-  // JS arrays and their copies on the critical path to the first paint.
-  const blank = [-1,-.5,0,1];
-  const spread = [-1,-.5,0,.115,.23,.42,.68,1];
-  let vertices=0, total=0, frontCount=0, hidden=0;
-  function sheet(i: number, kind = 0) {
-    const top = rims[i][0].y, bottom = rims[i][segments].y;
-    const exposed = cut === undefined ? (i+1)%18===0 : i===cut || i+1===cut;
-    const ribs = !kind ? (exposed ? spread : blank).length-1 : kind > 1 ? 10 :
-      i===cut ? (compact ? 64 : 96) : (compact ? 20 : 44);
-    pieces.push({
-      page:i, kind, pivot:rims[i][segments/2].x-width/2,
-      center:(height-top-bottom)*.5, height:bottom-top, base:vertices, ribs, exposed,
-    });
-    vertices += (ribs+1)*(segments+1);
-    total += 6*ribs*segments;
-    if (!kind && !exposed) hidden+=6*(ribs-1)*segments;
-    if (i===cut && kind===1) frontCount+=6*ribs*segments;
+  const records = new Int16Array(table);
+  const [version, rows, stems, fans] = records;
+  const inserts = count + stems + fans;
+  if (version !== 2 || records.length !== 4 + 8*(rows+1)*(inserts+bookmarks.length)) {
+    throw Error('Invalid paper sections');
   }
-  for (let i = 0; i < count; i++) sheet(i);
-  for (const i of bookmarks) {
-    sheet(i,1);
-    if (i !== bookmarks[0]) for (let k=2;k<=5;k++) sheet(i,k);
+  const defs: {start:number;page:number;kind:number;stack:string;order:number;segments:number;ribs:number;base:number}[] = [];
+  let total = 0;
+  function plan(id: number, kind = 0) {
+    const chapter = id - inserts;
+    const fan = !kind && id >= count + stems;
+    const stack = id<count || kind ? 'main' : fan ? 'fan' : 'stem';
+    const order = id - (fan ? count + stems : stack==='stem' ? count : 0);
+    const segments = kind || stack==='main' ? (compact ? 64 : 128) : (compact ? 32 : 64);
+    const ribs = kind===1 ? (compact ? 48 : 72) : kind ? 12 : (compact ? 14 : 18);
+    const start = 4 + id*(rows+1)*8;
+    const page = kind ? bookmarks[chapter] : id<count ? id : Math.round((records[start]/16-163)/10);
+    defs.push({ start, page, kind, stack, order, segments, ribs, base:total });
+    total += (segments+1)*(ribs+1);
   }
-  const position=new Float32Array(vertices*3), uv=new Float32Array(vertices*2);
-  const page=new Float32Array(vertices*4), part=new Float32Array(vertices);
-  const indices=vertices>65535 ? new Uint32Array(total) : new Uint16Array(total);
-  let first=0, visible=frontCount, reverse=total-hidden;
-  for (const [id, {page:i,kind,exposed,base,ribs}] of pieces.entries()) {
-    const divider=kind>0;
-    const cuts=exposed ? spread : blank;
-    for (let j = 0; j <= segments; j++) {
-      const t = j / segments;
-      const rim = rims[i][j];
-      for (let k = 0; k <= ribs; k++) {
-        // Duplicate the boundary so the fore-edge and the unprinted side
-        // remain distinct even at partially covered MSAA samples.
-        const d = divider ? k / ribs : cuts[k];
-        const p = (k === 0 || divider) ? rim : rims[i + 1][j];
-        const s = divider ? 0 : Math.max(0, d);
-        const arc = Math.sin(Math.PI * s);
-        // Most of each sheet is hidden in the closed book. Give its long
-        // faces a convex crown and taper them towards the back of the brain.
-        const sway = s * (4.1 * Math.sin(t * 6.28 + i * .3) + (780 - p.x) * .004);
-        const x = p.x + arc * 3.6 + sway;
-        const y = p.y + (492 - p.y) * s * s * .054 + arc * (.5 - t) * 4;
-        const z = p.z * (1 - 1.95 * s) - 38 * s;
-        const here=base+j*(ribs+1)+k;
-        position[3*here]=x-width/2;
-        position[3*here+1]=height/2-y;
-        position[3*here+2]=z;
-        uv[2*here]=p.x/width;
-        uv[2*here+1]=1-p.y/height;
-        page[4*here]=i;
-        page[4*here+1]=t;
-        page[4*here+2]=d;
-        page[4*here+3]=kind;
-        part[here]=id;
-        if (k && j) {
-          // Keep concealed backs in the model for independent movement.
-          // The marked leaf goes first for depth rejection during a turn.
-          let index;
-          if (i===cut && kind===1) { index=first; first+=6; }
-          else if (!divider && !exposed && k>1) { index=reverse; reverse+=6; }
-          else { index=visible; visible+=6; }
-          const prev=here-ribs-1;
-          indices[index]=prev-1;
-          indices[index+1]=here-1;
-          indices[index+2]=here;
-          indices[index+3]=here;
-          indices[index+4]=prev;
-          indices[index+5]=prev-1;
+  for(let i=0;i<inserts;i++) plan(i);
+  for(let i=0;i<bookmarks.length;i++) {
+    plan(inserts+i,1);
+    if(i) for(let k=2;k<=5;k++) plan(inserts+i,k);
+  }
+
+  const xyz = new Float32Array(total*3);
+  const uv = new Float32Array(total*2);
+  const plane = new Float32Array(total*4);
+  const hull = new Int16Array(total*4);
+  const ids = new Float32Array(total);
+  const model = new BufferGeometry();
+  model.setAttribute('position',new BufferAttribute(xyz,3));
+  model.setAttribute('sheetUV',new BufferAttribute(uv,2));
+  model.setAttribute('page',new BufferAttribute(plane,4));
+  model.setAttribute('hull',new BufferAttribute(hull,4,true));
+  model.setAttribute('piece',new BufferAttribute(ids,1));
+
+  // Every ruled surface continues all the way around the back of the
+  // sculpture. The first few ribs turn tightly around a thin rolled lip.
+  // The broad hidden face gets the same UVs in the binding and in a hand.
+  const sheets = defs.map(({start, page, kind, stack, order, segments, ribs, base},id)=>{
+    const fan = stack==='fan', small=stack!=='main';
+    const faces = new Uint32Array(6*segments*ribs);
+    const outer = kind ? ribs : 5;
+    const stride = ribs+1;
+    // From the front, the faces beyond the rolled lip are nearly
+    // edge-on. Join their outer ribs directly. Only the airborne and
+    // pulled paper needs all the inner curvature samples.
+    const closed = kind ? [] : [0,4,5,ribs];
+    const folded = kind ? faces : new Uint32Array(segments*(closed.length-1)*6);
+    const step = kind ? 1 : small ? 2 : compact ? 2 : 4;
+    const airborne = kind ? faces : new Uint32Array((segments/step)*ribs*6);
+    let left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity,depth=0;
+    for(let j=0; j<=segments; j++) {
+      const v=j/segments;
+      const a=start+8*rows*v;
+      const x=records[a]/16-width/2, y=height/2-records[a+1]/16;
+      const z=records[a+2]/16, length=records[a+3]/16;
+      const t=kind ? v : .5-.5*Math.cos(Math.PI*v);
+      const hinge = small ? Math.min(125,Math.max(0,Math.round((x+630)/10))) : page;
+      left=Math.min(left,x); right=Math.max(right,x);
+      top=Math.max(top,y); bottom=Math.min(bottom,y); depth=Math.max(depth,z);
+      const slope = fan ? .257+.026*Math.cos(order*.26+v*4) :
+        (.205+.015*Math.sin(order*.15+v*6.5))*Math.min(1,.43+.036*order);
+      const lip = Math.min(length*.48,small ? 56 : 78);
+      const row=base+j*stride;
+      for(let k=0;k<=ribs;k++){
+        const n=row+k;
+        const u=kind ? k/ribs : k<=outer
+          ? (k===0 ? 0 : k===1 ? .009 : k===2 ? .081 : k===3 ? .254 : k===4 ? .53 : 1)*lip/length
+          : (lip+(length-lip)*(k-outer)/(ribs-outer))/length;
+        const d=length*u;
+        const rim = k===0 ? 1 : k===1 ? .45 : 0;
+        const arc=Math.sin(u*Math.PI);
+        const rake = Math.min(length*.56,152);
+        const inward = slope*rake*Math.tanh(d/rake);
+        const wave=arc*(4.1*Math.sin(t*6.28+page*.3)-x*.004);
+        const side = (rim-.5)*1.02-inward+wave;
+        const cap = (1-2*t) * Math.min(1, d/30) * 3.8 * (1-4*t*(1-t))**5;
+        xyz[n*3]=kind ? x+arc*3.6+u*wave : fan ? x-x*u*u*.05 : x+side;
+        xyz[n*3+1]=kind ? y+(4-y)*u*u*.054+arc*(t-.5)*4 :
+          fan ? y-side : y + cap - y*.06*u*u + 4.6*arc*Math.cos(v*4.2+page*.03);
+        xyz[n*3+2]=z-d;
+        ids[n]=id;
+        uv[n*2]=u; uv[n*2+1]=v;
+        plane[n*4]=hinge;
+        plane[n*4+1]=t;
+        plane[n*4+2]=kind ? u : d;
+        plane[n*4+3]=kind || (fan ? -2 : small ? -1 : 0);
+        for(let c=0;c<4;c++) hull[n*4+c]=Math.max(-32767,Math.min(32767,records[a+4+c]*16));
+        if(j && k) connect(faces,6*((k-1)*segments+(j-1)),n,n-1,stride);
+      }
+      if(j && !kind) {
+        for(let k=1;k<closed.length;k++) connect(folded,6*((k-1)*segments+j-1),row+closed[k],row+closed[k-1],stride);
+        if(j%step===0) for(let k=1;k<=ribs;k++) {
+          connect(airborne,6*((k-1)*(segments/step)+j/step-1),row+k,row+k-1,stride*step);
         }
       }
     }
+    const span=fan ? right-left : top-bottom;
+    const geometry = new BufferGeometry();
+    for(const [name,attribute] of Object.entries(model.attributes)) geometry.setAttribute(name,attribute);
+    geometry.setIndex(new BufferAttribute(faces,1));
+    return {
+      id, page, kind, stack, order, base, segments, ribs,
+      pivot:(left+right)/2, center:(top+bottom)/2, depth, span,
+      breadth:Math.max(44,span*(fan?.64:.722)+Math.min(14,span*.08)),
+      folded, airborne,
+      geometry, matrix:new Matrix4(),
+    };
+  });
+
+  // Keep the individual geometries, including their reverse sides. Combine
+  // the submitted triangles for the resting stack in one draw. Only a
+  // pulled leaf needs its own mesh and a denser grid around its free end.
+  const unbound = sheets.reduce((sum,s)=>sum+Math.max(s.folded.length,s.airborne.length),0);
+  const indices = new Uint32Array(unbound);
+  const index = new BufferAttribute(indices,1).setUsage(DynamicDrawUsage);
+  model.setIndex(index);
+  const target = sheets.find(s=>s.kind===1 && s.page===cut);
+  const frontCount = target?.folded.length ?? 0;
+  function detach(sheet?: typeof sheets[number]) {
+    let n=0;
+    if (target && sheet!==target) { indices.set(target.folded); n=frontCount; }
+    for(const s of sheets) {
+      if (s===sheet || s===target) continue;
+      indices.set(s.folded,n); n+=s.folded.length;
+    }
+    index.clearUpdateRanges();
+    index.addUpdateRange(0,n);
+    index.needsUpdate=true;
+    model.setDrawRange(0,n);
   }
-  const model = new BufferGeometry();
-  model.setAttribute('position',new BufferAttribute(position,3));
-  model.setAttribute('uv',new BufferAttribute(uv,2));
-  model.setAttribute('page',new BufferAttribute(page,4));
-  model.setAttribute('piece',new BufferAttribute(part,1));
-  model.setIndex(new BufferAttribute(indices,1));
-  model.setDrawRange(0,visible);
-  model.computeBoundingSphere();
-  return { model, pieces, frontCount, segments };
+  detach();
+  function dispose() {
+    for(const s of sheets) s.geometry.dispose();
+    model.dispose();
+  }
+  return {model,sheets,frontCount,detach,dispose};
 }
+
+function connect(dst: Uint32Array, i: number, b: number, a: number, stride: number) {
+  dst[i]=a-stride; dst[i+1]=a; dst[i+2]=b;
+  dst[i+3]=b; dst[i+4]=b-stride; dst[i+5]=a-stride;
+}
+
+export type PaperStack = ReturnType<typeof makeLeaves>;
+export type PaperSheet = PaperStack['sheets'][number];

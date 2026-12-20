@@ -1,5 +1,5 @@
-import { DataTexture, DynamicDrawUsage, Euler, FloatType, Matrix4, RGBAFormat, Vector3 } from 'three';
-import type { fitSheets } from './folds';
+import { DataTexture, DynamicDrawUsage, Euler, FloatType, RGBAFormat, Vector3 } from 'three';
+import type { PaperStack } from './geometry';
 
 function smooth(a: number, b: number, x: number) {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -21,7 +21,7 @@ const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 
 // Every piece follows its own curved path into the binding. A few broad
 // currents set the direction. A smaller eddy turns each cut in that flow.
-export function makeAssembly(leaves: ReturnType<typeof fitSheets>, bookmark: number) {
+export function makeAssembly(leaves: PaperStack, bookmark: number) {
   const { model, sheets } = leaves;
   const index = model.index!;
   const visible = model.drawRange.count;
@@ -33,10 +33,9 @@ export function makeAssembly(leaves: ReturnType<typeof fitSheets>, bookmark: num
   const pixels = new Float32Array(sheets.length * 24);
   const texture = new DataTexture(pixels, 6, sheets.length, RGBAFormat, FloatType);
   const angles = new Euler(),
-    matrix = new Matrix4(),
     anchor = new Vector3(),
     rotated = new Vector3();
-  const paths = sheets.map(({ id, kind, page, stack, order, pivot, center, span, depth, front, back }) => {
+  const paths = sheets.map(({ id, kind, page, stack, order, pivot, center, span, depth, folded, airborne, matrix, breadth }) => {
     const key = kind === 1 && page === bookmark;
     const lower = stack !== 'main',
       fan = stack === 'fan';
@@ -92,6 +91,7 @@ export function makeAssembly(leaves: ReturnType<typeof fitSheets>, bookmark: num
     pixels[base + 18] = Math.max(24, span);
     pixels[base + 19] = phase;
     return {
+      matrix, breadth, folded, airborne,
       tucked: kind > 0 && !key,
       base,
       pivot,
@@ -103,8 +103,6 @@ export function makeAssembly(leaves: ReturnType<typeof fitSheets>, bookmark: num
       angle,
       spin,
       fan,
-      front,
-      back,
       distance,
       tilt,
       yaw,
@@ -138,6 +136,7 @@ export function makeAssembly(leaves: ReturnType<typeof fitSheets>, bookmark: num
     let n = 0;
     for (const path of paths) {
       const {
+        matrix, breadth, folded, airborne,
         base,
         pivot,
         center,
@@ -148,8 +147,6 @@ export function makeAssembly(leaves: ReturnType<typeof fitSheets>, bookmark: num
         angle,
         spin,
         fan,
-        front,
-        back,
         distance,
         tilt,
         yaw,
@@ -171,12 +168,9 @@ export function makeAssembly(leaves: ReturnType<typeof fitSheets>, bookmark: num
       // Each fore-edge stays present when it lands. Once a face lies
       // against its neighbour the hidden portion can leave the draw list.
       if (f > 0 || !path.tucked) {
-        index.array.set(front, n);
-        n += front.length;
-      }
-      if (f > 0) {
-        index.array.set(back, n);
-        n += back.length;
+        const surface = f>.2 ? airborne : folded;
+        index.array.set(surface,n);
+        n+=surface.length;
       }
       const free = smooth(0, 0.66, f);
       const bend = Math.sin(Math.PI * f) * smooth(0, 0.46, f);
@@ -220,7 +214,7 @@ export function makeAssembly(leaves: ReturnType<typeof fitSheets>, bookmark: num
       matrix.toArray(pixels, base);
       pixels[base + 21] = free;
       pixels[base + 22] = bend;
-      pixels[base + 23] = fan ? 1 : 0;
+      pixels[base + 23] = fan ? -breadth : breadth;
     }
     texture.needsUpdate = true;
     submit(n);

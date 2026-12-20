@@ -1,25 +1,20 @@
 attribute vec4 page;
-varying vec2 vUv;
+attribute vec4 hull;
 varying vec4 vPage;
 varying vec3 vWorld;
 varying vec2 vShade;
 varying float vExposure;
+varying vec4 vHull;
+varying vec3 vMaterial;
 void main() {
-  vUv = uv;
   vExposure = 0.;
   vPage = page;
-  float i = page.x;
-  float t = page.y;
-  float s = page.z;
-  float leaf = page.w;
+  vMaterial=vec3(sheetUV,piece);
+  vHull=vec4(mat3(modelMatrix)*hull.xyz,hull.w);
+  float i=page.x, t=page.y, s=page.z, leaf=page.w;
   vec3 p = position;
-#ifdef FOLDS
-  bool trimmed = leaf < .5 && s < -.25;
-  vec3 right = trimmed ? vec3(0.) : movePage(i, t);
-#else
-  vec3 right = movePage(i, t);
-#endif
-  vec3 offset = right;
+  vec3 right=movePage(i,t);
+  vec3 offset=right;
   if (leaf > .5) {
     vec3 left = movePage(i - 1., t);
     float amount = i == uChapters.x ? uOpen.x : (i == uChapters.y ? uOpen.y : uOpen.z);
@@ -55,43 +50,32 @@ void main() {
       offset.z -= (1.-s) * 15. * deployed * step(.5,fly);
       vExposure = amount*room / max(1.,breadth + amount*extension);
     }
+    // The orange fore-edge clears the neighbouring stack before the
+    // page unrolls. Its foot stays tucked into the end of the binding.
+    if (wide<.5) {
+      float lift=(1.-smoothstep(.65,.99,t))*smoothstep(.002,.08,amount);
+      offset.z=mix(offset.z,445.+24.*ripple-42.*t-p.z,lift);
+    }
     vShade = vec2(amount, breadth);
   } else {
-    // A turning sheet exposes its unprinted face and the neighbor beneath.
-    // Keep the rest of the block nearly edge-on to the viewer.
-#ifdef FOLDS
-    if (trimmed) offset = attachment(i,t,s);
-    else
-#endif
-    if (s > -.8) {
-      vec3 next = movePage(i + 1., t);
-      vec3 gap = next - right;
-      bool seam = isOpenSeam(i+1.);
-      bool cut = mod(i + 1.,18.) < .5;
-      float closed = seam ? 0. : (cut ? 1. - smoothstep(.0,.24,uScroll) : 1.);
-      float advance = mix(clamp(s * 11.,0.,1.),1.,closed);
-#ifdef UNFOLD
-      // The back of a white sheet belongs to the same side of a cut as
-      // its fore-edge. It must never bridge the open orange bookmark.
-      if (seam) advance = 0.;
-#endif
-      offset += gap * advance;
-      offset.x += sin(max(0.,s) * 3.14159) * 58. * uScroll;
-    }
     vec3 distances = abs(vec3(i+.5) - uChapters);
     float shadow = dot(exp(-distances * .46), uOpen);
-    float warm = dot(exp(-distances * .23), uOpen);
     float fall = (1.-smoothstep(.28,.76,t));
-    vShade = vec2(shadow * fall, warm * fall);
+    vShade = vec2(shadow * fall, 0.);
+    if (leaf<-.5) offset*=smoothstep(.55,1.,t);
+    float loosen=smoothstep(0.,.52,uScroll);
+    offset.x+=sin(sheetUV.x*3.14159265)*47.*loosen;
   }
-  // Keep the crown of the arch inside the camera during a high lift.
   offset.y -= max(0., offset.y) * smoothstep(383.,501.,p.y) * .54;
   p += offset;
+#ifdef HOME
+  if(leaf<.5) vShade.y=riffle(p,s,leaf,i);
+#endif
   vWorld = (modelMatrix * vec4(p, 1.)).xyz;
 #ifdef ASSEMBLY
   vFlight=0.;
   if (uStage.w<1.) {
-    gl_Position = assemble(p, page, vWorld);
+    gl_Position = assemble(p, page, vWorld,vHull);
     return;
   }
 #endif
@@ -99,8 +83,6 @@ void main() {
   gl_Position = unfoldLeaf(page, p, vWorld);
 #else
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
-  // Keep the folded tip above the underlying relief, even at oblique
-  // angles. The stack gets one depth offset so its internal order holds.
   if (leaf>.5 && i>40.) gl_Position.z -= .061 * gl_Position.w;
 #endif
 }

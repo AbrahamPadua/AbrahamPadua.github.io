@@ -2,110 +2,71 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Matrix4, Vector3 } from 'three';
 import { bookmarks, count, makeLeaves } from '../src/scripts/sculpture/geometry.ts';
-import { fitSheets } from '../src/scripts/sculpture/folds.ts';
 import { makeAssembly } from '../src/scripts/sculpture/assembly.ts';
 import { makePoses } from '../src/scripts/sculpture/pieces.ts';
 
 const data = await readFile(new URL('../public/art/relief.bin', import.meta.url));
 const table = data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength);
-const fields = await readFile(new URL('../public/art/folds.bin', import.meta.url));
-const folds = fields.buffer.slice(fields.byteOffset,fields.byteOffset+fields.byteLength);
-// Page boundaries and side walls can have separate vertices for their UVs.
-// Weld identical positions within one sheet for this connectivity test only.
-function checkContinuity(position,sheet) {
-  const vertices=new Map(),parent=new Map();
-  function root(v) {
-    if (!parent.has(v)) {
-      const key=[position.getX(v),position.getY(v),position.getZ(v)].join(',');
-      if (!vertices.has(key)) vertices.set(key,v);
-      parent.set(v,vertices.get(key));
-    }
-    while(parent.get(v)!==v) {
-      parent.set(v,parent.get(parent.get(v)));
-      v=parent.get(v);
-    }
-    return v;
-  }
-  for(const face of [sheet.front,sheet.back]) {
-    for(let k=0;k<face.length;k+=3) {
-      const a=root(face[k]);
-      parent.set(root(face[k+1]),a);
-      parent.set(root(face[k+2]),a);
-    }
-  }
-  const start=root(sheet.front[0]);
-  for(const v of parent.keys()) assert.equal(root(v),start,'Detached fragment on sheet '+sheet.id);
-}
+assert.throws(()=>makeLeaves(table.slice(0,100),false),/Invalid paper/);
 
-// Compare each original binding cell in parameter space. The two triangles
-// in a whole cell cover exactly one unit, including at the fan and stem.
-function checkCoverage(model,sheets,segments) {
-  const {page,position,piece,sheetUV}=model.attributes;
-  const geometries=new Set();
-  const coverage=new Float64Array(count*segments);
-  for (const sheet of sheets) {
-    checkContinuity(position,sheet);
-    assert.ok(sheet.geometry.isBufferGeometry && !geometries.has(sheet.geometry));
-    geometries.add(sheet.geometry);
-    const faces=sheet.geometry.index.array;
-    assert.equal(faces.length,sheet.front.length+sheet.back.length);
-    const grid=new Map();
-    for(const v of new Set(faces)) {
-      assert.equal(piece.getX(v),sheet.id,'Independent surface has a foreign vertex');
-      const u=sheetUV.getX(v), t=sheetUV.getY(v);
-      assert.ok(u>=0 && u<=1 && t>=0 && t<=1,'Outside sheet '+sheet.id);
-      if(sheet.kind || page.getW(v) < -1) {
-        if(!grid.has(t)) grid.set(t,[]);
-        grid.get(t).push(v);
+// Verify the actual 3D surfaces. Each regular lattice reaches all four
+// corners in paper space and extends behind its own visible fore-edge.
+// No triangle can bridge adjacent sheets. No colour plate is necessary.
+function checkSheets(leaves) {
+  const {model,sheets}=leaves;
+  const {sheetUV,page,piece,position,hull}=model.attributes;
+  assert.equal(sheets.length,count+27+28+3+8);
+  assert.equal(sheets.filter(p=>p.stack==='stem').length,27);
+  assert.equal(sheets.filter(p=>p.stack==='fan').length,28);
+  assert.equal(sheets.filter(p=>p.kind===1).length,3);
+  assert.equal(new Set(sheets.map(p=>p.geometry)).size,sheets.length);
+  assert.equal(new Set(sheets.map(p=>p.matrix)).size,sheets.length);
+  const owners=new Set();
+  for(const s of sheets){
+    const {base,ribs,segments,geometry,id}=s;
+    assert.ok(geometry.isBufferGeometry && geometry.attributes.position===position);
+    assert.ok(ribs>=12 && segments>=32);
+    const stride=ribs+1;
+    for(const surface of [geometry.index.array,s.folded,s.airborne]) {
+      for(const v of surface) assert.equal(piece.getX(v),id,'Bridged sheet '+id);
+      assert.ok(surface.includes(base) && surface.includes(base+ribs+segments*stride));
+    }
+    for(let j=0;j<=segments;j++) {
+      const edge=base+stride*j;
+      assert.equal(sheetUV.getX(edge),0);
+      assert.equal(sheetUV.getX(edge+ribs),1);
+      assert.equal(sheetUV.getY(edge),j/segments);
+      const breadth=position.getZ(edge)-position.getZ(edge+ribs);
+      assert.ok(breadth>=7.99,'Missing return face '+id);
+      if(j===segments/2) assert.ok(breadth>52,'Flat page '+id);
+      assert.ok(hull.getW(edge)>0);
+      for(let k=1;k<=ribs;k++) {
+        const v=edge+k;
+        assert.ok(position.getZ(v)<position.getZ(v-1),'Inverted rib '+id);
+        assert.ok(sheetUV.getX(v)>sheetUV.getX(v-1));
       }
     }
-    assert.ok(grid.has(0) && grid.has(1) && grid.size>=25,'Paper must have independent corners and interior rows');
-    if (sheet.kind) continue;
-    assert.ok(sheet.back.length>0,'Missing back of leaf '+sheet.id);
-    const a=sheet.front;
-    for (let k=0;k<a.length;k+=3) {
-      const u=a[k],v=a[k+1],w=a[k+2];
-      const r=page.getX(u), t=page.getY(u);
-      const row=Math.floor(segments*(t+page.getY(v)+page.getY(w))/3);
-      const area=segments*((page.getZ(v)-page.getZ(u))*(page.getY(w)-t)-(page.getZ(w)-page.getZ(u))*(page.getY(v)-t));
-      assert.ok(area<.00001,'Folded surface flipped inside out');
-      coverage[r*segments+row]-=area;
-      assert.equal(piece.getX(u),sheet.id);
+    // Every cell is covered by two triangles in the same winding.
+    const indices=geometry.index.array;
+    assert.equal(indices.length,6*segments*ribs);
+    for(let i=0;i<indices.length;i+=6) {
+      const a=indices[i], b=indices[i+1], c=indices[i+2];
+      assert.equal(b,a+stride);
+      assert.equal(c,b+1);
+      assert.equal(indices[i+3],c);
+      assert.equal(indices[i+4],a+1);
+      assert.equal(indices[i+5],a);
     }
-    for(const row of grid.values()) {
-      row.sort((a,b)=>sheetUV.getX(a)-sheetUV.getX(b));
-      const a=row[0], b=row.at(-1);
-      assert.ok(row.length>=14 && sheetUV.getX(a)<.12 && sheetUV.getX(b)===1,
-        'Missing the full width of sheet '+sheet.id);
-      const extent=position.getZ(a)-position.getZ(b);
-      assert.ok(extent>sheet.breadth*.86 && extent>25, 'Tapered or flat paper panel '+sheet.id);
-    }
+    owners.add(s.id);
+    assert.equal(page.getW(base),s.kind||(s.stack==='fan'?-2:s.stack==='stem'?-1:0));
   }
-  let worst=0;
-  for (const area of coverage) worst=Math.max(worst,Math.abs(1-area));
-  console.log('Largest cell coverage error',worst);
-  assert.ok(worst<.0001,'Split paper must cover every cell exactly once');
+  assert.equal(owners.size,sheets.length);
 }
 for (const compact of [false,true]) {
-  const hero = makeLeaves(table,compact).model;
-  const edges = mesh => {
-    const { position, page } = mesh.attributes;
-    const visible = [];
-    for (let i=0;i<page.count;i++) {
-      if (page.getW(i)===0 && page.getZ(i)<0) {
-        visible.push(position.getX(i), position.getY(i), position.getZ(i));
-      }
-    }
-    return visible;
-  };
-  const reference = edges(hero);
-  assert.equal(new Set(hero.attributes.piece.array).size,count+3+8);
-  assert.ok(hero.drawRange.count < hero.index.count, 'At rest, backs exist outside the visible draw range');
-  const leaves = fitSheets(makeLeaves(table,compact),folds);
+  const leaves=makeLeaves(table,compact);
+  checkSheets(leaves);
   const {model,sheets:pieces} = leaves;
-  assert.equal(pieces.filter(p=>p.stack==='stem').length,27);
-  assert.equal(pieces.filter(p=>p.stack==='fan').length,28);
-  checkCoverage(model,pieces,leaves.segments);
+  const reference = model.attributes.position.array;
   const resting = model.index.array.slice();
   const visible = model.drawRange.count;
   const assembly = makeAssembly(leaves,bookmarks[0]);
@@ -187,14 +148,15 @@ for (const compact of [false,true]) {
   assert.deepEqual(model.index.array,resting);
   console.log(compact?'Phone':'Desktop','arrival',seen.size,'independent sheets, peak triangles',peak);
   assembly.texture.dispose();
-  model.dispose();
+  leaves.dispose();
 
   for (const cut of bookmarks) {
-    const { model, pieces, frontCount } = makeLeaves(table,compact,cut);
+    const book=makeLeaves(table,compact,cut);
+    const {model, sheets:pieces, frontCount}=book;
     const { piece, position } = model.attributes;
     const indices = model.index.array;
-    assert.deepEqual(edges(model), reference, 'Every gathered fore-edge matches the homepage in 3D');
-    assert.equal(pieces.length, count+3+8);
+    assert.deepEqual(position.array, reference, 'Every gathered fore-edge matches the homepage in 3D');
+    assert.equal(pieces.length, count+27+28+3+8);
     const depths = pieces.map(() => [Infinity,-Infinity]);
     for (let k=0;k<indices.length;k+=3) {
       const a = indices[k], b = indices[k+1], c = indices[k+2];
@@ -227,7 +189,7 @@ for (const compact of [false,true]) {
     console.log(compact?'Phone':'Desktop','cut',cut,'independent parts',distinct.size,
       'triangles',indices.length/3,'submitted',model.drawRange.count/3);
     poses.texture.dispose();
-    model.dispose();
+    book.dispose();
   }
-  hero.dispose();
+
 }

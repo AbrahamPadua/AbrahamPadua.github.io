@@ -69,8 +69,10 @@ void main() {
   } else {
     vec3 distances = abs(vec3(i+.5) - uChapters);
     float shadow = dot(exp(-distances * .46), uOpen);
-    float fall = (1.-smoothstep(.28,.76,t));
+    float fall = (1.-smoothstep(.48,.95,t));
     vShade = vec2(shadow * fall, 0.);
+    // The raised insert shades the exposed side of the nearest pages.
+    vShade.x+=.79*uOpen.x*exp(-abs(i+.5-uChapters.x)*.29)*fall;
     if (leaf<-.5) offset*=smoothstep(.55,1.,t);
     float loosen=smoothstep(0.,.52,uScroll);
     offset.x+=sin(sheetUV.x*3.14159265)*47.*loosen;

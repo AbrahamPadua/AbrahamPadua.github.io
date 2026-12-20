@@ -200,17 +200,28 @@ void main() {
     float key=dot(shell,light);
     float sky=smoothstep(.02,1.,vHull.w);
     float bounce=1.-smoothstep(-472.,-228.,vWorld.x);
-    float lamp=clamp(1.011-.00025*vWorld.x+.00014*vWorld.y,.78,1.135);
-    float lit=(.40+.687*smoothstep(-.84,.85,key))*(.215+.785*sky)*lamp;
-    lit+=bounce*(.13+.16*sky);
-    float edge=1.-smoothstep(.0,1.6,d);
-    float slot=1./(1.+pow(max(.0,d)/(24.+3.*bounce),1.76));
+    // Broad reflected light wraps around the paper near the windows.
+    // Light diffuses further into the cut there than in the deep folds.
+    float crown=smoothstep(74.,275.,vWorld.y);
+    float fill=smoothstep(52.,339.,vWorld.x);
+    float wrap=clamp(crown+fill*.89+.81*bounce,0.,1.);
+    float lamp=clamp(1.-.00018*vWorld.x+.00011*vWorld.y,.82,1.09);
+    float lit=(.383+.672*smoothstep(-.86,.89,key))*(.21+.79*sky)*lamp;
+    lit+=bounce*(.19-.027*sky)+wrap*.032+crown*(.043+.055*sky);
+    float edge=1.-smoothstep(.0,4.25,d);
+    float width=22.5+7.*wrap+6.*bounce+10.*crown;
+    if(vPage.w<-.5) width=vPage.w< -1.5 ? 26.4 : 21.;
+    float slot=1./(1.+pow(max(.0,d)/width,1.89-.24*wrap));
     float fibre=grain(floor(vMaterial.xy*vec2(438.,713.)));
     float tooth=grain(floor(vec2(vMaterial.x*203.+sin(vMaterial.y*511.),vMaterial.y*375.)));
-    float fluff=fibre*.046+tooth*.022;
-    float side=.19+.771*slot+.057*diffuse;
-    if(vPage.w< -1.5) side*=.83+.23*slot;
-    float value=lit*side+edge*(.22-.12*lit)+fluff;
+    float fluff=fibre*.032+tooth*.017;
+    float side=.111+.874*slot+.043*diffuse;
+    if (vPage.w<-.5) side*=vPage.w< -1.5 ? .71+.25*slot : .94;
+    float value=lit*side+edge*(.315-.22*lit);
+    if(vPage.w>-.5) {
+      float backlight=bounce*.019+crown*.052+fill*.081;
+      value+=backlight*smoothstep(.11,.40,value)+.067*bounce;
+    }
     value*=1.-vShade.x*.31;
     value+=.065*vShade.y*slot;
     float opened=vFree;
@@ -220,14 +231,18 @@ void main() {
     vec3 face=shell.z<0. ? -shell : shell;
     vec3 plane=normalize(mix(face,normal,.14));
     float sun=dot(plane,normalize(vec3(-.68,.77,.64)));
-    float loose=.52+.423*smoothstep(-.61,.94,sun)+.045*face.z+.71*fluff;
+    float loose=.51+.434*smoothstep(-.61,.94,sun)+.045*face.z;
     loose-=.045*smoothstep(.5,1.,vMaterial.y);
     loose+=.015*sin(9.7*vMaterial.x+5.8*vMaterial.y);
     vec2 margin=min(vMaterial.xy,1.-vMaterial.xy)*vec2(435.,650.);
     float rim=1.-smoothstep(.14,1.8,min(margin.x,margin.y));
-    value=mix(value,loose+.15*rim,opened);
-    value=clamp(value,.05,1.);
-    float warmth=mix(.047,.021,smoothstep(.47,.98,value))*smoothstep(0.,.29,value);
+    value=mix(value,loose+.096*rim,opened);
+    // Matte stock rolls off into a broad, warm highlight. Keep the
+    // fibres visible even on the brightest ridge and either side of a turn.
+    float excess=max(0.,value-.703);
+    value=clamp(min(value,.703)+.251*(1.-exp(-excess/.251))+fluff,.044,.973);
+    float warmth=mix(.052,.022,smoothstep(.53,.96,value))*smoothstep(0.,.34,value);
+    warmth+=.012*bounce*(1.-opened);
     color=value-vec3(.0,warmth,1.94*warmth);
     // An inactive bookmark is visible only in the crease of the page
     // immediately before it. Its printed leaf opens from that same line.

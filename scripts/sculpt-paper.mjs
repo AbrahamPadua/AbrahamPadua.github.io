@@ -334,11 +334,11 @@ function stem(i, v) {
     base +
     26 * smooth(742, 937, base) * (0.74 + 0.26 * t) +
     0.115 * (y - top) -
-    19 * sin(t * PI + i / 74) +
+    22 * sin(t * PI + i / 74) +
     3 * sin(t * 6.3 + i * 0.32) +
     15 * smooth(893, 944, base) * bell(y - 750, 72) -
-    14 * bell(base - 883, 57) * t +
-    8.9 * smooth(900, 957, base) * sin(PI * v);
+    // Keep the shared edge clear of a local turn in either stack.
+    14 * bell(base - 883, 57) * smooth(841, 946, y);
   const r = sqrt(Math.max(0.05, 1 - ((i - 15) / 17) ** 2));
   const depth = (71 + 60 * r) * Math.pow(sin(PI * v), 0.77);
   const z = -33 + depth + 11 * sin(t * 4.8 - i * 0.12) - 16 * bell(t - 0.23, 0.168);

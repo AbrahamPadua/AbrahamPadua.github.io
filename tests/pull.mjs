@@ -168,9 +168,9 @@ const inGroup = (lo, hi) => (n) => n >= lo && n < hi;
 try {
   const p = await testPage();
   const first = await travel(p, { u: 807, v: 420, dx: 372, dy: -98, id: inGroup(45, 82) });
-  // The sloping ridge now exposes a broad face from x=803 to its rim at
-  // x=818. Grip the middle of the next face, away from the rounded edge.
-  const next = await travel(p, { u: 825, v: 420, dx: 323, dy: -64, id: inGroup(45, 82), cancel: true });
+  // At y=420 the rolled ridge exposes sheet 64 between x=810 and x=818.
+  // Grip its middle. The next visible edge beyond this one is sheet 65.
+  const next = await travel(p, { u: 814, v: 420, dx: 323, dy: -64, id: inGroup(45, 82), cancel: true });
   assert.equal(Math.abs(first.id-next.id), 1, 'The next visible cut should pick the adjacent sheet');
   // A deep pull rotates the broad face towards us and shows the opposite corner.
   const patch = await sharp(first.current)

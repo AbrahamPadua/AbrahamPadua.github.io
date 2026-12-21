@@ -41,12 +41,18 @@ try {
       #proof small { font: 400 15px/1 var(--mono); letter-spacing: normal; color: #c7c1b9; }
       #proof img { width: 100%; display: block; margin: 16px 0 28px; }
       #proof .detail { height: 388px; object-fit: none; object-position: -482px -268px; margin-bottom: 0; }
+      #proof .fan { height: 336px; object-position: -770px -550px; }
+      #proof .lower { margin-top: 28px; }
       #proof p { font: italic 380 25px/30px var(--serif); }
       </style>`;
     for (const [title, label, src] of panels) {
       const figure = document.createElement('figure');
       figure.innerHTML = `<figcaption>${title}<small>${label}</small></figcaption>
-        <img alt=""><p>Folds at actual size</p><img class="detail" alt="">`;
+        <img alt=""><p>Diagonal ridge at actual size</p><img class="detail" alt="">`;
+      if (panels.length === 3) {
+        figure.insertAdjacentHTML('beforeend',
+          '<p class="lower">Lower fan at actual size</p><img class="detail fan" alt="">');
+      }
       for (const image of figure.querySelectorAll('img')) image.src = src;
       sheet.append(figure);
     }

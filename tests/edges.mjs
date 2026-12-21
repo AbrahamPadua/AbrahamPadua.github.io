@@ -42,7 +42,8 @@ try {
   let original = await settled('arrival');
   const issues=[];
   const fanShift = {audiosweep:0,music:44,attention:63}[subject];
-  const positions=[['fan',1200+fanShift,712],['above',1180+fanShift,532],['stem',915,816],['fold',582,383]];
+  // Centre the fourth press between the two bright edges of the new bank.
+  const positions=[['fan',1200+fanShift,712],['above',1180+fanShift,532],['stem',915,816],['fold',576,383]];
   // Two close presses on opposite sides of the overhanging fold. Its
   // neighboring stack is inside the brush radius but must stay still.
   // Retest the inner fan after Music opens and the fan moves sideways.

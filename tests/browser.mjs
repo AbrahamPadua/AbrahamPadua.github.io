@@ -152,6 +152,32 @@ async function comparePaper(t, label, screen, clip, box) {
   assert.ok(Math.abs(now.highlight-old.highlight)<12,'Paper highlight strength changed');
   assert.ok(Math.abs(now.warmth-old.warmth)<5,'Paper became too cool or warm');
   assert.ok(now.clipped<.005,'Highlights lost the paper texture');
+  if (label==='desktop') {
+    // A stack of straight cuts can match the histogram. Look between the
+    // individual sheets and the whole silhouette for the branching grooves.
+    // Use plate coordinates so the crop excludes the background and ink.
+    const scale=box.width/1586;
+    const band=async (png)=>{
+      const blur=sigma=>sharp(png).removeAlpha().extractChannel('green')
+        .blur(sigma*scale).raw().toBuffer();
+      const [near,far]=await Promise.all([blur(9),blur(40)]);
+      return i=>near[i]-far[i];
+    };
+    const [picture,model]=await Promise.all([band(reference),band(screen)]);
+    let aa=0,ab=0,bb=0;
+    for(let y=150;y<570;y+=3) for(let x=520;x<1140;x+=3) {
+      const col=Math.round(box.x+x*scale-clip.x), row=Math.round(box.y+y*scale-clip.y);
+      assert.ok(col>=0 && row>=0 && col<clip.width && row<clip.height,'Crop missed the central bank');
+      const i=row*clip.width+col;
+      const a=picture(i), b=model(i);
+      aa+=a*a;
+      ab+=a*b;
+      bb+=b*b;
+    }
+    const similarity=ab/Math.sqrt(aa*bb);
+    t.diagnostic('Central groove similarity '+similarity.toFixed(3));
+    assert.ok(similarity>.70,'The main folds moved away from the original paper study');
+  }
 }
 const gray = png => sharp(png).greyscale().resize(180).raw().toBuffer();
 function difference(a,b) {

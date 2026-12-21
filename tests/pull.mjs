@@ -168,8 +168,10 @@ const inGroup = (lo, hi) => (n) => n >= lo && n < hi;
 try {
   const p = await testPage();
   const first = await travel(p, { u: 807, v: 420, dx: 372, dy: -98, id: inGroup(45, 82) });
-  const next = await travel(p, { u: 820, v: 420, dx: 323, dy: -64, id: inGroup(45, 82), cancel: true });
-  assert.notEqual(first.id, next.id, 'Neighboring cuts moved as a block');
+  // The sloping ridge now exposes a broad face from x=803 to its rim at
+  // x=818. Grip the middle of the next face, away from the rounded edge.
+  const next = await travel(p, { u: 825, v: 420, dx: 323, dy: -64, id: inGroup(45, 82), cancel: true });
+  assert.equal(Math.abs(first.id-next.id), 1, 'The next visible cut should pick the adjacent sheet');
   // A deep pull rotates the broad face towards us and shows the opposite corner.
   const patch = await sharp(first.current)
     .extract({ left: 911, top: 210, width: 156, height: 118 })

@@ -146,7 +146,7 @@ try {
     if([17,80,149].includes(i)) await page.mouse.down();
     if([49,98,180].includes(i)) {
       const id=await page.locator('.opening').getAttribute('data-pulling');
-      if(!id || (i===180 && id!=='187')) throw Error('Unexpected grab on frame '+i+': '+id);
+      if(!id || (i===180 && id!=='183')) throw Error('Unexpected grab on frame '+i+': '+id);
       console.log('Lifted leaf',id);
       await page.mouse.up();
     }

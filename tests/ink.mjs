@@ -70,14 +70,18 @@ try {
   };
   // Use the actual edges of the expanded bookmark hit target. Inside
   // the target the pointer is intentionally over ink, never white paper.
-  for (const [y, sign] of [
-    [275, -1],
-    [308, 1],
-    [350, -1],
-    [236, 1],
-    [296, -1],
-    [410, 1],
+  const box = await page.locator('.sculpture').boundingBox();
+  for (const [fraction, sign] of [
+    [0.294, -1],
+    [0.343, 1],
+    [0.406, -1],
+    [0.236, 1],
+    [0.325, -1],
+    [0.433, 1],
+    [0.132, 1],
+    [0.166, -1],
   ]) {
+    const y = Math.round(box.y + fraction * box.height);
     await page.mouse.move(511, 301);
     // The curved shoulder overlaps a second white fold as the
     // Audiosweep preview closes. Flush several frames partway through

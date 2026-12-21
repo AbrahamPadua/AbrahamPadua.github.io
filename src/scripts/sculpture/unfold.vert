@@ -62,7 +62,7 @@ vec4 unfoldLeaf(vec4 sheet, vec3 local, inout vec3 world) {
   float y1=mix(middle+.5*length,uViewport.y+1.,smoothstep(.34,.89,p));
   vec2 point=onPlate(world);
   float depth=world.z;
-  float front=sheet.w>.5 && sheet.x>40. ? 73.17 : 0.;
+  float front=0.;
   vRoll=vec2(0.);
   vPrint=vec4(0.);
   vShadow=vec2(0.);
@@ -78,9 +78,10 @@ vec4 unfoldLeaf(vec4 sheet, vec3 local, inout vec3 world) {
     x0=rail-(3.5-first)*cell-marginL;
     x1=rail+(last-3.5)*cell+marginR;
     if(selected) {
-      float photo=(s*(x1-x0)-marginL)/cell+first;
-      float top=mix(mix(.321-.12*s,.297,grip),(uTarget.y+1.)/(uViewport.y+2.),flatten);
-      float h=mix(.121,(cell*uTarget.w*uFilmGrid.y/uTarget.z)/(y1-y0),grip);
+      float coord=mix(s/.4,s,grip);
+      float photo=(coord*(x1-x0)-marginL)/cell+first;
+      float top=mix(mix(.248-.036*s/.4,.297,grip),(uTarget.y+1.)/(uViewport.y+2.),flatten);
+      float h=mix(.111,(cell*uTarget.w*uFilmGrid.y/uTarget.z)/(y1-y0),grip);
       float crop=smoothstep(.79,.99,p);
       vPrint=vec4(photo,(t-top)/h,mix(first,uFilmGrid.x,crop),mix(last,uFilmGrid.x+uFilmGrid.y,crop));
     }
@@ -90,8 +91,8 @@ vec4 unfoldLeaf(vec4 sheet, vec3 local, inout vec3 world) {
   if(selected) {
     if(!film) {
       vec2 original=firstMark
-        ? vec2(s-.5,(t-.258)*3.55+.13*(s-.5))/.66667
-        : vec2(s-.5,(t-.232)*3.45)/.786;
+        ? vec2(s/.4-.59,(t-.258)*3.55+.08*(s/.4-.59))/.66667
+        : vec2(s/.4-.5,(t-.232)*3.45)/.786;
       vec2 destination=(uTarget.xy+uTarget.zw*.5+1.)/(uViewport+2.);
       vec2 mark=mix(vec2(.5,mix(firstMark?.258:.232,.387,grip)),destination,flatten);
       vec2 diameter=mix(vec2(span*(firstMark?.65:.737)),uTarget.zw,flatten);
@@ -115,7 +116,7 @@ vec4 unfoldLeaf(vec4 sheet, vec3 local, inout vec3 world) {
     vec3 lip=curl((s-.5)*size.x,size.x,billow*(.968+.032*cos(6.28*t)));
     leaf.x+=lip.x-(s-.5)*size.x;
     leaf.z-=lip.y;
-    float angle=-side*(.12*sweep+.043*tension);
+    float angle=.19*sweep+.048*tension;
     leaf.xy=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*leaf.xy;
     vec2 lifted=center+vec2(leaf.x,-leaf.y);
     float bow=4.*s*(1.-s)*sin(3.14159265*t);
@@ -130,11 +131,7 @@ vec4 unfoldLeaf(vec4 sheet, vec3 local, inout vec3 world) {
     // The local bank parts a few degrees, then takes up the empty slot
     // behind the free leaf. This is still the fully modelled stack.
     float bind=smoothstep(.155,.47,p);
-    if(sheet.w<.5 && sheet.w>-.5) local-=movePage(sheet.x,t)*bind*.93;
-    if(sheet.w>1.5) {
-      float fold=smoothstep(.195,.47,p);
-      local=mix(local,position+movePage(sheet.x,t)*.07,fold);
-    }
+    if(sheet.w<.5) local-=movePage(sheet.x,t)*bendWeight(sheetUV.x,t,sheet.w)*bind*.93;
     vec3 turned=(modelMatrix*leafPose(int(piece))*vec4(local,1.)).xyz;
     point=onPlate(turned);
     world=turned;

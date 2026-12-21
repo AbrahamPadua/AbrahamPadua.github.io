@@ -1,3 +1,4 @@
+import { makeInserts } from './insert.ts';
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Matrix4 } from 'three';
 
 export const width = 1586;
@@ -34,7 +35,7 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
     const stack = id < count || kind ? 'main' : fan ? 'fan' : 'stem';
     const order = id - (fan ? count + stems : stack === 'stem' ? count : 0);
     const segments = kind || stack === 'main' ? (compact ? 64 : 128) : compact ? 32 : 64;
-    const ribs = kind === 1 ? (compact ? 48 : 72) : kind ? 12 : compact ? 14 : 18;
+    const ribs = kind ? (compact ? 48 : 72) : compact ? 14 : 18;
     const start = 4 + id * (rows + 1) * 8;
     const page = kind
       ? bookmarks[chapter]
@@ -45,10 +46,8 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
     total += (segments + 1) * (ribs + 1);
   }
   for (let i = 0; i < inserts; i++) plan(i);
-  for (let i = 0; i < bookmarks.length; i++) {
-    plan(inserts + i, 1);
-    if (i) for (let k = 2; k <= 5; k++) plan(inserts + i, k);
-  }
+  for (let i = 0; i < bookmarks.length; i++) plan(inserts + i, 1);
+  const keys = makeInserts(defs[inserts].ribs, defs[inserts].segments);
 
   const xyz = new Float32Array(total * 3);
   const uv = new Float32Array(total * 2);
@@ -202,7 +201,8 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
           (1 - 2 * t) *
           Math.min(1, d / 30) *
           3.8 *
-          (1 - 4 * t * (1 - t)) ** 5;
+          (1 - 4 * t * (1 - t)) ** 5 +
+          rear * 8.5 * Math.sin(Math.PI * u) * smooth(0, 0.31, u) * Math.exp(-t * 22);
         // Turn down the shoulder inside each ridge, leaving the measured
         // fore-edge and all the pen and touch contact coordinates intact.
         const fold =
@@ -229,9 +229,7 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
         plane[n * 4 + 3] = kind || (fan ? -2 : small ? -1 : 0);
         for (let c = 0; c < 4; c++)
           hull[n * 4 + c] = Math.max(-32767, Math.min(32767, records[a + 4 + c] * 16));
-        // An insert is a folded sheet. Its own fore-edge supplies the
-        // depth of the curved surface it opens onto.
-        if (kind) hull[n * 4] = Math.round((z * 32767) / 512);
+        if (kind) keys.set(id - inserts, k, j, x, y, z, xyz, n);
         if (j && k) connect(faces, 6 * ((k - 1) * segments + (j - 1)), n, n - 1, stride);
       }
       if (j && !kind) {
@@ -322,9 +320,10 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
   detach();
   function dispose() {
     for (const s of sheets) s.geometry.dispose();
+    keys.texture.dispose();
     model.dispose();
   }
-  return { model, sheets, frontCount, detach, dispose };
+  return { model, sheets, frontCount, detach, dispose, inserts: keys.texture };
 }
 
 function connect(dst: Uint32Array, i: number, b: number, a: number, stride: number) {

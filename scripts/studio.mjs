@@ -10,10 +10,9 @@ const raw = await readFile('public/art/relief.bin');
 const stack = makeLeaves(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), false);
 const { position, sheetUV, cutUV, page } = stack.model.attributes;
 const { measure } = makeSpreads();
-const left = new Float32Array(10);
+const { data: folds, width: columns } = stack.inserts.image;
 const right = new Float32Array(10);
-const packing = new Float32Array(position.count * 10);
-const mix = (x, y, t) => x + (y - x) * t;
+const packing = new Float32Array(position.count * 13);
 const smooth = (a, b, x) => {
   const u = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return u * u * (3 - 2 * u);
@@ -34,7 +33,6 @@ const meta = stack.sheets.map(
       const t = page.getY(row),
         i = page.getX(row);
       measure(right, 0, i, t);
-      if (kind) measure(left, 0, i - 1, t);
       for (let k = 0; k <= ribs; k++) {
         const n = row + k;
         const u = sheetUV.getX(n),
@@ -42,25 +40,32 @@ const meta = stack.sheets.map(
         const x = position.getX(n),
           y = position.getY(n),
           z = position.getZ(n);
-        const a = stack === 'main' ? 1 : smooth(0.55, 1, t);
-        let dx = right[0] * a,
-          dy = right[1] * a,
-          dz = right[2] * a;
+        const slide = (stack === 'main' ? 1 : smooth(0.55, 1, t)) * (1 - smooth(0.012, 0.51, u));
+        let dx = right[0] * slide, dy = right[1] * slide, dz = right[2] * slide;
+        let px = x, py = y, pz = z;
         if (kind) {
-          const ripple = Math.sin(Math.PI * u);
-          const width = Math.max(0, right[0] - left[0]);
-          dx = mix(left[0], right[0], u);
-          dy = mix(left[1], right[1], u);
-          dz = mix(left[2], right[2], u) + ripple * (2 + width * 0.12);
-          if (index === bookmarks[0]) {
-            dx += ripple * 3 * Math.sin(23 * t);
-            dy += ripple * 7 * (Math.exp(-7 * t) + Math.sin(14 * t));
-            const lip = position.getZ(row) + 17 + 16 * ripple;
-            dz = mix(dz, lip - z, 1 - smooth(0.82, 0.99, t));
+          const chapter = bookmarks.indexOf(index);
+          const step = 4 * columns * (segments + 1);
+          const grip = chapter * 2 * step + 4 * (j * columns + k);
+          const key = grip + step;
+          const tuck = 96 * (1 - 2 * t);
+          // The web shader samples these exact material points too.
+          px = folds[key];
+          py = folds[key+1] - tuck * (1 - folds[key+3]);
+          pz = folds[key+2];
+          if (chapter === 0) {
+            const seated = 1 - folds[grip+3];
+            dx = folds[grip] - x + right[0] * seated;
+            dy = folds[grip+1] - y + (right[1] - tuck) * seated;
+            dz = folds[grip+2] - z + right[2] * seated;
+          } else {
+            dx = right[0];
+            dy = right[1] - tuck;
+            dz = right[2];
           }
         }
-        dy -= Math.max(0, dy) * smooth(383, 501, y) * 0.54;
-        packing.set([x, y, z, u, v, dx, dy, dz, cutUV.getX(n), cutUV.getY(n)], 10 * n);
+        if (!kind) dy -= Math.max(0, dy) * smooth(383, 501, y) * 0.54;
+        packing.set([x, y, z, u, v, dx, dy, dz, cutUV.getX(n), cutUV.getY(n), px, py, pz], 13 * n);
       }
     }
     return { id, base, stack, order, segments, ribs, span, breadth, name, kind, page: index };

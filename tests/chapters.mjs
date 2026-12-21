@@ -83,10 +83,9 @@ try {
     const [left,right]={audiosweep:[.16,.39],music:[.39,.59],attention:[.59,.83]}[id];
     const {data,info}=await sharp(await photo(id)).removeAlpha().raw().toBuffer({resolveWithObject:true});
     const samples=[];
-    // The tip of Visual attention narrows to a few pixels at its base.
-    // Sample each row there so a five-pixel step cannot miss its end.
+    // Sample every row near the narrow tip of the folded cat sheet.
     for(let y=Math.ceil(box.y);y<box.y+.73*box.height;) {
-      const step=id==='attention' && y>box.y+.69*box.height ? 1 : 5;
+      const step=id==='attention' && y>box.y+.435*box.height ? 1 : 5;
       for(let x=Math.ceil(box.x+left*box.width);x<box.x+right*box.width;x+=step) {
         const i=3*(y*info.width+x);
         if(data[i]>95 && data[i]>1.8*data[i+1] && data[i+2]<60) samples.push([x,y]);
@@ -98,7 +97,7 @@ try {
       document.elementFromPoint(x,y)?.dataset.plate!==id),{samples,id});
     console.log(id,'ink inside link',samples.length-misses.length,'of',samples.length);
     if (id==='attention') {
-      assert.deepEqual(misses.filter(([,y])=>y>box.y+.69*box.height),[],'The tip of the cat bookmark must remain clickable');
+      assert.deepEqual(misses.filter(([,y])=>y>box.y+.435*box.height),[],'The tip of the cat bookmark must remain clickable');
     }
     assert.ok(misses.length<=samples.length*.005,id+' ink outside the link at '+JSON.stringify(misses.slice(0,4)));
   }
@@ -112,7 +111,9 @@ try {
     const atPoint=()=>page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.dataset.plate,[x,y]);
     const before=await atPoint();
     await page.mouse.move(x,y);
-    await page.waitForTimeout(1120);
+    await page.waitForFunction(expected =>
+      document.querySelector('.opening').dataset.subject===expected &&
+      performance.now()-window.lastPaperDraw>180, id, {timeout:6500});
     const chosen=await page.locator('.opening').getAttribute('data-subject');
     const after=await atPoint();
     await checkInk(id,box);

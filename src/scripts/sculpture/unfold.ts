@@ -62,6 +62,7 @@ export async function unfold(
   camera.position.z = 1300;
   const uniforms = {
     uSpreads: { value: spreads },
+    uInserts: { value: book.inserts },
     uFilm: { value: film },
     uOpen: { value: new Vector3().fromArray(pose.open) },
     uChapters: { value: new Vector3(...bookmarks) },

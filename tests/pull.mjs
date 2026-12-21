@@ -190,7 +190,7 @@ try {
   await travel(p, { u: 915, v: 816, dx: -232, dy: -69, id: inGroup(126, 153) });
   await travel(p, { u: 413, v: 350, dx: -265, dy: 40, id: (n) => n === 181 });
   await travel(p, { u: 730, v: 223, dx: 210, dy: 30, id: (n) => n === 182 });
-  await travel(p, { u: 1055, v: 234, dx: -200, dy: 194, id: (n) => n === 187 });
+  await travel(p, { u: 1055, v: 234, dx: -200, dy: 194, id: (n) => n === 183 });
   await p.mouse.move(64, 515);
   await settle(p);
   const button = p.locator('.pull-paper');

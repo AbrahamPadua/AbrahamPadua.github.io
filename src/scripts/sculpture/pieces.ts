@@ -14,21 +14,20 @@ export function makePoses(pieces: Pieces, cut: number) {
   const data = new Float32Array(16 * pieces.length);
   const texture = new DataTexture(data, 4, pieces.length, RGBAFormat, FloatType);
   const matrix = new Matrix4(), origin = new Vector3(), at = new Vector3(), angles = new Euler();
-  const sheets = pieces.map(({page, kind, pivot}, id) => {
+  const sheets = pieces.map(({page, pivot}, id) => {
     const side = page < cut ? -1 : 1;
     const distance = Math.abs(page - cut + .5);
-    const delay = Math.min(.24, distance * .0036) + .011 * Math.max(0, kind - 1);
+    const delay = Math.min(.24, distance * .0036);
     const fan = 1 - Math.exp(-distance/23);
-    const loose = kind > 1 ? (kind-1) : 0;
     const phase = Math.sin(id*.28);
-    return { side, delay, fan, loose, phase, pivot };
+    return { side, delay, fan, phase, pivot };
   });
   function advance(progress: number) {
     for (let i=0; i<sheets.length; i++) {
-      const { side, delay, fan, loose, phase, pivot } = sheets[i];
+      const { side, delay, fan, phase, pivot } = sheets[i];
       const t = smooth(delay, .72 + delay, progress);
       const lift = Math.sin(Math.PI*t);
-      const turn = side * (.125 + .115*fan + .005*loose + .006*phase) * t;
+      const turn = side * (.125 + .115*fan + .006*phase) * t;
       // Rotate around a spine behind the fore-edge. The near edges sweep
       // a much larger arc than the back. The crown leads the lower hinge.
       origin.set(pivot, -238, -144);
@@ -36,8 +35,8 @@ export function makePoses(pieces: Pieces, cut: number) {
       matrix.makeRotationFromEuler(angles);
       at.copy(origin).applyMatrix4(matrix);
       at.set(
-        origin.x - at.x + side*t*(15 + fan*45 + loose*6),
-        origin.y - at.y + (4*phase + 12*fan - loose*3)*lift,
+        origin.x - at.x + side*t*(15 + fan*45),
+        origin.y - at.y + (4*phase + 12*fan)*lift,
         origin.z - at.z - (72 + 65*fan)*t,
       );
       matrix.setPosition(at);

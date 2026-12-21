@@ -13,7 +13,7 @@
     "check": "astro check",
     "test": "npm run build && npm run test:browser && npm run test:paper && npm run test:audit",
     "test:browser": "node --test tests/browser.mjs",
-    "test:paper": "node --experimental-strip-types tests/geometry.mjs && node tests/pull.mjs && node tests/edges.mjs && node tests/ridges.mjs && node tests/ink.mjs && node tests/chapters.mjs",
+    "test:paper": "node --experimental-strip-types tests/geometry.mjs && node tests/coverage.mjs && node tests/pull.mjs && node tests/edges.mjs && node tests/ridges.mjs && node tests/ink.mjs && node tests/chapters.mjs",
     "test:audit": "node tests/audit.mjs"
   },
   "dependencies": {

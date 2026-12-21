@@ -50,8 +50,6 @@ def shape_key(obj, name, xyz):
 def paper(meta, packet, group, material):
     number = meta["id"]
     title = f'{number:03}   {meta["name"]}'
-    if meta["kind"] > 1:
-        title += f'   Endpaper {meta["kind"]-1}'
     stride = meta["ribs"] + 1
     height = meta["segments"] + 1
     begin = meta["base"]
@@ -98,6 +96,10 @@ def paper(meta, packet, group, material):
     lift = shape_key(obj, "Pull out", free)
     lift.relative_key = shown
     lift.value = 0
+    if meta["kind"]:
+        preview = shape_key(obj, "Open bookmark", cut[:, 10:13] @ BASIS * SCALE - origin)
+        preview.relative_key = shown
+        preview.value = 0
     obj.active_shape_key_index = 2
     wall = obj.modifiers.new("Paper caliper", "SOLIDIFY")
     wall.thickness = .00042
@@ -218,7 +220,7 @@ def export_profiles():
     """Export numbered fore-edges and return depths, never a render."""
     sections = {}
     for obj in bpy.context.scene.objects:
-        if "sheet_id" not in obj or obj["kind"] > 1:
+        if "sheet_id" not in obj:
             continue
         w = obj["columns"]
         key = obj.data.shape_keys.key_blocks["Bound"]
@@ -253,7 +255,7 @@ def build(dest):
     scene = bpy.context.scene
     scene.name = "Abraham Padua · Paper brain"
     pages = json.loads((PACKET / "paper.json").read_text(encoding="utf-8"))
-    packet = np.fromfile(PACKET / "paper.f32", dtype="<f4").reshape((-1, 10))
+    packet = np.fromfile(PACKET / "paper.f32", dtype="<f4").reshape((-1, 13))
     white = stock("Uncoated warm white", (.82, .775, .712))
     orange = stock("International orange", (1, .085, .001))
     groups = {}
@@ -273,7 +275,8 @@ def build(dest):
         "ABRAHAM PADUA     /     PAPER BRAIN\n\n"
         "Each number identifies the same leaf in the browser. Select one under Cortex, "
         "Brainstem or Cerebellum, then raise Pull out in Mesh Data > Shape Keys. "
-        "Restore it to zero to return the page. Homepage sets the opening for Audiosweep.\n\n"
+        "Restore it to zero to return the page. Homepage sets the opening for Audiosweep. "
+        "To inspect an insert, unhide it and raise Open bookmark with Pull out at zero.\n\n"
         "The Music and Visual attention inserts and their endpapers are tucked away. "
         "Unhide them in the Outliner to inspect their surfaces. The live site prints the "
         "rings, record and contact strip in its shader.\n\n"
@@ -309,12 +312,14 @@ def render(tag, scale, samples, side):
 
 def check():
     sheets = [obj for obj in bpy.context.scene.objects if "sheet_id" in obj]
-    assert sorted(obj["sheet_id"] for obj in sheets) == list(range(192))
-    assert len(set(obj.data for obj in sheets)) == 192
+    assert sorted(obj["sheet_id"] for obj in sheets) == list(range(184))
+    assert len(set(obj.data for obj in sheets)) == 184
     for obj in sheets:
         assert len(obj.data.vertices) == obj["columns"] * obj["rows"]
         assert len(obj.data.uv_layers) == 1
         assert "Pull out" in obj.data.shape_keys.key_blocks
+        if obj["kind"]:
+            assert "Open bookmark" in obj.data.shape_keys.key_blocks
         if opts.build:
             assert obj.data.shape_keys.key_blocks["Pull out"].value == 0
     print(len(sheets), "individual surfaces,", sum(len(p.data.vertices) for p in sheets), "vertices")

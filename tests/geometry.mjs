@@ -18,7 +18,7 @@ assert.throws(() => makeLeaves(table.slice(0, 100), false), /Invalid paper/);
 function checkSheets(leaves) {
   const { model, sheets } = leaves;
   const { sheetUV, cutUV, page, piece, position, hull } = model.attributes;
-  assert.equal(sheets.length, count + 27 + 28 + 3 + 8);
+  assert.equal(sheets.length, count + 27 + 28 + bookmarks.length);
   assert.equal(sheets.filter((p) => p.stack === 'stem').length, 27);
   assert.equal(sheets.filter((p) => p.stack === 'fan').length, 28);
   assert.equal(sheets.filter((p) => p.kind === 1).length, 3);
@@ -82,6 +82,34 @@ function checkSheets(leaves) {
     assert.equal(page.getW(base), s.kind || (s.stack === 'fan' ? -2 : s.stack === 'stem' ? -1 : 0));
   }
   assert.equal(owners.size, sheets.length);
+
+  // Each illustrated page has two poses on its own grid. The fore-edge
+  // must emerge in depth and turn across the slot. Its rear stays put.
+  const { data, width: cols, height: totalRows } = leaves.inserts.image;
+  assert.ok(data.every(Number.isFinite));
+  for (const s of sheets.filter(s => s.kind)) {
+    const { base, ribs, segments } = s;
+    const rows = segments + 1;
+    const section = 4 * cols * rows;
+    const start = bookmarks.indexOf(s.page) * section * 2;
+    assert.equal(totalRows, rows * 2 * bookmarks.length);
+    assert.equal(cols, ribs + 2);
+    for (let j = 0; j < rows; j++) {
+      const index = base + j * (ribs + 1) + ribs;
+      const spine = 4 * (j * cols + ribs) + start;
+      for (const key of [spine, spine + section]) {
+        assert.equal(data[key + 3], 0);
+        for (let d = 0; d < 3; d++)
+          assert.equal(data[key + d], position.array[3 * index + d], 'The back slipped');
+      }
+    }
+    const grip = start + 4 * cols * (segments / 4);
+    const raised = grip + section;
+    const border = raised + 4 * (ribs + 1);
+    assert.ok(data[raised+2] > data[grip+2] + 80, 'Preview never lifted from the binding');
+    assert.ok(data[border+1]-data[border] > 150, 'The face did not open');
+    assert.ok(data[raised+2]-data[raised+4*ribs+2] > 540, 'The page lost its depth');
+  }
 }
 
 // Pull each face from an off-centre pin. The free end must keep bending
@@ -246,7 +274,7 @@ for (const compact of [false, true]) {
     const { piece, position } = model.attributes;
     const indices = model.index.array;
     assert.deepEqual(position.array, reference, 'Every gathered fore-edge matches the homepage in 3D');
-    assert.equal(pieces.length, count + 27 + 28 + 3 + 8);
+    assert.equal(pieces.length, count + 27 + 28 + bookmarks.length);
     const depths = pieces.map(() => [Infinity, -Infinity]);
     for (let k = 0; k < indices.length; k += 3) {
       const a = indices[k],

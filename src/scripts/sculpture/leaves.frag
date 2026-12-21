@@ -14,8 +14,6 @@ varying vec2 vShade;
 #ifdef ASSEMBLY
 varying float vFlight;
 #endif
-varying float vExposure;
-uniform float uLift;
 uniform float uMarkers;
 uniform vec3 uOpen;
 #ifdef UNFOLD
@@ -51,24 +49,22 @@ vec3 inkOnPaper(vec3 color, vec2 paper, float index) {
   float t = paper.y;
   if (index == uChapters.x) {
     // Audiosweep. Three inked wave fronts and a point for the listener.
-    vec2 v = vec2(x-.5, (t-.258)*3.55 + .13*(x-.5));
+    vec2 v = vec2(x-.59, (t-.258)*3.55 + .08*(x-.59));
 #ifdef UNFOLD
     if (index == uCut) v = vPrint.xy * .66667;
 #endif
-    v.y=mix(v.y,(t-.258)*1.385,vFree);
     float r = length(v);
     float aa = clamp(fwidth(r)*.65,.002,.016);
-    float ink = (1.-smoothstep(.032-aa,.032+aa,r)) * smoothstep(.15,.43,uLift);
+    float ink = (1.-smoothstep(.032-aa,.032+aa,r));
     for (int j=1; j<=3; j++) {
       float d = abs(r - .108*float(j));
-      float start = .30 + .15*float(j);
-      ink += (1.-smoothstep(.009-aa,.009+aa,d)) * smoothstep(start,start+.22,uLift);
+      ink += (1.-smoothstep(.009-aa,.009+aa,d));
     }
     color = mix(color, vec3(.052,.046,.042), min(1.,ink));
   }
   if (index == uChapters.z) {
     // Three contact prints, inked directly onto the curving orange leaf.
-    float y = mix((t - .321 + .12 * x) / .121,(t-.279)/.226,vFree);
+    float y = (t - .248 + .036 * x) / .111;
     float u = (x - .026) / .935 * 3.;
 #ifdef UNFOLD
     if (index == uCut) {
@@ -101,7 +97,6 @@ vec3 inkOnPaper(vec3 color, vec2 paper, float index) {
 #ifdef UNFOLD
     if (index == uCut) delta = vPrint.xy*.786;
 #endif
-    delta.y=mix(delta.y,(t-.232)*1.385,vFree);
     float r = length(delta);
     float deep = line(r,.125,.393,.006);
     float shine = abs(dot(normalize(delta+vec2(.001)),vec2(.35,-.935)));
@@ -136,72 +131,43 @@ void main() {
   if (vFlight>0. && i!=uChapters.x) insert=false;
 #endif
   if (insert) {
-    bool gathered = vShade.y < .45 && vFree<.02;
+    // The illustration is at a fixed address on the uncut page. The
+    // return and the white sheet in front of it conceal the print.
+    vec3 bent=normalize(vHull.xyz);
+    if(bent.z<0.) bent=-bent;
+    diffuse=mix(max(0.,dot(bent,light)),diffuse,.056+.944*vFree);
+    float panel=d/.4;
+    float fiber=grain(floor(vec2(527.*d,863.*t)));
+    float thickness=min(d,1.-d);
+    float open=mix(vShade.y,1.,vFree);
+    float deep=smoothstep(.30,.54,d);
+    vec3 stock=vec3(1.051,.342,.016);
 #ifdef UNFOLD
-    if (i == uCut && vPage.w < 1.5) {
-      // Reveal the tucked foot continuously as it leaves the binding.
-      gathered = gathered && t > .72 + .29*smoothstep(.01,.33,uUnroll);
+    if(i==uCut) {
+      stock=mix(stock,vec3(1.,.302,0.),smoothstep(.0,.83,uUnroll));
+      stock=mix(stock,uPageColor,uWhite);
     }
 #endif
-    if (vShade.x < .005 || gathered) discard;
-    float fiber = grain(floor(vec2(235. * d, 863. * t)));
-    float thickness = min(d, 1.-d);
-    float across = i == uChapters.x ? 1. - d : d;
-    float cover = 1. - .91 * exp(-across * (i==uChapters.x ? 4.2 : 5.4));
-    float warm = .86 + .068 * diffuse + fiber * .064;
-    if (vPage.w > 1.5) {
+    color=inkOnPaper(stock,vec2(panel,t),i);
+    vec2 fibres=vec2(107.*d+4.8*sin(22.*t),198.*t+2.2*sin(d*20.));
+    float pulp=pulpGrain(fibres);
+    float cover=(.18+.82*open)*(1.-.58*deep*(1.-vFree))*(1.-.29*smoothstep(.38,.66,t)*(1.-vFree));
+    float lightness=(.531+.518*diffuse+.068*fiber+.094*pulp)*cover*(1.-.18*t*t);
+    float rim=1.-smoothstep(.0,.006,thickness);
 #ifdef UNFOLD
-      // Side lighting follows the lifted free edge. The gathered relief
-      // underneath the flyleaf must not emboss its unprinted surface.
-      diffuse = mix(diffuse,.66+.26*sin(2.7*d+1.7*t),smoothstep(.04,.38,uUnroll));
-#endif
-      // Shade only the exposed width of this face. Its cut edge is
-      // bright, the neighboring page casts a narrow warm contact shadow.
-      float gap = (1.-d) / max(.03,vExposure);
-      float lit = .34+.53*(1.-smoothstep(.0,1.31,gap));
-      lit += .12*diffuse*(1.-smoothstep(.27,1.,d));
-#ifdef UNFOLD
-      float opened = .42 + .42*exp(-2.*(1.-d)) + .11*diffuse;
-      lit = mix(lit,opened,smoothstep(.035,.4,uUnroll));
-#endif
-      float binding = 1.-smoothstep(.41,.86,t)*.37;
-      float edge = 1.-smoothstep(.0,.09,gap);
-      float tint = .92+.075*diffuse+.052*cos(t*11.+vPage.w)+fiber*.042;
-      color = vec3(1.,.954,.907) * lit * tint * binding;
-      color += vec3(.18,.18,.16) * edge;
-      color = mix(color,vec3(1.,.965,.925)*(.56+.33*abs(dot(normal,light))+.05*fiber),vFree);
-    } else {
-      vec3 stock = vec3(1.051,.348,.021);
-#ifdef UNFOLD
-      if (i == uCut) {
-        stock = mix(stock,vec3(1.,.302,0.),smoothstep(.0,.83,uUnroll));
-        stock = mix(stock,uPageColor,uWhite);
-      }
-#endif
-      color = inkOnPaper(stock, vec2(d,t), i);
-      vec2 fibres = vec2(46.*d+4.8*sin(22.*t),198.*t+2.2*sin(d*20.));
-      float pulp = pulpGrain(fibres);
-      float lightness = (warm + .08 * sin(d*3.14) + .047 * sin(t*14.) + .081*pulp) * cover * (1. - .28*t*t);
-      float rim = 1.-smoothstep(.0,i==uChapters.x ? .044 : .021,thickness);
-#ifdef UNFOLD
-      if (i == uCut) {
-        float free = smoothstep(.0,.34,uUnroll);
-        float angle = vRoll.x;
-        // Light follows the cylindrical lip, including the shadow the
-        // backward-facing edge casts on the paper just underneath it.
-        float roll = .53 + .47*cos(angle) + .18*sin(angle);
-        float stockOnly = i == uChapters.z && vPrint.x>=vPrint.z && vPrint.x<=vPrint.w &&
-          vPrint.y>=0. && vPrint.y<=1. ? 0. : 1.;
-        roll += .57*vRoll.y + (.09*fiber + .028*pulp)*(1.-uWhite)*stockOnly;
-        lightness = mix(lightness,roll,free);
-        rim *= 1.-free;
-      }
-#endif
-      lightness=mix(lightness,.81+.19*abs(dot(normal,light))+.068*fiber,vFree);
-      color *= lightness;
-      color += (i==uChapters.x ? vec3(.27,.26,.079) : vec3(.22,.187,.111)) * rim;
+    if (i==uCut) {
+      float free=smoothstep(.0,.34,uUnroll);
+      float angle=vRoll.x;
+      float roll=.53+.47*cos(angle)+.18*sin(angle);
+      float stockOnly=i==uChapters.z && vPrint.x>=vPrint.z && vPrint.x<=vPrint.w &&
+        vPrint.y>=0. && vPrint.y<=1. ? 0. : 1.;
+      roll+=.57*vRoll.y+(.09*fiber+.028*pulp)*(1.-uWhite)*stockOnly;
+      lightness=mix(lightness,roll,free);
+      rim*=1.-free;
     }
-    color *= mix(.4, 1., smoothstep(0., .54, max(vShade.x,vFree)));
+#endif
+    lightness=mix(lightness,.81+.19*abs(dot(normal,light))+.068*fiber,vFree);
+    color=color*lightness+vec3(.222,.215,.113)*rim;
   } else {
     // Two scales of light. Sky and the large softbox fall on the curved
     // envelope of the stack. The cut edge, narrow opening and bent face of

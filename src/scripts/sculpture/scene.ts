@@ -108,7 +108,7 @@ export async function mount(
   let primed = false;
   const data = paperUniforms();
   const material = new ShaderMaterial({
-    uniforms: { ...uniforms, ...pages.uniforms, ...data, ...arrival?.uniforms },
+    uniforms: { ...uniforms, ...pages.uniforms, ...data, ...arrival?.uniforms, uInserts: { value: sheets.inserts } },
     defines: arrival ? { HOME: 1, ASSEMBLY: 1 } : { HOME: 1 },
     vertexShader: [chapter, paper, pull, riffle, assembly, vertexShader].join('\n'),
     fragmentShader,

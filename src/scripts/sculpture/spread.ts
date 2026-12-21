@@ -3,20 +3,17 @@ import { bookmarks, count } from './geometry.ts';
 
 const rows = 97;
 const columns = count + 1;
-const spans = [51,219,249];
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
 
-// Keep the hook at the head of the Audiosweep leaf and leave room
-// across its middle and foot as the adjoining pages taper away.
-function audiosweep(t: number) {
-  const wave = .858 + .159 * Math.sin(13.2*t + .7) + .122 * Math.sin(34*t);
-  const shoulder = .222 * Math.exp(-(((t-.166)/.048)**2));
-  const body = .289 * Math.exp(-(((t-.52)/.081)**2));
-  const foot = .212 * Math.exp(-(((t-.826)/.093)**2));
-  return (1-smooth(.72,1,t)) * (wave + body + foot + shoulder);
+// Pressure is concentrated near the selected cut. It dies out as the
+// fore-edges meet the crown and the lower binding. There is no lateral
+// translation of the far bank.
+function pressure(t: number, layer: number) {
+  const fall = 1 - smooth(0.23, 0.85, t);
+  return (0.92 + 0.08 * Math.cos(10 * t + layer)) * fall;
 }
 
 // A bookmark opens along a measured binding, not along a screen column.
@@ -26,27 +23,18 @@ export function makeSpreads() {
   const values = new Float32Array(columns * rows * bookmarks.length * 4);
   for (const [layer, mark] of bookmarks.entries()) {
     for (let i=0; i<columns; i++) {
-      const side = +(i >= mark);
-      const distance = Math.abs(i - mark + .5) - .5;
-      const edge = 1 - smooth(0,9,distance);
-      for (let row=0; row<rows; row++) {
+      const side = i < mark ? -1 : 1;
+      const distance = Math.abs(i - mark + 0.5) - 0.5;
+      const contact = Math.exp(-distance * 0.108) * (1 - smooth(16, 32, distance));
+      for (let row = 0; row < rows; row++) {
         const t = row / (rows - 1);
-        let pull, bend;
-        if (layer===0) {
-          bend = audiosweep(t);
-          pull = (side-.5) * Math.exp(-distance*.034);
-        } else {
-          bend = (1-smooth(.16,.86,t)) * (.94+.095*Math.sin(t*17-2)+.023*Math.sin(t*49));
-          const curved = .13+.87*Math.exp(-distance*.035);
-          pull = (side-.24)*curved + side*curved*(.021*Math.sin(23*t)+.12*Math.sin(6*t)*t);
-          if (side) bend += (.72-bend)*smooth(8,36,distance);
-        }
-        const movement = spans[layer] * bend;
-        const index = 4*((layer*rows+row)*columns+i);
-        values[index] = movement*pull;
-        values[index+1] = movement*(side*.045-edge*(layer===1 ? .082 : .01));
-        values[index+2] = movement*edge*.135;
-        values[index+3] = layer===0 ? 2.65*(1-smooth(.25,.9,t)) : 0;
+        const bend = pressure(t, layer) * contact;
+        const index = 4 * ((layer * rows + row) * columns + i);
+        const load = (layer === 0 ? 7.5 : 19) * bend;
+        values[index] = side * load;
+        values[index + 1] = -0.25 * load;
+        values[index + 2] = -0.87 * load;
+        values[index + 3] = layer === 0 ? 1.65 : 0;
       }
     }
   }

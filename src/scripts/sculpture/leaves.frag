@@ -233,11 +233,26 @@ void main() {
     float facingSlope=clamp(-.665*shell.x+.82*shell.y,-1.,1.);
     if(vPage.w>-.5) {
       float bank=smoothstep(.13,.91,facingSlope);
-      width *= clamp(.897+0.52*bank+.143*lit,.815,2.);
-      lit = lit*.964+(1.-min(.9,lit))*(.19+.81*sky)*bank*0.27;
+      width *= clamp(.881+0.5*bank+.143*lit,.815,2.);
+      lit = lit*.952+(1.-min(.9,lit))*(.19+.81*sky)*bank*0.27;
+      // Light reaches further down the exposed, upward turning pages.
+      float curl=smoothstep(.24,.74,shell.y)*smoothstep(.35,.82,vHull.w)*(1.-.67*crown);
+      width*=1.+curl*0.48;
+      lit+=curl*0.32*(1.-lit*.72);
+      lit*=1.-0.10*bounce*(1.-smoothstep(.36,.92,lit));
     } else if (vPage.w< -1.5) {
-      width*=.707;
-      lit*=.95;
+      // Two facing groups of fourteen sheets. The recessed joint sees
+      // mostly reflected light. The rounded ends clear the upper bank.
+      // Mesh IDs 153–180 run from the upper to the lower rim.
+      float seam=abs(vMaterial.z-166.5)/13.5;
+      float openEnd=smoothstep(.31,.95,t);
+      float throat=(1.-smoothstep(.0,.57,seam))*(1.-openEnd);
+      float wrapAround=1.-smoothstep(.014,.35,t);
+      float back=smoothstep(.33,.9,seam);
+      width*=.83+.56*openEnd+.44*wrapAround-.19*throat;
+      lit=mix(lit,.855,min(.92,.34*openEnd+.79*wrapAround));
+      lit*=(1.-.735*throat)*(.86+.117*back);
+      lit*=1.-.27*smoothstep(.81,.99,t);
     }
     width*=sizing;
     float slot=1./(1.+pow(max(.0,d)/width,2.05-.40*wrap));
@@ -286,7 +301,7 @@ void main() {
     // Catch the key on a thin curved rim of exposed paper. The angle
     // and projected width of the cut soften the transition into the face.
     float cut=(1.-smoothstep(.51,5.85+.87*footprint,d))*min(1.,4.57/footprint);
-    float lipLight=.47+.57*smoothstep(.127,.79,lit);
+    float lipLight=.495+.535*smoothstep(.127,.79,lit);
     float finish=cut*gleam*(1.-opened);
     value+=max(.0,lipLight-value)*finish*.79;
     value=clamp(value+fluff*(.43+.57*value),.044,.986);

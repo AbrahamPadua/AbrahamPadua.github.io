@@ -17,12 +17,15 @@ float riffle(inout vec3 p, float depth, float stack, float index) {
   float force=uHand.w*reach*(1.-smoothstep(.0,97.,depth));
   float amount=force;
   if(stack==0.) {
-    // Hold both sides of the open seam still. The narrow Audiosweep
-    // insert curves back over a second leaf at its left shoulder. Even
-    // a fractional turn there changes the coverage of the orange edge
-    // while the preview closes. An explicit pull still frees any sheet.
+    // Keep the two lips of an open seam seated. The tight turn below
+    // Audiosweep's hook brings several more corners up to its right edge.
+    // Taper this extra restraint back out along the same leaf. Explicit
+    // pulls are independent of this local riffle.
     vec3 gap=abs(vec3(index+.5)-uChapters);
-    vec3 guard=1.-smoothstep(vec3(1.5,.5,.5),vec3(4.,2.65,2.65),gap);
+    float shoulder=smoothstep(95.,145.,center.y)*(1.-smoothstep(265.,335.,center.y));
+    float overlap=step(uChapters.x,index)*shoulder;
+    float inner=1.5+5.*overlap;
+    vec3 guard=1.-smoothstep(vec3(inner,.5,.5),vec3(inner+2.5,2.65,2.65),gap);
     amount*=1.-min(1.,dot(guard,smoothstep(vec3(.0),vec3(.1),uOpen)));
   }
   float d=dot(axis,edge.xy-uHand.xy)-uRun.x+.24*sin(3.72*piece);

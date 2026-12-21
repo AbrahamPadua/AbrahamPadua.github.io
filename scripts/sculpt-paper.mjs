@@ -363,14 +363,20 @@ function fan(i, v) {
   const u = 0.5 - 0.5 * cos(PI * v);
   const a = 1 - Math.abs(i - 13.5) / 13.5;
   const [px, py] = rails[i];
-  const x = px(u) - 6 * bell(u - 0.149, 0.119) + 1.75 * sin(10 * u + 2.1 * i);
-  const y =
+  let x = px(u) - 6 * bell(u - 0.149, 0.119) + 1.75 * sin(10 * u + 2.1 * i);
+  let y =
     py(u) +
     1.9 * sin(17 * u + i * 0.39) +
     1.82 * sin(i * 0.85 + u * 10) +
     1.55 * cos(20 * u + 0.82 * i) +
     2.2 * sin(u * 9 + 7 * a) * sin(PI * u);
   const depth = (92 + 44 * a) * sin(PI * v) ** 0.59;
+
+  // The tucked, paired leaves converge before swinging up and around.
+  y -= 9 * bell(x - 1152, 117) * bell(a - 0.99, 0.33) * smooth(0.0, 0.24, u);
+  y += 1 * bell(u - 0.137, 0.125) * (i < 14 ? -1 : 0.45);
+  x -= 3 * bell(u - 0.13, 0.14) * bell(a - 0.41, 0.55);
+  const s = study.contour(x, y) * 0.44 + study.finish(x, y) * 0.3;
   const z =
     depth +
     93 * a +
@@ -378,7 +384,10 @@ function fan(i, v) {
     43 * bell(a - 1, 0.25) -
     45 +
     15 * sin(8 * u + 7 * a) -
-    29 * smooth(0.83, 1, u);
+    29 * smooth(0.83, 1, u) +
+    s;
+  x += 0.12 * s;
+  y -= 0.1 * s;
   return [x, y, z, Math.max(14, depth * 1.81 + 53 * u ** 4 + 72 * (1 - u) ** 4)];
 }
 // The orange leaves are indexed into the same binding. Their three
@@ -427,6 +436,48 @@ function add(n, shape) {
             0.243 * (buffer[j - 1][k] + buffer[j + 1][k] - 2 * c[k]) + 0.059 * (a[k] + b[k] - 2 * c[k]);
       }
     }
+  // The long diagonal lip curls over the preceding bank. Register its
+  // bend to the strongest rise on each cut, preserving differences in pitch.
+  if (!inStudio && n === count) {
+    const ledge = curve([
+      [518, 615],
+      [570, 552],
+      [647, 507],
+      [720, 464],
+      [800, 413],
+      [874, 378],
+      [942, 351],
+      [991, 310],
+    ]);
+    for (let i = 37; i < 82; i++) {
+      const strip = profiles[i];
+      const span = smooth(37, 43, i) * smooth(82, 76, i);
+      let moment = 0,
+        weight = 0;
+      for (let j = 2; j < rows - 1; j++) {
+        const [x, y] = strip[j];
+        const rise = Math.max(0, strip[j + 2][2] - strip[j - 2][2]);
+        const w = bell(y - ledge(x), 34) * rise * rise;
+        weight += w;
+        moment += j * w;
+      }
+      if (weight < 1) continue;
+      const crest = moment / weight;
+      for (let j = 0; j <= rows; j++) {
+        const q = j - crest;
+        const lift = span * bell(q - 0.74, 3.65);
+
+        const shoulder = bell(q + 2.14, 2.25);
+        const lip = bell(q - 2.45, 2.45);
+        strip[j][0] += span * (6.3 * (lip - shoulder)) - 3.5 * lift;
+        strip[j][1] += span * 6.75 * (lip - shoulder);
+        strip[j][1] -= 2.5 * lift;
+        const depth = 7 * span * bell(q - 1.1, 3.45);
+        strip[j][2] += depth;
+        strip[j][3] += depth;
+      }
+    }
+  }
   for (let i = 0; i < n; i++) {
     const leaf = profiles[start + i];
     for (let j = 0; j <= rows; j++) {
@@ -496,14 +547,20 @@ for (const [index, mark] of marks.entries()) {
       const [px, py] = control(profiles.length, j, () => [x(v), y(v)]);
       let z = 3 + 321 * sin(PI * v) ** 0.54;
       if (index === 0) {
-        // Seat Audiosweep on the adjoining fore-edges. The rolled lip at
-        // the head falls with the silhouette, even from an oblique view.
+        // A hooked bank can overhang several intervening cuts. Follow
+        // the highest edge in reach of the opening, including the tips
+        // that swing in from the far side when a local turn releases.
+        // Fall away quadratically at the limits of this footprint.
         z = 8;
-        for (let sheet = 23; sheet <= 30; sheet++)
+        const binding = guides[index].at;
+        for (let sheet = binding - 8; sheet < binding + 8; sheet++)
           for (const p of profiles[sheet]) {
-            const d = Math.max(0, Math.abs(p[1] - py) - 10);
-            z = Math.max(z, p[2] - d * d * 0.047);
+            const dx = Math.max(0, Math.abs(p[0] - px) - 42);
+            const dy = Math.max(0, Math.abs(p[1] - py) - 12);
+            z = Math.max(z, p[2] - (dx * dx + dy * dy) * 0.047);
           }
+        // Camber over the hooked shoulder leaves room for the local lift.
+        z += 18 * bell(py - 265, 101);
       }
       return [px, py, z, 38 + z * 1.95, 0, 0, 1, 1];
     }),

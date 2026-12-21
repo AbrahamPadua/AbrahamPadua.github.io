@@ -5,6 +5,11 @@ export const height = 992;
 export const bookmarks = [27, 57, 86];
 export const count = 126;
 
+function smooth(start: number, end: number, x: number) {
+  const u = Math.min(1, Math.max(0, (x - start) / (end - start)));
+  return u * u * (3 - 2 * u);
+}
+
 export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
   const records = new Int16Array(table);
   const [version, rows, stems, fans] = records;
@@ -68,10 +73,9 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
     const faces = new Uint32Array(6 * segments * ribs);
     const outer = kind ? ribs : 5;
     const stride = ribs + 1;
-    // From the front, the faces beyond the rolled lip are nearly
-    // edge-on. Join their outer ribs directly. Only the airborne and
-    // pulled paper needs all the inner curvature samples.
-    const closed = kind ? [] : [0, 4, 5, ribs];
+    // Keep one bend inside each return even at rest. A straight chord
+    // between lip and spine can be seen edge-on through the next gap.
+    const closed = [0, 4, 5, fan ? 12 : 8, ribs];
     const folded = kind ? faces : new Uint32Array(segments * (closed.length - 1) * 6);
     const step = kind ? 1 : small ? 2 : compact ? 2 : 4;
     const airborne = kind ? faces : new Uint32Array((segments / step) * ribs * 6);
@@ -138,6 +142,18 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
           ? Math.exp(-(((y - 310) / 91) ** 2) - ((order - 22) / 5) ** 2)
           : 0;
       const lip = Math.min(length * 0.48, small ? 56 : 78);
+      // Curve the frontal sheets back into the stack. At the crown
+      // their neighbours turn the other way. Long sheets relax again
+      // near the spine, so the pages do not all bow in one direction.
+      const turn = smooth(17, 22, order);
+      const body = Math.min(1, (127 - order) / 7);
+      const cheek = 1 + 0.13 * Math.sin(order * 0.18 + v * 5.31) + 0.08 * Math.cos(7.3 * v - order * 0.1);
+      const bow = Math.min(15.5, length * 0.27) * cheek;
+      const short = Math.max(0, 1 - length / 320);
+      const grain = Math.cos(order * 0.183 - 1.04 + v * 3.1);
+      const taper = Math.min(1, Math.max(0, (length - 210) / 155));
+      const rear = Math.max(0, Math.min(1, (order - 94) / 8)) * Math.max(0, 1 - t * 3);
+      const crown = small ? 0 : Math.max(0, Math.min(1, (26 - order) / 7)) * Math.max(0, 1 - 4 * t);
       const row = base + j * stride;
       for (let k = 0; k <= ribs; k++) {
         const n = row + k;
@@ -167,7 +183,20 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
         // The studio exporter measures every fan fore-edge at x, y - 0.51.
         // Bend the back from that same datum so exporting twice cannot
         // shift the hinge, even when the face reverses direction.
-        const side = (rim - (fan ? 1 : 0.5)) * 1.02 - inward + wave;
+        const round = smooth(0.32, 1, d / Math.min(169, length));
+        let sweep;
+        if (fan) {
+          sweep = (14.7 + 2.7 * Math.sin(13 * v + order * 0.31)) * round * (1 + 0.35 * Math.sin(t * Math.PI));
+        } else if (small) {
+          const deep = smooth(0, 1, d / Math.min(136, length));
+          sweep = deep * (Math.min(length * 0.31, 21.6) * cheek + d * 0.09 + grain * arc * 9);
+        } else {
+          const easeBack = smooth(0.29, 1, u);
+          const flush = 0.115 * d + rear * 16 + bow * (0.28 + 1.88 * short) + grain * arc * 3.8;
+          const cup = Math.min(38, flush) * (1 - easeBack * taper) + easeBack * taper * (grain * 13.7 - 6.7);
+          sweep = body * round * (turn * cup + (1 - turn) * (0.40 * cup - 46 * easeBack));
+        }
+        const side = (rim - (fan ? 1 : 0.5)) * 1.02 - inward + wave - sweep;
         const cap =
           (stack === 'stem' ? 0.29 : 1) *
           (1 - 2 * t) *
@@ -187,7 +216,9 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
           ? y - tip * u * u + (4 - y) * u * u * 0.054 + arc * (t - 0.5) * 4
           : fan
             ? y - 0.51 - side * fanY + returnY * u * u
-            : y + cap - fold - y * 0.06 * u * u + 4.6 * arc * Math.cos(v * 4.2 + page * 0.03);
+            : y + cap - fold - y * 0.06 * u * u -
+              crown * Math.max(0, sweep) * 1.25 +
+              4.6 * arc * Math.cos(v * 4.2 + page * 0.03);
         xyz[n * 3 + 2] = z - d;
         ids[n] = id;
         uv[n * 2] = u;

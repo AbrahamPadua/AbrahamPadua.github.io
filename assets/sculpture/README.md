@@ -51,4 +51,10 @@ node --experimental-strip-types scripts/studio.mjs
 blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python scripts/paper_studio.py -- --build .impeccable/build/working.blend
 ```
 
-`node scripts/sculpt-paper.mjs --base` regenerates the original guides and overwrites the web measurements. Only use it to restart from those guides. In that case, rebuild the packet with `scripts/studio.mjs`, then use `--carve` on the Blender build to form the rounded crown and the deeper folds. Applying that operation to the finished model a second time exaggerates them.
+## How the grooves were drawn
+
+The [guide curves](../../scripts/sculpt-paper.mjs) follow the branching ridges in the [original picture](../plates/brain.webp). One bank recedes and the other rolls forward. At the ends, a handful of sheets turn to expose their faces. The cerebellum uses two sets of fourteen sheets that meet along a V.
+
+For a new sculpt, `node scripts/sculpt-paper.mjs --base` replaces the web data with the starting guides. The [offline study](../../scripts/contour-study.mjs) estimates the direction of the cuts and the broad relief of [the unprinted plate](../plates/paper.png). Up to three optional positional arguments after `--base` accept successive front-view renders at 1586 × 992. These help refine the depth under the key light. The first adjusts the rough folds, the second the banks and the third the final surface. Rebuild the Blender packet after fitting.
+
+Use the shipped Blender file and `--from-blender` to reproduce the finished sculpture. The file contains the fitted vertices. Export requires neither the study images nor the optional proof captures. The former `--carve` pass was specific to the earlier, flatter guides and should be left off.

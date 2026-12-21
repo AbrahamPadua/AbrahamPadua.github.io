@@ -96,6 +96,12 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
       bottom = Math.min(bottom, y);
       depth = Math.max(depth, z);
       back = Math.min(back, z - length);
+      // Where one leaf rises above its neighbour, the projecting lip
+      // rolls forward to expose a wider crescent of the actual face.
+      const rise = small || kind || order === 0 ? 0 : z - records[a - 8 * (rows + 1) + 2] / 16;
+      const reveal = Math.min(1, Math.max(0, (rise - 32) / 97));
+      const shoulder = small || kind ? 0 : Math.max(0, records[a + 5] / 2048);
+      const tip = kind === 1 && page === bookmarks[0] ? 17 * Math.exp(-v * 29) : 0;
       const slope = fan
         ? 0.257 + 0.026 * Math.cos(order * 0.26 + v * 4)
         : (0.205 + 0.015 * Math.sin(order * 0.15 + v * 6.5)) * Math.min(1, 0.43 + 0.036 * order);
@@ -124,16 +130,23 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
         const rim = k === 0 ? 1 : k === 1 ? 0.45 : 0;
         const arc = Math.sin(u * Math.PI);
         const rake = Math.min(length * 0.56, 152);
-        const inward = slope * rake * Math.tanh(d / rake);
+        const inward = (1 + 0.98 * reveal) * slope * rake * Math.tanh(d / rake);
         const wave = arc * (4.1 * Math.sin(t * 6.28 + page * 0.3) - x * 0.004);
         const side = (rim - 0.5) * 1.02 - inward + wave;
         const cap = (1 - 2 * t) * Math.min(1, d / 30) * 3.8 * (1 - 4 * t * (1 - t)) ** 5;
-        xyz[n * 3] = kind ? x + arc * 3.6 + u * wave : fan ? x - x * u * u * 0.05 : x + side;
+        // Turn down the shoulder inside each ridge, leaving the measured
+        // fore-edge and all the pen and touch contact coordinates intact.
+        const fold = small || kind ? 0 : (1.3 + 4.7 * shoulder) * (1 - Math.exp(-((1.61 * d / 105) ** 2)));
+        xyz[n * 3] = kind
+          ? x + arc * 3.6 + u * wave
+          : fan
+            ? x - x * u * u * 0.05 - 0.36 * arc * (13 - 29 * t)
+            : x + side + 0.38 * shoulder * Math.tanh(d / 24);
         xyz[n * 3 + 1] = kind
-          ? y + (4 - y) * u * u * 0.054 + arc * (t - 0.5) * 4
+          ? y - tip * u * u + (4 - y) * u * u * 0.054 + arc * (t - 0.5) * 4
           : fan
             ? y - side
-            : y + cap - y * 0.06 * u * u + 4.6 * arc * Math.cos(v * 4.2 + page * 0.03);
+            : y + cap - fold - y * 0.06 * u * u + 4.6 * arc * Math.cos(v * 4.2 + page * 0.03);
         xyz[n * 3 + 2] = z - d;
         ids[n] = id;
         uv[n * 2] = u;

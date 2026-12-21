@@ -16,7 +16,9 @@ Black #000000 holds the sculpture. Warm paper #F5F4F0 and ink #111111 carry the 
 
 ## Paper finish
 
-Use the [earlier paper study](assets/plates/brain.webp) to judge the light. Aim for warm, uncoated stock. Give the face of a sheet a wide, soft highlight and the cut edge a narrower one that changes with its angle. Leave a little grain in the brightest ridges. Keep the grain on the sheet as it turns. Let light reflected off a neighbor soften the shadow in a fold. That extra light falls away when the leaf is pulled free.
+Read the [earlier paper study](assets/plates/brain.webp) from a distance first. A deep groove climbs diagonally from just behind Audiosweep. It branches below the crown, and short curved ridges above and below it interrupt the vertical grain. Open a broad paper face at the ends. Gather the smaller leaves into a tight V below the rear overhang. Check that the same folds stay legible in the phone crop.
+
+Use the earlier study to judge the light. Aim for warm, uncoated stock. Give the face of a sheet a wide, soft highlight and the cut edge a narrower one that changes with its angle. Leave a little grain in the brightest ridges. Keep the grain on the sheet as it turns. Let light reflected off a neighbor soften the shadow in a fold. That extra light falls away when the leaf is pulled free.
 
 ## Reading and motion
 

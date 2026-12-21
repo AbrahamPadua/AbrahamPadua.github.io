@@ -147,7 +147,7 @@ void main() {
     float fiber = grain(floor(vec2(235. * d, 863. * t)));
     float thickness = min(d, 1.-d);
     float across = i == uChapters.x ? 1. - d : d;
-    float cover = 1. - .91 * exp(-across * 5.4);
+    float cover = 1. - .91 * exp(-across * (i==uChapters.x ? 4.2 : 5.4));
     float warm = .86 + .068 * diffuse + fiber * .064;
     if (vPage.w > 1.5) {
 #ifdef UNFOLD
@@ -171,7 +171,7 @@ void main() {
       color += vec3(.18,.18,.16) * edge;
       color = mix(color,vec3(1.,.965,.925)*(.56+.33*abs(dot(normal,light))+.05*fiber),vFree);
     } else {
-      vec3 stock = vec3(1.11,.381,.025);
+      vec3 stock = vec3(1.08,.348,.021);
 #ifdef UNFOLD
       if (i == uCut) {
         stock = mix(stock,vec3(1.,.302,0.),smoothstep(.0,.83,uUnroll));
@@ -182,7 +182,7 @@ void main() {
       vec2 fibres = vec2(46.*d+4.8*sin(22.*t),198.*t+2.2*sin(d*20.));
       float pulp = pulpGrain(fibres);
       float lightness = (warm + .08 * sin(d*3.14) + .047 * sin(t*14.) + .081*pulp) * cover * (1. - .28*t*t);
-      float rim = 1.-smoothstep(.0,.019,thickness);
+      float rim = 1.-smoothstep(.0,.021,thickness);
 #ifdef UNFOLD
       if (i == uCut) {
         float free = smoothstep(.0,.34,uUnroll);
@@ -217,7 +217,7 @@ void main() {
     float wrap=clamp(crown+fill*.89+.81*bounce,0.,1.);
     float lamp=clamp(1.-.00018*vWorld.x+.00011*vWorld.y,.82,1.09);
     float lit=(.347+.704*smoothstep(-.845,.908,key))*(.156+.844*sky)*lamp;
-    lit+=bounce*(.20-.03*sky)+wrap*.028+crown*(.044+.038*sky);
+    lit+=bounce*(.151-.04*sky)+wrap*.028+crown*(.044+.038*sky);
     // The compressed edge traps light in the paper fibres. Its width
     // changes with the angle of the cut and the projected footprint.
     float footprint=clamp(fwidth(d),.5,22.);
@@ -229,6 +229,16 @@ void main() {
     // Fibre density changes gently on each sheet, including in the
     // darker channels. Keep the pattern in material coordinates.
     float sizing=1.03+.082*sin(4.86*vMaterial.z+6.7*t)+.063*cos(21.*t+2.04*vMaterial.z);
+    // A grazing beam cuts across the exposed shoulder of the turn.
+    float facingSlope=clamp(-.665*shell.x+.82*shell.y,-1.,1.);
+    if(vPage.w>-.5) {
+      float bank=smoothstep(.13,.91,facingSlope);
+      width *= clamp(.897+0.52*bank+.143*lit,.815,2.);
+      lit = lit*.964+(1.-min(.9,lit))*(.19+.81*sky)*bank*0.27;
+    } else if (vPage.w< -1.5) {
+      width*=.707;
+      lit*=.95;
+    }
     width*=sizing;
     float slot=1./(1.+pow(max(.0,d)/width,2.05-.40*wrap));
     float fibre=grain(floor(vMaterial.xy*vec2(438.,713.)));
@@ -236,16 +246,16 @@ void main() {
     vec2 fibreUV=vMaterial.xy*vec2(58.,98.)+vec2(vMaterial.z*3.17,0.);
     fibreUV.y+=.53*sin(3.47*fibreUV.x+fibreUV.y*.81);
     float pulp=pulpGrain(fibreUV);
-    float fluff=.018*fibre+.015*tooth+.075*pulp;
+    float fluff=.026*fibre+.021*tooth+.109*pulp;
     float side=.063+.929*slot+.038*diffuse;
     if (vPage.w<-.5) side*=vPage.w< -1.5 ? .746+.212*slot : .94;
-    float cutLight=vPage.w< -1.5 ? .646-.51*lit : .253-.243*lit;
+    float cutLight=vPage.w< -1.5 ? .72-.43*lit : .253-.243*lit;
     float value=lit*side+edge*cutLight*gleam;
     if(vPage.w>-.5) {
       float backlight=bounce*.019+crown*.052+fill*.066;
-      value+=.105*bounce*(1.-slot)+backlight*smoothstep(.11,.40,value)+.067*bounce;
+      value+=.052*bounce*(1.-slot)+backlight*smoothstep(.11,.40,value)+.045*bounce;
     }
-    value+=.018*sky*slot;
+    value+=.022*sky*slot;
     if(vPage.w < -1.5) value+=.047*slot-.03*smoothstep(.73,.97,t);
     value*=1.-vShade.x*.31;
     value+=.065*vShade.y*slot;
@@ -267,7 +277,7 @@ void main() {
     // or the grain at the crest. Loose pages have no adjacent reflector.
     float facing=smoothstep(.17,.46,value)*(1.-smoothstep(.5,.78,value));
     float scatter=1.-smoothstep(-338.,185.,vWorld.x);
-    value+=(.033+.053*scatter)*facing*(1.-opened);
+    value+=(.047+.048*scatter)*facing*(1.-opened);
     value+=.017*(1.-smoothstep(.105,.34,value))*(1.-opened);
     // Matte stock rolls off into a broad, warm highlight. Keep the
     // fibres visible even on the brightest ridge and either side of a turn.
@@ -275,14 +285,14 @@ void main() {
     value=min(value,.703)+.235*(1.-exp(-excess/.235));
     // Catch the key on a thin curved rim of exposed paper. The angle
     // and projected width of the cut soften the transition into the face.
-    float cut=(1.-smoothstep(.32,5.32+.82*footprint,d))*min(1.,4.57/footprint);
-    float lipLight=.51+.50*smoothstep(.105,.781,lit);
+    float cut=(1.-smoothstep(.51,5.85+.87*footprint,d))*min(1.,4.57/footprint);
+    float lipLight=.47+.57*smoothstep(.127,.79,lit);
     float finish=cut*gleam*(1.-opened);
     value+=max(.0,lipLight-value)*finish*.79;
     value=clamp(value+fluff*(.43+.57*value),.044,.986);
     // Keep the pigment constant as the camera goes from the full flight
     // to the close mobile crop. Only a little bounced light is warmer.
-    float warmth=mix(.046,.024,smoothstep(.52,.96,value))*smoothstep(0.,.34,value);
+    float warmth=mix(.043,.024,smoothstep(.52,.96,value))*smoothstep(0.,.34,value);
     warmth+=.022*bounce*(1.-smoothstep(.62,.92,value))*(1.-opened);
     color=value-vec3(.0,warmth,1.94*warmth);
     // An inactive bookmark is visible only in the crease of the page

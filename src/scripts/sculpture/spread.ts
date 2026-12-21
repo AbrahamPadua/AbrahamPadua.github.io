@@ -9,6 +9,16 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+// Keep the hook at the head of the Audiosweep leaf and leave room
+// across its middle and foot as the adjoining pages taper away.
+function audiosweep(t: number) {
+  const wave = .858 + .159 * Math.sin(13.2*t + .7) + .122 * Math.sin(34*t);
+  const shoulder = .222 * Math.exp(-(((t-.166)/.048)**2));
+  const body = .289 * Math.exp(-(((t-.52)/.081)**2));
+  const foot = .212 * Math.exp(-(((t-.826)/.093)**2));
+  return (1-smooth(.72,1,t)) * (wave + body + foot + shoulder);
+}
+
 // A bookmark opens along a measured binding, not along a screen column.
 // Both the CPU picker and the vertex shaders read the same displacements.
 // Precompute the three deformations once, then blend them during a turn.
@@ -23,7 +33,7 @@ export function makeSpreads() {
         const t = row / (rows - 1);
         let pull, bend;
         if (layer===0) {
-          bend = (1-smooth(.66,.99,t)) * (.92+.14*Math.sin(13.2*t+.7)+.13*Math.sin(34*t));
+          bend = audiosweep(t);
           pull = (side-.5) * Math.exp(-distance*.034);
         } else {
           bend = (1-smooth(.16,.86,t)) * (.94+.095*Math.sin(t*17-2)+.023*Math.sin(t*49));

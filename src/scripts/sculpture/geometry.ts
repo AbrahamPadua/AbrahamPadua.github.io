@@ -105,6 +105,38 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
       const slope = fan
         ? 0.257 + 0.026 * Math.cos(order * 0.26 + v * 4)
         : (0.205 + 0.015 * Math.sin(order * 0.15 + v * 6.5)) * Math.min(1, 0.43 + 0.036 * order);
+      // The cheeks of the lower fan meet at a pin. From there their
+      // backs turn in opposite directions. Roll the outer corners back
+      // into the silhouette instead of extruding them straight through it.
+      let fanX = 0,
+        fanY = 0,
+        returnX = 0,
+        returnY = 0;
+      if (fan) {
+        const half = fans / 2;
+        const upper = order < half ? 1 : -1;
+        const root = Math.exp(-((t / 0.225) ** 2));
+        const turn = Math.min(1, t * 11);
+        const rim = Math.min(1, Math.min(order, fans - 1 - order) / 3.3);
+        const corner = Math.min(1, Math.max(0, (t - 0.69) / 0.31));
+        const pressure = corner * corner * (3 - 2 * corner);
+        const tuck = Math.min(1, (Math.max(0, order - half - 3) / 8.8) ** 1.4);
+        fanX = 0.84 * root + 0.1 + 0.21 * pressure + 0.2 * tuck * turn;
+        fanY =
+          upper *
+          turn *
+          (0.72 + 0.36 * t) *
+          (0.53 + 0.47 * rim) *
+          (1 - 0.11 * pressure - 0.37 * tuck);
+        returnX = 18 + 6 * root;
+        returnY = (1 - Math.min(1, (fans - 1 - order) / 4)) * 19;
+      }
+      // The tilted tips above Audiosweep expose a wider face. Keep
+      // enough paper behind the hook to cover the turn under parallax.
+      const hook =
+        !small && !kind && order >= 16 && order < bookmarks[0]
+          ? Math.exp(-(((y - 310) / 91) ** 2) - ((order - 22) / 5) ** 2)
+          : 0;
       const lip = Math.min(length * 0.48, small ? 56 : 78);
       const row = base + j * stride;
       for (let k = 0; k <= ribs; k++) {
@@ -130,22 +162,31 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
         const rim = k === 0 ? 1 : k === 1 ? 0.45 : 0;
         const arc = Math.sin(u * Math.PI);
         const rake = Math.min(length * 0.56, 152);
-        const inward = (1 + 0.98 * reveal) * slope * rake * Math.tanh(d / rake);
+        const inward = (1 + 0.98 * reveal + 0.62 * hook) * slope * rake * Math.tanh(d / rake);
         const wave = arc * (4.1 * Math.sin(t * 6.28 + page * 0.3) - x * 0.004);
-        const side = (rim - 0.5) * 1.02 - inward + wave;
-        const cap = (1 - 2 * t) * Math.min(1, d / 30) * 3.8 * (1 - 4 * t * (1 - t)) ** 5;
+        // The studio exporter measures every fan fore-edge at x, y - 0.51.
+        // Bend the back from that same datum so exporting twice cannot
+        // shift the hinge, even when the face reverses direction.
+        const side = (rim - (fan ? 1 : 0.5)) * 1.02 - inward + wave;
+        const cap =
+          (stack === 'stem' ? 0.29 : 1) *
+          (1 - 2 * t) *
+          Math.min(1, d / 30) *
+          3.8 *
+          (1 - 4 * t * (1 - t)) ** 5;
         // Turn down the shoulder inside each ridge, leaving the measured
         // fore-edge and all the pen and touch contact coordinates intact.
-        const fold = small || kind ? 0 : (1.3 + 4.7 * shoulder) * (1 - Math.exp(-((1.61 * d / 105) ** 2)));
+        const fold =
+          small || kind ? 0 : (1.52 + 11.7 * shoulder) * (1 - Math.exp(-(((1.7 * d) / 94) ** 2)));
         xyz[n * 3] = kind
           ? x + arc * 3.6 + u * wave
           : fan
-            ? x - x * u * u * 0.05 - 0.36 * arc * (13 - 29 * t)
+            ? x + side * fanX - returnX * u * u
             : x + side + 0.38 * shoulder * Math.tanh(d / 24);
         xyz[n * 3 + 1] = kind
           ? y - tip * u * u + (4 - y) * u * u * 0.054 + arc * (t - 0.5) * 4
           : fan
-            ? y - side
+            ? y - 0.51 - side * fanY + returnY * u * u
             : y + cap - fold - y * 0.06 * u * u + 4.6 * arc * Math.cos(v * 4.2 + page * 0.03);
         xyz[n * 3 + 2] = z - d;
         ids[n] = id;

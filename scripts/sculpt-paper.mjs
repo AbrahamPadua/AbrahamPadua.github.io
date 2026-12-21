@@ -270,6 +270,17 @@ function cortex(i, v) {
   x += 3.4 * bell(n - 26.5, 2.4) * bell(y - 655, 33);
   x += (2 - 8 * smooth(530, 652, y)) * bell(center - 175, 39) * ramp;
 
+  // Turn the narrow tips of the crown into the light.
+  const topLip = bell(v - 0.071, 0.049) * bell(i - 86, 8);
+  x += topLip * (v - 0.071) * 218;
+  y -= topLip;
+  // Give the fore-edges room to fall away on both sides of the hook.
+  const near = bell(y - 193, 88);
+  y -= 7 * bell(i - 21, 3.1) * near;
+  if (i > 26) {
+    x += 0.48 * near * smooth(37, 32, i) * (guides[0].x(y) + 3 + 8.1 * (i - 27) - x);
+    x += bell(i - 29, 2.8) * bell(y - 475, 118) * (1.8 * sin(i) + 4);
+  }
   let contourZ = z + refine(x + against, y) * mask * smooth(425, 520, x);
   // Open a wider face on the leading sheet at the ends of the grooves.
   for (const [index, cy, r, tilt] of [
@@ -283,10 +294,10 @@ function cortex(i, v) {
     const k = i - index;
     if (k < -6 || k > 7) continue;
     const region = bell(y - cy, r);
-    const cap = region * (index === 36 ? 1 : 0.425);
+    const cap = region * (index === 36 ? 1.1 : 0.8);
     contourZ += 0.77 * cap * ((k >= 0 ? 97 : -38) * bell(k, k < 0 ? 2.2 : 2.65));
     x +=
-      0.52 * cap * (bell(k, 3.2) * tilt * (y - cy) + 12.1 * bell(k - 0.9, 2.36) - 8.9 * bell(k + 2, 2.1));
+      0.71 * cap * (bell(k, 3.2) * tilt * (y - cy) + 12.1 * bell(k - 0.9, 2.36) - 8.9 * bell(k + 2, 2.1));
   }
   x += bell(x - 342, 86) * bell(y - 355, 232) * sin(y * 0.036) * 4;
   contourZ +=
@@ -298,8 +309,10 @@ function cortex(i, v) {
       60 * bell(y - 348, 35) * bell(x - 313, 104) -
       47 * bell(y - 392, 27) * bell(x - 315, 96));
 
+  contourZ +=
+    bell(i - 31, 4.72) * (40 * bell(y - 207, 24) - 32 * bell(y - 225, 18) + 21 * bell(y - 262, 19));
   contourZ += finish(x + against, y) * mask * (1 - bell(x - 407, 55));
-  return [x, y, contourZ, Math.max(10, contourZ + 0.88 * h + 10)];
+  return [x, y, contourZ, Math.max(10, contourZ + 0.88 * h + 10 + 29 * near * bell(i - 23, 5))];
 }
 
 function stem(i, v) {
@@ -315,86 +328,103 @@ function stem(i, v) {
     [906, 950],
     [946, 958],
   ]);
-  const bottom = tip(base);
+  const bottom = tip(base) - 2.4 * sin(0.72 * i) + 3.8 * bell(i - 16, 4.1);
   const y = top + (bottom - top) * t;
   const x =
     base +
     26 * smooth(742, 937, base) * (0.74 + 0.26 * t) +
     0.115 * (y - top) -
-    22 * sin(t * PI + i / 74) +
+    19 * sin(t * PI + i / 74) +
     3 * sin(t * 6.3 + i * 0.32) +
-    15 * smooth(893, 944, base) * bell(y - 750, 72);
+    15 * smooth(893, 944, base) * bell(y - 750, 72) -
+    14 * bell(base - 883, 57) * t +
+    8.9 * smooth(900, 957, base) * sin(PI * v);
   const r = sqrt(Math.max(0.05, 1 - ((i - 15) / 17) ** 2));
   const depth = (71 + 60 * r) * Math.pow(sin(PI * v), 0.77);
   const z = -33 + depth + 11 * sin(t * 4.8 - i * 0.12) - 16 * bell(t - 0.23, 0.168);
-  return [x, y, z, Math.max(10, depth * 2)];
+  return [x, y, z, Math.max(10, depth * 2 + 21 * t)];
 }
 
-// The two halves meet at staggered hinges. Trace five guide leaves on
-// each side of the binding, then loft the intermediate contours.
+// One measured rail per leaf. Upper rails run down to the crease and
+// the lower set opens out from there in the opposite order. Each pair
+// starts at a common pin. Their tips follow different paths around the rim.
 // prettier-ignore
 const rays=[
-  [[956,735],[963,706],[989,678],[1042,635],[1089,612],[1127,598],[1144,595],[1135,586]],
-  [[984,738],[994,714],[1000,680],[1044,637],[1139,602],[1189,593],[1212,592],[1209,582]],
-  [[1021,752],[1039,718],[1054,670],[1123,642],[1181,628],[1257,614],[1279,621],[1261,605]],
-  [[1051,753],[1070,720],[1094,686],[1152,667],[1210,661],[1291,653],[1312,669],[1294,652]],
-  [[1070,753],[1104,730],[1135,716],[1182,708],[1242,713],[1295,718],[1313,724],[1301,712]],
-  [[1070,754],[1103,742],[1144,731],[1195,734],[1246,737],[1293,738],[1310,736],[1298,717]],
-  [[1045,755],[1064,762],[1103,769],[1158,781],[1211,794],[1261,805],[1298,789],[1283,776]],
-  [[1018,750],[1045,773],[1075,797],[1131,819],[1186,844],[1220,842],[1254,831],[1241,820]],
-  [[986,744],[1001,774],[1028,806],[1076,837],[1121,854],[1150,860],[1193,856],[1188,844]],
-  [[958,738],[968,751],[990,800],[1025,834],[1063,852],[1084,860],[1117,864],[1115,855]],
+  [[964,735],[967,722],[962,702],[990,667],[1031,625],[1090,597],[1140,588],[1160,584],[1152,597]],
+  [[971,739],[973,725],[968,703],[996,666],[1045,624],[1111,595],[1153,582],[1196,579],[1182,592]],
+  [[978,744],[984,726],[975,703],[1009,663],[1059,619],[1121,599],[1187,582],[1211,587],[1198,601]],
+  [[987,751],[993,728],[985,701],[1019,663],[1068,625],[1135,601],[1190,583],[1232,590],[1222,603]],
+  [[996,757],[1004,729],[995,707],[1018,666],[1075,624],[1141,610],[1198,586],[1250,600],[1237,617]],
+  [[1006,761],[1016,726],[1009,701],[1035,659],[1081,628],[1148,609],[1215,589],[1264,607],[1252,621]],
+  [[1015,764],[1029,725],[1022,697],[1046,656],[1097,625],[1162,610],[1220,606],[1277,616],[1266,626]],
+  [[1026,763],[1043,724],[1038,701],[1061,658],[1110,631],[1168,623],[1234,611],[1287,627],[1273,638]],
+  [[1035,762],[1055,721],[1053,697],[1077,657],[1119,641],[1184,628],[1246,618],[1297,638],[1286,649]],
+  [[1045,760],[1069,720],[1068,701],[1091,668],[1138,648],[1194,637],[1250,630],[1303,643],[1294,658]],
+  [[1053,759],[1081,718],[1083,695],[1102,673],[1147,655],[1207,645],[1268,640],[1308,655],[1300,662]],
+  [[1060,757],[1093,718],[1100,697],[1126,676],[1167,666],[1227,657],[1283,653],[1311,666],[1300,676]],
+  [[1066,754],[1098,725],[1117,702],[1139,688],[1182,690],[1226,682],[1282,673],[1313,680],[1304,688]],
+  [[1071,752],[1099,736],[1122,720],[1143,710],[1184,707],[1238,710],[1296,697],[1315,696],[1304,707]],
+  [[1071,752],[1099,736],[1122,720],[1143,710],[1184,707],[1238,710],[1296,697],[1315,696],[1304,707]],
+  [[1066,754],[1096,742],[1118,732],[1145,724],[1184,723],[1235,726],[1294,713],[1313,712],[1300,705]],
+  [[1060,757],[1083,749],[1116,737],[1140,730],[1176,730],[1224,736],[1284,730],[1309,728],[1298,717]],
+  [[1053,759],[1077,754],[1105,747],[1138,737],[1175,739],[1225,746],[1287,742],[1307,740],[1297,729]],
+  [[1045,760],[1067,760],[1097,754],[1135,746],[1178,750],[1224,759],[1271,757],[1301,751],[1292,741]],
+  [[1035,762],[1060,765],[1090,762],[1124,757],[1168,762],[1221,774],[1274,773],[1294,764],[1284,754]],
+  [[1026,763],[1046,768],[1079,770],[1117,770],[1164,784],[1210,794],[1259,792],[1285,780],[1277,769]],
+  [[1015,764],[1038,772],[1065,779],[1107,790],[1163,805],[1203,818],[1250,814],[1275,795],[1261,782]],
+  [[1006,761],[1024,774],[1051,786],[1098,807],[1148,830],[1203,836],[1245,828],[1263,809],[1253,800]],
+  [[996,757],[1011,772],[1039,791],[1080,815],[1129,836],[1180,850],[1228,843],[1252,825],[1240,811]],
+  [[987,751],[1003,773],[1031,805],[1079,834],[1137,851],[1174,859],[1210,856],[1237,830],[1224,818]],
+  [[978,744],[993,771],[1013,798],[1051,825],[1103,851],[1144,866],[1184,863],[1218,845],[1209,829]],
+  [[971,739],[982,766],[1000,796],[1033,822],[1080,850],[1126,865],[1164,866],[1190,855],[1182,837]],
+  [[964,735],[971,761],[985,786],[1014,814],[1053,843],[1101,857],[1136,861],[1168,858],[1164,846]]
 ];
-function ray(i) {
-  const start = i < fans / 2 ? 0 : 5;
-  const k = (i % (fans / 2)) / (fans / 2 - 1);
-  const knots = [0, 0.105, 0.23, 0.47, 0.68, 0.86, 0.95, 1];
-  return [0, 1].map((d) =>
-    curve(
-      knots.map((t, j) => {
-        const across = curve(rays.slice(start, start + 5).map((line, n) => [n / 4, line[j][d]]));
-        return [t, across(k)];
-      }),
-    ),
-  );
-}
-const rails = Array.from({ length: fans }, (_, i) => ray(i));
+
+// Sample densely at the hinge and the tight return around the free end.
+const railKnots = [0, 0.11, 0.19, 0.31, 0.49, 0.69, 0.85, 0.952, 1];
+const rails = rays.map((line) => [0, 1].map((d) => curve(line.map((p, j) => [railKnots[j], p[d]]))));
 function fan(i, v) {
   const u = 0.5 - 0.5 * cos(PI * v);
-  const a = 1 - Math.abs(i - 13.5) / 13.5;
+  const a = Math.min(i, fans - 1 - i) / (fans / 2 - 1);
+  const upper = i < fans / 2;
   const [px, py] = rails[i];
-  let x = px(u) - 6 * bell(u - 0.149, 0.119) + 1.75 * sin(10 * u + 2.1 * i);
-  let y =
-    py(u) +
-    1.9 * sin(17 * u + i * 0.39) +
-    1.82 * sin(i * 0.85 + u * 10) +
-    1.55 * cos(20 * u + 0.82 * i) +
-    2.2 * sin(u * 9 + 7 * a) * sin(PI * u);
-  const depth = (92 + 44 * a) * sin(PI * v) ** 0.59;
-
-  // The tucked, paired leaves converge before swinging up and around.
-  y -= 9 * bell(x - 1152, 117) * bell(a - 0.99, 0.33) * smooth(0.0, 0.24, u);
-  y += 1 * bell(u - 0.137, 0.125) * (i < 14 ? -1 : 0.45);
-  x -= 3 * bell(u - 0.13, 0.14) * bell(a - 0.41, 0.55);
-  const s = study.contour(x, y) * 0.44 + study.finish(x, y) * 0.3;
+  const ease = smooth(0.04, 0.29, u) * (1 - smooth(0.92, 1, a));
+  const depth = sin(PI * v) ** 0.78;
+  const spine = -41 + 153 * a + 15 * sin(a * PI);
+  // The two middle faces almost touch. A little clearance keeps their
+  // cut edges visible from either side while the paper is at rest.
   const z =
-    depth +
-    93 * a +
-    39 * bell(a - 0.39, 0.44) -
-    43 * bell(a - 1, 0.25) -
-    45 +
-    15 * sin(8 * u + 7 * a) -
-    29 * smooth(0.83, 1, u) +
-    s;
-  x += 0.12 * s;
-  y -= 0.1 * s;
-  return [x, y, z, Math.max(14, depth * 1.81 + 53 * u ** 4 + 72 * (1 - u) ** 4)];
+    spine +
+    depth * (57 + 11 * a) +
+    ease * 2.7 * sin(6 * u + 4 * a) -
+    84 * smooth(0.865, 1, u) -
+    31 * (1 - a) * smooth(0.21, 0.82, u) -
+    (i === fans / 2 ? 4 : 0);
+  let x = px(u) + ease * 1.6 * sin(i * 1.52 + 12 * u);
+  let y = py(u) + ease * (1.2 * sin(i * 1.08 + 11 * u) + 0.94 * cos(19 * u + i * 0.69));
+  if (i === fans / 2) y -= 0.65 * smooth(0, 0.26, u);
+  if (upper) {
+    y -= 18 * bell(a - 0.27, 0.18) * smooth(0.35, 0.84, u);
+    x += 2.5 * bell(u - 0.11, 0.058) * bell(a - 0.41, 0.33);
+    y += 10.8 * bell(u - 0.735, 0.17) * bell(a - 0.869, 0.1);
+    x -= 4.9 * bell(u - 0.195, 0.11) * bell(a - 0.56, 0.28);
+  }
+  y += 0.86 * ease * cos(15 * u + i * 2.32);
+  x += 2.3 * ease * bell(u - 0.69, 0.25) * sin(i * 0.92 + 8 * u);
+  x -= (1.6 + 6.2 * bell(a - 0.48, 0.32)) * bell(u - 0.03, 0.057);
+  y += (upper ? 1 : -1) * bell(a - 0.39, 0.38) * bell(u - 0.107, 0.097) * 3;
+  if (!upper)
+    y +=
+      3.6 * bell(a - 0.43, 0.25) * bell(u - 0.32, 0.26) -
+      8.9 * bell(a - 0.76, 0.21) * bell(u - 0.767, 0.125);
+  return [x, y, z, 136 + 101 * depth - 69 * smooth(0.83, 1, u)];
 }
+
 // The orange leaves are indexed into the same binding. Their three
 // illustrated margins are hand cut to fit the corresponding page.
 // prettier-ignore
 const marks=[
-  [[495,109],[488,139],[481,172],[484,204],[461,234],[432,268],[419,305],[422,338],[416,359],[393,389],[390,420],[388,452],[391,480],[400,509],[401,539],[408,573],[421,602],[431,631],[433,661],[431,683],[430,711]],
+  [[500,109],[489,138],[483,172],[485,202],[458,232],[432,265],[420,302],[422,338],[417,363],[399,387],[393,420],[389,452],[386,480],[397,509],[400,539],[409,573],[421,602],[432,631],[433,661],[431,686],[430,711]],
   [[741,32],[737,71],[729,110],[723,148],[723,186],[728,222],[736,259],[742,297],[743,335],[739,373],[735,410],[732,447],[731,484],[730,521],[728,558],[726,596],[727,633],[732,672],[739,713],[744,753],[743,791]],
   [[1062,66],[1052,101],[1043,136],[1039,175],[1040,216],[1042,257],[1043,298],[1042,338],[1040,378],[1040,418],[1040,459],[1037,498],[1030,534],[1021,571],[1013,607],[1011,645],[1015,689],[1021,733],[1024,775],[1022,815],[1016,852]],
 ];
@@ -449,6 +479,32 @@ function add(n, shape) {
       [942, 351],
       [991, 310],
     ]);
+    // Registration across leaves, then the cross section of a single rolled lip.
+    const station = curve([
+      [37, 515],
+      [43, 569],
+      [48, 626],
+      [54, 686],
+      [59, 739],
+      [64, 793],
+      [68, 836],
+      [72, 881],
+      [77, 932],
+      [82, 989],
+    ]);
+    const roll = curve([
+      [-5, -5],
+      [-3, -8],
+      [-1.8, -9.8],
+      [-1, -8.8],
+      [0, -5.3],
+      [1, 0.6],
+      [2, 6.4],
+      [3, 10.6],
+      [4, 13.3],
+      [6, 14],
+      [8, 12],
+    ]);
     for (let i = 37; i < 82; i++) {
       const strip = profiles[i];
       const span = smooth(37, 43, i) * smooth(82, 76, i);
@@ -463,18 +519,54 @@ function add(n, shape) {
       }
       if (weight < 1) continue;
       const crest = moment / weight;
+      const sample = curve(strip.map((p, j) => [j, p[2]]));
+      const spread = curve(strip.map((p, j) => [j, p[0]]));
+      const mid = spread(crest);
+
+      const centre = 0.47 * mid + 0.53 * station(i);
+      const bend = 1.1 + 0.11 * sin(i * 0.49) + 0.08 * cos(i * 0.91);
+
       for (let j = 0; j <= rows; j++) {
         const q = j - crest;
         const lift = span * bell(q - 0.74, 3.65);
 
         const shoulder = bell(q + 2.14, 2.25);
         const lip = bell(q - 2.45, 2.45);
-        strip[j][0] += span * (6.3 * (lip - shoulder)) - 3.5 * lift;
+        strip[j][0] += span * (-0.55 * (lip - shoulder)) - 3.5 * lift;
         strip[j][1] += span * 6.75 * (lip - shoulder);
         strip[j][1] -= 2.5 * lift;
-        const depth = 7 * span * bell(q - 1.1, 3.45);
+        // The cut turns first. The high point of the face follows it.
+        const relax = span * (1 - smooth(1.9, 6.25, Math.abs(q - 0.88)));
+        strip[j][0] += relax * (centre + bend * roll(q) - strip[j][0]);
+        const hook = span * (0.89 + 0.097 * sin(0.53 * i) + 0.07 * cos(0.92 * i));
+        strip[j][1] += hook * (4.5 * bell(q + 0.78, 1.43) - 19 * bell(q - 1.68, 2.34));
+        const depth =
+          span * (sample(j - 1.57 * bell(q - 2.12, 4.3)) - strip[j][2] + 8 * bell(q - 1.2, 3.45));
         strip[j][2] += depth;
         strip[j][3] += depth;
+      }
+    }
+  }
+  // Ease smaller banks independently. Spare the long diagonal and the
+  // printed insert where the previous two operations already shape the lip.
+  if (!inStudio && n === count) {
+    for (let i = 4; i < count - 4; i++) {
+      const line = profiles[i];
+      const before = line.map((p) => p[2]);
+      for (let j = 8; j < rows - 8; j++) {
+        const [x, y] = line[j];
+        const rise = before[j + 1] - before[j - 4];
+        const w =
+          smooth(15, 125, rise) *
+          (1 - bell(y - (944 - 0.664 * x), 68)) *
+          smooth(3, 9, Math.abs(i - 26.5)) *
+          smooth(9, 26, j) *
+          smooth(rows - 8, rows - 21, j);
+        line[j][1] -= w * 8;
+        line[j][0] -= w * 2.8;
+        const depth = (before[j - 1] - before[j]) * 0.47 * w;
+        line[j][2] += depth;
+        line[j][3] += depth;
       }
     }
   }

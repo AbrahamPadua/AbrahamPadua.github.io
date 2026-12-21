@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Matrix4, Vector3 } from 'three';
-import { bookmarks, count, makeLeaves } from '../src/scripts/sculpture/geometry.ts';
+import { bookmarks, count, height, makeLeaves, width } from '../src/scripts/sculpture/geometry.ts';
 import { makeAssembly } from '../src/scripts/sculpture/assembly.ts';
 import { makePoses } from '../src/scripts/sculpture/pieces.ts';
 import { paperUniforms, takeSheet } from '../src/scripts/sculpture/paper-spring.ts';
 
 const data = await readFile(new URL('../public/art/relief.bin', import.meta.url));
 const table = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+const profiles = new Int16Array(table);
+const rows = profiles[1];
 assert.throws(() => makeLeaves(table.slice(0, 100), false), /Invalid paper/);
 
 // Verify the actual 3D surfaces. Each regular lattice reaches all four
@@ -38,6 +40,19 @@ function checkSheets(leaves) {
       assert.equal(sheetUV.getX(edge + ribs), 1);
       assert.equal(sheetUV.getY(edge), j / segments);
       const breadth = position.getZ(edge) - position.getZ(edge + ribs);
+      if (!s.kind) {
+        // Match export_profiles in paper_studio.py. Each return face
+        // bends behind its measured edge, including the reversed fan.
+        const start = 4 + 8 * (id * (rows + 1) + j * rows / segments);
+        const fan = s.stack === 'fan';
+        const x = width / 2 + position.getX(edge) - (fan ? 0 : 0.51);
+        const y = height / 2 - position.getY(edge) - (fan ? 0.51 : 0);
+        const measured = [x, y, position.getZ(edge), breadth];
+        for (const [axis, value] of measured.entries()) {
+          assert.equal(Math.round(value * 16), profiles[start + axis],
+            'Studio edge moved on sheet ' + id + ' at row ' + j);
+        }
+      }
       assert.ok(breadth >= 7.99, 'Missing return face ' + id);
       if (j === segments / 2) assert.ok(breadth > 52, 'Flat page ' + id);
       assert.ok(hull.getW(edge) > 0);

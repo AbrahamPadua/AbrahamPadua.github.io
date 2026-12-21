@@ -158,7 +158,7 @@ export function sheetInteraction({
     book.detach(pin.sheet);
     hold.geometry = shadow.geometry = pin.sheet.geometry;
     volume.add(hold, shadow);
-    active = takeSheet(pin, data);
+    active = takeSheet(pin, data, volume.modelViewMatrix);
     previous = performance.now();
     host.dataset.pulling = String(pin.sheet.id);
     onChange();

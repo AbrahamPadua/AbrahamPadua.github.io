@@ -32,7 +32,7 @@ async function testPage(phone = false) {
       if (!loc.has(program))
         loc.set(
           program,
-          ['uProbe', 'uPull', 'uGrip', 'uBend', 'uSize', 'uHand', 'uRun'].map((name) =>
+          ['uProbe', 'uPull', 'uGrip', 'uBend', 'uSize', 'uHand', 'uRun', 'uCurl'].map((name) =>
             this.getUniformLocation(program, name)
           )
         );
@@ -57,6 +57,7 @@ async function testPage(phone = false) {
             bend: [...get(3)],
             size: [...get(4)],
             grip: [...get(2)],
+            roll: get(7)[2],
           });
         } else report.remaining = args[1];
       }
@@ -140,6 +141,10 @@ async function travel(p, { u, v, dx, dy, id, touch = false, cancel = false }) {
   assert.equal(held.id, Number(sheet));
   assert.ok(id(held.id), 'Wrong sheet ' + held.id + ' at ' + [u, v]);
   assert.ok(held.f > 0.92 && rising.f < held.f);
+  assert.ok(
+    rising.roll > 0 && rising.roll < held.roll && held.roll >= 0.28 && held.roll < 0.5,
+    'Lift must turn counterclockwise around the grip'
+  );
   assert.ok(held.faces >= 12 * 32 * 2 && held.size[0] > 0.5 * held.size[1]);
   assert.ok(held.rest < (await p.evaluate(() => window.report.batch)), 'Sheet still inside batch');
   assert.ok(
@@ -157,6 +162,7 @@ async function travel(p, { u, v, dx, dy, id, touch = false, cancel = false }) {
   await step(p, 85);
   const returning = await last(p);
   assert.ok(Math.abs(returning.dx) < Math.abs(held.dx), 'Release was not damped');
+  assert.ok(returning.roll < held.roll && returning.roll >= 0, 'Release must unwind the turn');
   await settle(p);
   assert.equal(await status(p), null);
   assert.equal(await p.locator('.opening').getAttribute('data-grip'), null);

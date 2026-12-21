@@ -1,4 +1,4 @@
-import { Vector3, Vector4 } from 'three';
+import { type Matrix4, Vector3, Vector4 } from 'three';
 import type { PaperSheet } from './geometry';
 
 // Damped second-order angular modes of a thin sheet. The near corner
@@ -23,6 +23,7 @@ export function paperUniforms() {
     uPull: { value: new Vector4(0, 0, 0, -1) },
     uBend: { value: new Vector4() },
     uCurl: { value: new Vector4() },
+    uHeading: { value: 0 },
     uSize: { value: new Vector3() },
     uProbe: { value: false },
   };
@@ -31,10 +32,32 @@ export function paperUniforms() {
 export type Pin = { x: number; y: number; u: number; v: number; sheet: PaperSheet };
 const clamp = (t: number, a: number, b: number) => Math.min(b, Math.max(a, t));
 
-export function takeSheet(pin: Pin, uniforms: ReturnType<typeof paperUniforms>) {
+// Read the projected fore-edge and the return at the grab, once. The
+// long chord averages out little notches in the cut. On the fan it runs
+// left to right, so its local across axis points up the screen.
+function sheetFrame({ sheet, v }: Pin, modelView?: Matrix4) {
+  const { base, segments, ribs, geometry } = sheet;
+  const stride = ribs + 1;
+  const point = (i: number) => {
+    const p = new Vector3().fromBufferAttribute(geometry.attributes.position, i);
+    return modelView ? p.applyMatrix4(modelView) : p;
+  };
+  const edge = point(base + segments * stride).sub(point(base));
+  const heading = Math.atan2(edge.x, -edge.y);
+  const c = Math.cos(heading),
+    s = Math.sin(heading);
+  const row = base + Math.round(clamp(v, 0.15, 0.85) * segments) * stride;
+  const back = point(row + ribs).sub(point(row));
+  const tilt = Math.atan2(back.x * c + back.y * s, -back.z);
+  return { heading, c, s, tilt };
+}
+
+export function takeSheet(pin: Pin, uniforms: ReturnType<typeof paperUniforms>, modelView?: Matrix4) {
   const { sheet, x, y, u, v } = pin;
   const fan = sheet.stack === 'fan';
-  const ink = sheet.kind === 1;
+  const insert = sheet.kind > 0;
+  const { heading, c, s, tilt } = sheetFrame(pin, modelView);
+  uniforms.uHeading.value = heading;
   const { span, breadth, id } = sheet;
   const grip = uniforms.uGrip.value,
     pull = uniforms.uPull.value;
@@ -50,17 +73,20 @@ export function takeSheet(pin: Pin, uniforms: ReturnType<typeof paperUniforms>) 
     nearY = new Mode(),
     farX = new Mode(),
     farY = new Mode();
-  let sign = 0,
+  let side = 0,
     held = true,
     dirty = true,
     elapsed = 0;
   const reach = clamp(0.55 * breadth, 86, 275);
+  let returnReach = reach;
+  const liftAngle = (insert ? 0.31 : 0.38) + 0.12 * Math.min(0.6, Math.abs(tilt));
   const phase = Math.sin(2.4 * id);
   function move(dx: number, dy: number) {
-    if (!sign) {
-      const across = fan ? dy : dx;
-      const dir = Math.abs(across) < 4 ? (fan ? -1 : x < 0 ? -1 : 1) : Math.sign(across);
-      sign = ink ? -1 : dir;
+    if (!side) {
+      // Keep the printed face legible. For an edge-on sheet pulled
+      // along its grain, unfold toward the existing return.
+      const across = c * dx + s * dy;
+      side = insert ? -1 : Math.abs(across) < 4 ? (tilt > 0 ? -1 : 1) : Math.sign(across);
     }
     pinX.x = dx;
     pinY.x = dy;
@@ -77,7 +103,7 @@ export function takeSheet(pin: Pin, uniforms: ReturnType<typeof paperUniforms>) 
         pinY.step(tick, 0, 14, 0.9);
       }
       const length = Math.hypot(pinX.x, pinY.x);
-      const target = clamp(length / reach, 0, 1);
+      const target = clamp(length / (held ? reach : returnReach), 0, 1);
       open.step(tick, target, 18, 0.79);
       nearX.step(tick, pinX.x, 24, 0.74);
       nearY.step(tick, pinY.x, 24, 0.74);
@@ -85,18 +111,21 @@ export function takeSheet(pin: Pin, uniforms: ReturnType<typeof paperUniforms>) 
       farY.step(tick, nearY.x, 15, 0.54);
     }
     const lift = clamp(open.x, 0, 1);
-    const across = fan ? pinY.x - farY.x : pinX.x - farX.x;
-    const along = fan ? pinX.x - farX.x : farY.x - pinY.x;
+    const dx = pinX.x - farX.x,
+      dy = pinY.x - farY.x;
+    const across = c * dx + s * dy;
+    const along = s * dx - c * dy;
     const flick = Math.tanh((across / reach) * 1.44);
     const roll = Math.tanh((along / reach) * 1.28);
     const tip = clamp((farX.velocity + farY.velocity) * 0.00042, -1, 1);
-    const torque = Math.tanh((fan ? pinX.x : -pinY.x) / reach);
-    const turn = ink ? -0.12 : -1.57 - (sign || -1) * 1.23 * lift;
-    const side = sign || -1;
+    // Yaw opens the face in depth. Screen roll always increases with
+    // lift, independently of which side is showing or how fast we move.
+    const start = tilt - Math.PI / 2;
+    const end = insert ? -0.12 : -Math.PI / 2 - side * 1.23;
     curl.set(
-      turn + 0.43 * flick,
-      side * (ink ? 0.84 : 1.29) + 0.21 * phase + 0.75 * flick - 0.31 * tip,
-      -0.085 * phase + 0.25 * side * torque + 0.16 * roll,
+      start + (end - start) * lift + 0.16 * flick,
+      side * (insert ? 0.84 : 1.29) + 0.21 * phase + 0.48 * flick - 0.24 * tip,
+      liftAngle * lift,
       +fan
     );
     bend.set(
@@ -105,10 +134,14 @@ export function takeSheet(pin: Pin, uniforms: ReturnType<typeof paperUniforms>) 
       -1.74 - 0.48 * phase + 1.6 * roll + 1.05 * tip + 0.68 * flick,
       -0.87 + 1.12 * phase - 1.58 * roll + 0.92 * tip - 0.79 * flick
     );
-    if (ink) {
+    if (insert) {
       bend.z *= 0.63;
       bend.w *= 0.67;
     }
+    // Limit the winding under a fast flick. If an end curls underneath
+    // itself its projected edge can briefly turn against the hand.
+    bend.z = 2.8 * Math.tanh(bend.z / 2.8);
+    bend.w = 2.8 * Math.tanh(bend.w / 2.8);
     pull.set(pinX.x, pinY.x, lift, id);
     const still =
       nearX.still &&
@@ -134,6 +167,9 @@ export function takeSheet(pin: Pin, uniforms: ReturnType<typeof paperUniforms>) 
       elapsed = 0;
     },
     release() {
+      // Reverse the turn immediately, even after dragging well past
+      // the distance needed to open the page.
+      returnReach = Math.max(reach, Math.hypot(pinX.x, pinY.x));
       held = false;
     },
     get held() {

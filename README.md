@@ -47,7 +47,7 @@ Run `npm run build` for the static files alone. Set `SITE_URL` to the actual sit
 
 [Open the Blender model](assets/sculpture/Paper-Brain.blend) · [Edit and export a sheet](assets/sculpture/README.md) · [Review the browser captures](docs/review/README.md)
 
-The 192 individual sheets comprise 126 across the cortex, 27 in the stem, 28 in the cerebellum, three printed bookmarks and eight flyleaves. [The mesh builder](src/scripts/sculpture/geometry.ts) constructs each two-sided surface from measured curves in `public/art/relief.bin`. Every sheet has its own grid of triangles, coordinates on the paper, identity and pivot. The resting surfaces share a vertex buffer and a single draw call.
+The 184 individual sheets comprise 126 across the cortex, 27 in the stem, 28 in the cerebellum and three printed bookmarks. Together they form a whole brain with two hemispheres, folded on every face. Each white sheet is a complete section from the left side to the right. [The sculptor](scripts/solid_brain.py) cuts the sections and [the mesh builder](src/scripts/sculpture/geometry.ts) constructs each two-sided surface from their outlines in `public/art/relief.bin`. Every sheet has its own grid of triangles, coordinates on the paper, identity and pivot. The resting surfaces share a vertex buffer and a single draw call.
 
 On a fresh visit the first frame is black. A small moving crop of the orange tip bridges the time before WebGL starts. [The entrance](src/scripts/sculpture/arrival.ts) measures its live position. Airborne sheets flex along two axes as they arrive through the sides and top. The animation lasts 3.32 seconds and yields to a press, tap, key or scroll. Back, site links and direct links to a subject or section skip it.
 

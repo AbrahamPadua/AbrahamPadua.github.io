@@ -134,7 +134,7 @@ export function makeInserts(
         grid[3 * ((marks[chapter] - 1) * rows + Math.round(r)) * (leafRibs + 1) + 2];
       reserve = Math.min(z * 1.25 + 25, Math.max(reserve, z - Math.min(front(shut), front(ajar)) + 60));
     }
-    const back = 22 + 49 * Math.exp(-(((t - 0.095) / 0.16) ** 2));
+    const back = 22 + 12 * Math.exp(-(((t - 0.095) / 0.16) ** 2));
     const settled = new Float32Array(ribs + 1);
     for (let k = 0; k <= ribs; k++) {
       const node = 3 * (row + k);

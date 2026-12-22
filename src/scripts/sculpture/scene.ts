@@ -188,10 +188,11 @@ export async function mount(
     if (arrival?.active) arrival.update();
     else pages.update(motion.scroll);
     // The paper projects toward the viewer. Move the binding with the
-    // tilt so the near edges travel further than the back of the book.
+    // tilt so the near edges travel further than the back of the book. The
+    // outline lies on the midline of the brain, some way behind the pivot.
     volume.rotation.set(motion.y * 0.047 + motion.scroll * 0.08, motion.x * 0.088, 0);
-    volume.position.x = shiftMusic * motion.music + shiftAttention * motion.attention + motion.x * 21;
-    volume.position.y = -8 * motion.y - motion.scroll * 18;
+    volume.position.x = shiftMusic * motion.music + shiftAttention * motion.attention + motion.x * 28.5;
+    volume.position.y = -12 * motion.y - motion.scroll * 18;
     renderer.render(scene, camera);
     if (!canvas.hidden) queue = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (failed) {

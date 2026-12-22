@@ -10,8 +10,6 @@ await mkdir(path, { recursive: true });
 const raw = await readFile('public/art/relief.bin');
 const table = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
 const stack = makeLeaves(table, false);
-const source = makeLeaves(table, false, undefined, false);
-const basis = source.model.attributes.position;
 const { position, sheetUV, cutUV, page } = stack.model.attributes;
 const { measure } = makeSpreads();
 const { data: folds, width: columns } = stack.inserts.image;
@@ -64,8 +62,7 @@ const meta = stack.sheets.map(
           dz = folds[grip+2] - z + dz * seated;
         }
         if (!kind) dy -= Math.max(0, dy) * smooth(383, 501, y) * 0.54;
-        const bx = basis.getX(n), by = basis.getY(n);
-        packing.set([bx, by, z, u, v, dx + (x - bx), dy + (y - by), dz, cutUV.getX(n), cutUV.getY(n), px, py, pz], 13 * n);
+        packing.set([x, y, z, u, v, dx, dy, dz, cutUV.getX(n), cutUV.getY(n), px, py, pz], 13 * n);
       }
     }
     return { id, base, stack, order, segments, ribs, span, breadth, name, kind, page: index };
@@ -75,4 +72,3 @@ await writeFile(path + 'paper.f32', new Uint8Array(packing.buffer));
 await writeFile(path + 'paper.json', JSON.stringify(meta));
 console.log(meta.length, 'numbered meshes,', position.count, 'material points');
 stack.dispose();
-source.dispose();

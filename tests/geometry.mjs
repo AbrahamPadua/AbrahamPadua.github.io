@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Matrix4, Vector3 } from 'three';
-import { bookmarks, count, height, makeLeaves, width } from '../src/scripts/sculpture/geometry.ts';
+import { across, bookmarks, count, height, makeLeaves, midline, width } from '../src/scripts/sculpture/geometry.ts';
 import { stations, resting, turns } from '../src/scripts/sculpture/insert.ts';
 import { makeAssembly } from '../src/scripts/sculpture/assembly.ts';
 import { makePoses } from '../src/scripts/sculpture/pieces.ts';
@@ -13,10 +13,60 @@ const profiles = new Int16Array(table);
 const rows = profiles[1];
 assert.throws(() => makeLeaves(table.slice(0, 100), false), /Invalid paper/);
 
+// Seven numbers for each point of the crown, the base and the far side
+// follow the near cuts and the inserts.
+const points = 2 * across.length + rows + 1;
+const outline = 4 + 8 * (rows + 1) * (count + 27 + 28 + bookmarks.length);
+
+// The sculpture has to read as a brain from every side. Check the solid
+// itself: two full hemispheres, a cleft, folds on all four faces and a
+// cerebellum that reaches both ways.
+function checkForm({ sheets, model }) {
+  const { position } = model.attributes;
+  const cortex = sheets.filter((s) => !s.kind && s.stack === 'main');
+  const row = (s, j) => Array.from({ length: s.ribs + 1 }, (_, k) => s.base + j * (s.ribs + 1) + k);
+  const side = (s, k) => Array.from({ length: s.segments + 1 }, (_, j) => s.base + j * (s.ribs + 1) + k);
+  const get = (axis, list) => list.map((n) => position['get' + axis](n));
+  const lengthwise = cortex.flatMap((s) => get('X', side(s, 0)));
+  const length = Math.max(...lengthwise) - Math.min(...lengthwise);
+  const near = Math.max(...cortex.flatMap((s) => get('Z', side(s, 0)))) - midline;
+  const far = midline - Math.min(...cortex.flatMap((s) => get('Z', side(s, s.ribs))));
+  assert.ok(Math.abs(near - far) < 30, 'One hemisphere is larger than the other');
+  assert.ok((near + far) / length > 0.66 && (near + far) / length < 0.8, 'Wrong width for a brain');
+  let cleft = 0;
+  for (const s of cortex) {
+    const crown = get('Y', row(s, 0));
+    const middle = crown[s.ribs / 2];
+    if (Math.max(...crown) - middle > 70) cleft++;
+  }
+  assert.ok(cleft > count * 0.85, 'The hemispheres have merged at ' + cleft);
+  // Count the turns of each cut. A smooth shell would have next to none.
+  const turns = (values) => {
+    let n = 0, way = 0, last = values[0];
+    for (const v of values) {
+      if (Math.abs(v - last) < 5) continue;
+      const next = Math.sign(v - last);
+      if (way && next !== way) n++;
+      way = next;
+      last = v;
+    }
+    return n;
+  };
+  const folds = { near: 0, far: 0 };
+  for (const s of cortex.slice(20, 110)) {
+    folds.near += turns(get('Z', side(s, 0)));
+    folds.far += turns(get('Z', side(s, s.ribs)));
+  }
+  assert.ok(folds.near > 270 && folds.far > 270, 'Flat side ' + JSON.stringify(folds));
+  const fan = sheets.filter((s) => s.stack === 'fan').flatMap((s) => [...get('Z', side(s, 0)), ...get('Z', side(s, s.ribs))]);
+  assert.ok(Math.max(...fan) - midline > 200 && midline - Math.min(...fan) > 200);
+  console.log('Whole brain', Math.round(length), 'long', Math.round(near + far), 'wide, cleft on', cleft, 'sheets, folds', folds);
+}
+
 // Verify the actual 3D surfaces. Each regular lattice reaches all four
 // corners in paper space and extends behind its own visible fore-edge.
 // No triangle can bridge adjacent sheets. No colour plate is necessary.
-function checkSheets(leaves, basis) {
+function checkSheets(leaves) {
   const { model, sheets } = leaves;
   const { sheetUV, cutUV, page, piece, position, hull } = model.attributes;
   assert.equal(sheets.length, count + 27 + 28 + bookmarks.length);
@@ -42,17 +92,18 @@ function checkSheets(leaves, basis) {
       assert.equal(sheetUV.getY(edge), j / segments);
       const breadth = position.getZ(edge) - position.getZ(edge + ribs);
       if (!s.kind) {
-        // Match export_profiles in paper_studio.py. Each return face
-        // bends behind its measured edge, including the reversed fan.
+        // The near and far cuts are the edges Blender saves, unchanged.
         const start = 4 + 8 * (id * (rows + 1) + j * rows / segments);
-        const fan = s.stack === 'fan';
-        const x = width / 2 + basis.getX(edge) - (fan ? 0 : 0.51);
-        const y = height / 2 - basis.getY(edge) - (fan ? 0.51 : 0);
-        const measured = [x, y, position.getZ(edge), breadth];
-        for (const [axis, value] of measured.entries()) {
-          assert.equal(Math.round(value * 16), profiles[start + axis],
-            'Studio edge moved on sheet ' + id + ' at row ' + j);
+        const far = outline + 7 * (id * points + 2 * across.length + j * rows / segments);
+        for (const [n, at] of [[edge, start], [edge + ribs, far]]) {
+          const measured = [width / 2 + position.getX(n), height / 2 - position.getY(n), position.getZ(n)];
+          for (const [axis, value] of measured.entries())
+            assert.equal(Math.round(value * 16), profiles[at + axis],
+              'Studio edge moved on sheet ' + id + ' at row ' + j);
         }
+        assert.equal(Math.round(breadth * 16), profiles[start + 3]);
+        assert.ok(position.getZ(edge) > midline && position.getZ(edge + ribs) < midline,
+          'Every section must reach both hemispheres');
       }
       assert.ok(breadth >= 7.99, 'Missing return face ' + id);
       if (j === segments / 2) assert.ok(breadth > 52, 'Flat page ' + id);
@@ -173,9 +224,8 @@ function checkPulls(book) {
 }
 for (const compact of [false, true]) {
   const leaves = makeLeaves(table, compact);
-  const source = makeLeaves(table, compact, undefined, false);
-  checkSheets(leaves, source.model.attributes.position);
-  source.dispose();
+  checkSheets(leaves);
+  checkForm(leaves);
   checkPulls(leaves);
   const { model, sheets: pieces } = leaves;
   const reference = model.attributes.position.array;

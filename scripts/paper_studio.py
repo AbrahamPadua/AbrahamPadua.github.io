@@ -13,6 +13,7 @@ ROOT = Path.cwd()
 PACKET = ROOT / ".impeccable/build"
 REVIEW = ROOT / ".impeccable/review"
 SCALE = 0.001
+MIDLINE = -85
 # Web model is Y-up, camera on positive Z. Blender is Z-up, camera on -Y.
 BASIS = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], dtype="f")
 INSERT_NAMES = ("Audiosweep", "Music", "Visual attention")
@@ -80,9 +81,12 @@ def paper(meta, packet, group, material):
     obj["page"] = meta["page"]
     obj["columns"] = stride
     obj["rows"] = height
-    for name, edge in [("Fore-edge", 0), ("Back", -1)]:
+    edges = [("Fore-edge", grid[:, 0]), ("Back" if meta["kind"] else "Far edge", grid[:, -1])]
+    if not meta["kind"]:
+        edges += [("Crown", grid[0]), ("Base", grid[-1])]
+    for name, edge in edges:
         section = obj.vertex_groups.new(name=name)
-        section.add(grid[:, edge].tolist(), 1.0, "REPLACE")
+        section.add(edge.tolist(), 1.0, "REPLACE")
     obj.shape_key_add(name="Bound", from_mix=False)
     shown = shape_key(obj, "Homepage", xyz + offset)
     shown.value = 1
@@ -113,11 +117,11 @@ def paper(meta, packet, group, material):
 
 
 def studio(scene, group):
-    def add(name, data, location):
+    def add(name, data, location, target=(0, 0, 0)):
         obj = bpy.data.objects.new(name, data)
         group.objects.link(obj)
         obj.location = location
-        obj.rotation_euler = (-Vector(location)).to_track_quat("-Z", "Y").to_euler()
+        obj.rotation_euler = (Vector(target)-Vector(location)).to_track_quat("-Z", "Y").to_euler()
         return obj
 
     cam = bpy.data.cameras.new("Editorial plate")
@@ -125,10 +129,19 @@ def studio(scene, group):
     cam.ortho_scale = 1.586
     scene.camera = add("Front", cam, (0, -3.6, 0))
     add("Three quarters", cam.copy(), (1.98, -3.35, 1.47))
+    # Square on to each remaining face, centred on the midline.
+    m = -MIDLINE*SCALE
+    for label, way in [("Right side", (0, 1, 0)), ("Forehead", (-1, 0, 0)), ("Back of head", (1, 0, 0)),
+                       ("Crown", (0, .0001, 1)), ("Base", (0, .0001, -1))]:
+        lens = cam.copy()
+        lens.name = label
+        add(label, lens, (3.6*way[0], m+3.6*way[1], 3.6*way[2]), (0, m, 0))
     for label, loc, watts, size in [
         ("Key", (-1.37, -1.0, 1.22), 82, 1.9),
         ("Fill", (1.31, -1.66, .08), 42, 2.0),
         ("Rim", (.58, .64, 1.15), 25, .97),
+        ("Far side", (1.1, 2.1, .9), 58, 1.7),
+        ("Below", (-.2, .2, -1.9), 16, 1.8),
     ]:
         lamp = bpy.data.lights.new(label, type="AREA")
         lamp.energy = watts
@@ -157,70 +170,11 @@ def studio(scene, group):
     scene.view_settings.exposure = -.55
     scene.render.filepath = "//study.png"
 
-def hand_finish(obj):
-    """Round the forming edges, then shape the sulci across adjacent leaves."""
-    if obj["kind"] or obj["stack"] != "main":
-        return
-    w = obj["columns"]
-    keys = obj.data.shape_keys.key_blocks
-    co = np.empty(len(obj.data.vertices)*3, "f")
-    keys[0].data.foreach_get("co", co)
-    xyz = co.reshape(-1, w, 3)
-    x = (xyz[:, 0, 0]+obj.location.x)/SCALE+793
-    y = 496-(xyz[:, 0, 2]+obj.location.z)/SCALE
-    u = np.linspace(0, 1, len(x))
-
-    def ease(a, b, t):
-        q = np.clip((t-a)/(b-a), 0, 1)
-        return q*q*(3-2*q)
-
-    # Roll back the ends of the tallest leaves. Let the contour come
-    # forward gradually where it curves over the top of the hemisphere.
-    def round_end(x, end, roll):
-        s = np.arange(len(x))/end
-        top = x[end]-roll
-        guide = top + roll*(1-(1-s)**2)
-        return (guide-x)*(1-ease(.12, 1.34, s))
-
-    dx = round_end(x, 11, -1+13*ease(800, 950, x[0]))
-    dx += round_end(x[::-1], 9, 1+4*ease(664, 923, x[-1]))[::-1]
-    dx *= ease(180, 252, x)*ease(1416, 1370, x)
-
-    # Two soft depressions in the frontal lobe and a lifted parietal
-    # ridge. Keep the creases on either side of the inserts continuous.
-    space = np.minimum.reduce([np.abs(obj["page"] + .5 - n) for n in (27, 57, 86)])
-    keep = ease(1.5, 6, space)*ease(0., .19, u)*ease(1., .85, u)
-    def stroke(cx, cy, rx, ry, tilt=0):
-        return np.exp(-((x-cx)/rx)**2-((y-cy+tilt*(x-cx))/ry)**2)*keep
-    lift = (34*stroke(618, 390, 143, 85, .55)
-            - 79*stroke(684, 339, 90, 26, .33)
-            - 69*stroke(333, 428, 93, 28, .44)
-            + 34*stroke(278, 360, 92, 71, .4)
-            + 38*stroke(879, 350, 87, 47, .52)
-            - 51*stroke(1197, 343, 88, 33, -.65)
-            - 38*stroke(974, 587, 98, 23, .51))
-    dx += lift*.173
-    dy = -.08*lift
-    # Propagate the edit down each rib. Keep the hidden edge where it
-    # was, as the return is the inside face of the folded paper.
-    delta = np.zeros_like(xyz)
-    delta[:, :, 0] = dx[:, None]
-    delta[:, :, 1] = -lift[:, None]*(1-np.linspace(0, 1, w))
-    delta[:, :, 2] = -dy[:, None]
-    for key in ("Bound", "Homepage"):
-        keys[key].data.foreach_get("co", co)
-        xyz += delta*SCALE
-        keys[key].data.foreach_set("co", co)
-        if key == "Bound":
-            obj.data.vertices.foreach_set("co", co)
-    obj.data.update()
-
-
 def export_profiles():
-    """Export numbered fore-edges and return depths, never a render."""
+    """Export the outline of every numbered sheet, never a render."""
     sections = {}
     for obj in bpy.context.scene.objects:
-        if "sheet_id" not in obj:
+        if "sheet_id" not in obj or obj["kind"]:
             continue
         w = obj["columns"]
         key = obj.data.shape_keys.key_blocks["Bound"]
@@ -228,26 +182,26 @@ def export_profiles():
         key.data.foreach_get("co", mesh)
         matrix = np.asarray(obj.matrix_world)
         xyz = (mesh.reshape(-1, w, 3) @ matrix[:3, :3].T + matrix[:3, 3]) @ BASIS.T / SCALE
-        line = np.zeros((129, 4), "f")
-        front = xyz[:, 0, :]
-        rim = 0 if obj["kind"] else .51
-        fan = obj["stack"] == "fan"
+        plate = np.stack([793+xyz[..., 0], 496-xyz[..., 1], xyz[..., 2]], -1)
         stride = 128//(obj["rows"]-1)
-        line[::stride, 0] = 793 + front[:, 0] - (0 if fan else rim)
-        line[::stride, 1] = 496 - front[:, 1] - (rim if fan else 0)
-        line[::stride, 2] = front[:, 2]
-        line[::stride, 3] = front[:, 2] - xyz[:, -1, 2]
-        # Quantize first so a new export of the same mesh is byte stable.
-        line = np.rint(16*line)/16
-        if stride == 2:
-            line[1::2] = .5*(line[0:-2:2]+line[2::2])
-        assert np.min(line[:, 3]) >= 7.9, obj.name+" has a crossed edge"
-        assert np.isfinite(line).all() and np.max(np.abs(line)) < 2048
-        sections[obj["sheet_id"]] = np.rint(line*16).astype("<i2")
-    assert len(sections) == 184
+
+        def side(column):
+            line = np.zeros((129, 3), "f")
+            line[::stride] = plate[:, column]
+            # Quantize first so a new export of the same mesh is byte stable.
+            line = np.rint(16*line)/16
+            if stride == 2:
+                line[1::2] = .5*(line[0:-2:2]+line[2::2])
+            return line
+        near, far = side(0), side(-1)
+        assert np.min(near[:, 2]-far[:, 2]) >= 7.9, obj.name+" has a crossed edge"
+        cut = np.concatenate([near, plate[0], plate[-1], far])
+        assert np.isfinite(cut).all() and np.max(np.abs(cut)) < 2048
+        sections[obj["sheet_id"]] = np.rint(cut*16).astype("<i2")
+    assert sorted(sections) == list(range(181))
     PACKET.mkdir(exist_ok=True, parents=True)
     np.stack([sections[k] for k in sorted(sections)]).tofile(PACKET / "profiles.bin")
-    print("Saved 184 full contours with 129 measurements per curve")
+    print("Saved the full outline of 181 sheets")
 
 
 def build(dest):
@@ -265,8 +219,6 @@ def build(dest):
         groups[name] = group
     for meta in pages:
         obj = paper(meta, packet, groups[meta["name"]], orange if meta["kind"] == 1 else white)
-        if opts.carve:
-            hand_finish(obj)
         if meta["id"] == 65:
             bpy.context.view_layer.objects.active = obj
     studio(scene, groups["Studio"])
@@ -280,9 +232,10 @@ def build(dest):
         "The Music and Visual attention inserts and their endpapers are tucked away. "
         "Unhide them in the Outliner to inspect their surfaces. The live site prints the "
         "rings, record and contact strip in its shader.\n\n"
-        "The web exporter reads Bound and the two long edges. Select the Bound key "
-        "before editing. Preserve vertex order, object IDs and the Fore-edge and Back rows. "
-        "The website calculates its own lighting and bends the interior between those rows.\n"
+        "Every sheet is a whole section through both hemispheres. The web exporter reads Bound "
+        "and the four cuts: Fore-edge, Far edge, Crown and Base. Select the Bound key before "
+        "editing. Preserve vertex order and object IDs. The website calculates its own lighting "
+        "and fills the page between those cuts. The orange inserts follow their neighbours.\n"
     )
     bpy.context.view_layer.update()
     for area in bpy.context.screen.areas:
@@ -300,12 +253,11 @@ def build(dest):
     bpy.ops.wm.save_as_mainfile(filepath=str(dest), compress=True)
 
 
-def render(tag, scale, samples, side):
+def render(tag, scale, samples, camera):
     scene = bpy.context.scene
     scene.render.resolution_percentage = scale
     scene.cycles.samples = samples
-    if side:
-        scene.camera = bpy.data.objects["Three quarters"]
+    scene.camera = bpy.data.objects[camera]
     scene.render.filepath = str(REVIEW / (tag + ".png"))
     bpy.ops.render.render(write_still=True)
 
@@ -327,12 +279,11 @@ def check():
 
 args = argparse.ArgumentParser()
 args.add_argument("--build", type=Path)
-args.add_argument("--carve", action="store_true")
 args.add_argument("--export", action="store_true")
 args.add_argument("--render")
 args.add_argument("--scale", type=int, default=62)
 args.add_argument("--samples", type=int, default=5)
-args.add_argument("--side", action="store_true")
+args.add_argument("--camera", default="Front")
 opts = args.parse_args(sys.argv[sys.argv.index("--")+1:])
 REVIEW.mkdir(exist_ok=True, parents=True)
 if opts.build:
@@ -341,4 +292,4 @@ check()
 if opts.export:
     export_profiles()
 if opts.render:
-    render(opts.render, opts.scale, opts.samples, opts.side)
+    render(opts.render, opts.scale, opts.samples, opts.camera)

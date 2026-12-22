@@ -289,6 +289,11 @@ void main() {
     float finish=cut*gleam*(1.-opened);
     value+=max(.0,lipLight-value)*finish*.90;
     value=clamp(value+fluff*(.43+.57*value),.044,.986);
+    // On the complete section the far hemisphere also catches the
+    // softbox. Cut reflected light inside the stack, keeping the thin
+    // rim and the directly lit faces of loose paper at full strength.
+    float valley=4.*value*(1.-value)*smoothstep(.09,.39,value);
+    value-=.103*valley*(1.-.9*smoothstep(.68,.935,value))*(1.-opened);
     // Keep the pigment constant as the camera goes from the full flight
     // to the close mobile crop. Only a little bounced light is warmer.
     float warmth=mix(.041,.023,smoothstep(.52,.96,value))*smoothstep(0.,.34,value);

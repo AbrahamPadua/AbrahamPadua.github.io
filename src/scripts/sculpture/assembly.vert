@@ -35,7 +35,10 @@ vec4 assemble(vec3 bound, vec4 sheet, inout vec3 world, inout vec4 hull, inout f
       angle=-.46-.37*cos(5.2*f);
       across=-1.27;
       curve=vec4(.34,-.15,-1.6,1.35);
-      loose=clear;
+      // Both sides are exposed to the key light from the first frame.
+      // The trailing corner has no neighbours casting a binding shadow
+      // until the paper is almost seated.
+      loose=max(clear,smoothstep(.18,.5,f));
     }
     vec3 leaf=flexPaper(cutUV,size,curve,vec2(angle,across),normal);
     if(fan) { leaf.xy=vec2(-leaf.y,leaf.x); normal.xy=vec2(-normal.y,normal.x); }

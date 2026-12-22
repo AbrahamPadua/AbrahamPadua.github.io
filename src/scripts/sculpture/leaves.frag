@@ -14,8 +14,6 @@ varying vec2 vShade;
 #ifdef ASSEMBLY
 varying float vFlight;
 #endif
-uniform float uMarkers;
-uniform vec3 uOpen;
 #ifdef UNFOLD
 uniform float uCut;
 uniform float uUnroll;
@@ -64,8 +62,8 @@ vec3 inkOnPaper(vec3 color, vec2 paper, float index) {
   }
   if (index == uChapters.z) {
     // Three contact prints, inked directly onto the curving orange leaf.
-    float y = (t - .248 + .036 * x) / .111;
-    float u = (x - .026) / .935 * 3.;
+    float y = (t - .237 + .026 * x) / .101;
+    float u = (x - .079) / .824 * 3.;
 #ifdef UNFOLD
     if (index == uCut) {
       float flatness = smoothstep(.05,.94,uUnroll);
@@ -136,11 +134,14 @@ void main() {
     vec3 bent=normalize(vHull.xyz);
     if(bent.z<0.) bent=-bent;
     diffuse=mix(max(0.,dot(bent,light)),diffuse,.056+.944*vFree);
-    float panel=d/.4;
+    // Music and Attention are bound at their left edge. Their exposed
+    // two fifths, and the print, are at the far end of the same UVs.
+    float inward=d;
+    float panel=i==uChapters.x ? d/.4 : 1.-inward/.4;
     float fiber=grain(floor(vec2(527.*d,863.*t)));
     float thickness=min(d,1.-d);
     float open=mix(vShade.y,1.,vFree);
-    float deep=smoothstep(.30,.54,d);
+    float deep=smoothstep(.40,.62,inward);
     vec3 stock=vec3(1.051,.342,.016);
 #ifdef UNFOLD
     if(i==uCut) {
@@ -152,8 +153,9 @@ void main() {
     vec2 fibres=vec2(107.*d+4.8*sin(22.*t),198.*t+2.2*sin(d*20.));
     float pulp=pulpGrain(fibres);
     float cover=(.18+.82*open)*(1.-.58*deep*(1.-vFree))*(1.-.29*smoothstep(.38,.66,t)*(1.-vFree));
-    float lightness=(.531+.518*diffuse+.068*fiber+.094*pulp)*cover*(1.-.18*t*t);
-    float rim=1.-smoothstep(.0,.006,thickness);
+    float lightness=(.547+.574*diffuse+.06*fiber+.073*pulp)*cover*(1.-.18*t*t);
+    float rim=1.-smoothstep(.0,.0054,thickness);
+    rim=max(rim,(1.-smoothstep(.0,.002,t))*(1.-vFree)*.72);
 #ifdef UNFOLD
     if (i==uCut) {
       float free=smoothstep(.0,.34,uUnroll);
@@ -167,7 +169,7 @@ void main() {
     }
 #endif
     lightness=mix(lightness,.81+.19*abs(dot(normal,light))+.068*fiber,vFree);
-    color=color*lightness+vec3(.222,.215,.113)*rim;
+    color=color*lightness+vec3(.283,.26,.113)*rim;
   } else {
     // Two scales of light. Sky and the large softbox fall on the curved
     // envelope of the stack. The cut edge, narrow opening and bent face of
@@ -292,14 +294,7 @@ void main() {
     float warmth=mix(.041,.023,smoothstep(.52,.96,value))*smoothstep(0.,.34,value);
     warmth+=.022*bounce*(1.-smoothstep(.62,.92,value))*(1.-opened);
     color=value-vec3(.0,warmth,1.94*warmth);
-    // An inactive bookmark is visible only in the crease of the page
-    // immediately before it. Its printed leaf opens from that same line.
-    if (uMarkers>.001 && vPage.w>-.5 && vFree<.01) {
-      vec3 mark=1.-step(vec3(.2),abs(uChapters-(i+1.)));
-      float ink=dot(mark,1.-uOpen)*uMarkers*(1.-smoothstep(3.,9.,d));
-      ink*=smoothstep(.045,.085,t)*(1.-smoothstep(.275,.38,t));
-      color=mix(color,vec3(1.,.30,.017)*(.78+.28*value),ink);
-    }
+
   }
 #ifdef UNFOLD
   float shadow = vShadow.y * exp(-max(0.,vShadow.x)*1.85);

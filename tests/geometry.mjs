@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Matrix4, Vector3 } from 'three';
 import { bookmarks, count, height, makeLeaves, width } from '../src/scripts/sculpture/geometry.ts';
+import { stations, resting, turns } from '../src/scripts/sculpture/insert.ts';
 import { makeAssembly } from '../src/scripts/sculpture/assembly.ts';
 import { makePoses } from '../src/scripts/sculpture/pieces.ts';
 import { paperUniforms, takeSheet } from '../src/scripts/sculpture/paper-spring.ts';
@@ -15,7 +16,7 @@ assert.throws(() => makeLeaves(table.slice(0, 100), false), /Invalid paper/);
 // Verify the actual 3D surfaces. Each regular lattice reaches all four
 // corners in paper space and extends behind its own visible fore-edge.
 // No triangle can bridge adjacent sheets. No colour plate is necessary.
-function checkSheets(leaves) {
+function checkSheets(leaves, basis) {
   const { model, sheets } = leaves;
   const { sheetUV, cutUV, page, piece, position, hull } = model.attributes;
   assert.equal(sheets.length, count + 27 + 28 + bookmarks.length);
@@ -45,8 +46,8 @@ function checkSheets(leaves) {
         // bends behind its measured edge, including the reversed fan.
         const start = 4 + 8 * (id * (rows + 1) + j * rows / segments);
         const fan = s.stack === 'fan';
-        const x = width / 2 + position.getX(edge) - (fan ? 0 : 0.51);
-        const y = height / 2 - position.getY(edge) - (fan ? 0.51 : 0);
+        const x = width / 2 + basis.getX(edge) - (fan ? 0 : 0.51);
+        const y = height / 2 - basis.getY(edge) - (fan ? 0.51 : 0);
         const measured = [x, y, position.getZ(edge), breadth];
         for (const [axis, value] of measured.entries()) {
           assert.equal(Math.round(value * 16), profiles[start + axis],
@@ -56,13 +57,14 @@ function checkSheets(leaves) {
       assert.ok(breadth >= 7.99, 'Missing return face ' + id);
       if (j === segments / 2) assert.ok(breadth > 52, 'Flat page ' + id);
       assert.ok(hull.getW(edge) > 0);
-      assert.ok(cutUV.getX(edge + ribs) - cutUV.getX(edge) > 0.7);
+      const side = s.kind ? -turns[bookmarks.indexOf(s.page)] : 1;
+      assert.ok(side * (cutUV.getX(edge + ribs) - cutUV.getX(edge)) > 0.7);
       assert.ok(cutUV.getY(edge) >= 0 && cutUV.getY(edge) <= 1);
       for (let k = 1; k <= ribs; k++) {
         const v = edge + k;
         assert.ok(position.getZ(v) < position.getZ(v - 1), 'Inverted rib ' + id);
         assert.ok(sheetUV.getX(v) > sheetUV.getX(v - 1));
-        assert.ok(cutUV.getX(v) > cutUV.getX(v - 1));
+        assert.ok(side * (cutUV.getX(v) - cutUV.getX(v - 1)) > 0);
       }
     }
     // Every cell is covered by two triangles in the same winding.
@@ -83,28 +85,34 @@ function checkSheets(leaves) {
   }
   assert.equal(owners.size, sheets.length);
 
-  // Each illustrated page has two poses on its own grid. The fore-edge
+  // Every intermediate bend lives on the same grid. The fore-edge
   // must emerge in depth and turn across the slot. Its rear stays put.
   const { data, width: cols, height: totalRows } = leaves.inserts.image;
   assert.ok(data.every(Number.isFinite));
   for (const s of sheets.filter(s => s.kind)) {
     const { base, ribs, segments } = s;
     const rows = segments + 1;
-    const section = 4 * cols * rows;
-    const start = bookmarks.indexOf(s.page) * section * 2;
-    assert.equal(totalRows, rows * 2 * bookmarks.length);
-    assert.equal(cols, ribs + 2);
+    const step = 4 * (ribs + 2);
+    const start = bookmarks.indexOf(s.page) * 4 * cols * rows;
+    assert.equal(totalRows, rows * bookmarks.length);
+    assert.equal(cols, stations * (ribs + 2));
     for (let j = 0; j < rows; j++) {
       const index = base + j * (ribs + 1) + ribs;
       const spine = 4 * (j * cols + ribs) + start;
-      for (const key of [spine, spine + section]) {
+      for (let phase = 0; phase < stations; phase++) {
+        const key = spine + phase * step;
         assert.equal(data[key + 3], 0);
         for (let d = 0; d < 3; d++)
           assert.equal(data[key + d], position.array[3 * index + d], 'The back slipped');
       }
     }
-    const grip = start + 4 * cols * (segments / 4);
-    const raised = grip + section;
+    const row = start + 4 * cols * (segments / 4);
+    const grip = row + step * resting;
+    const raised = row + step * (stations - 1);
+    for (let phase = resting; phase < stations - 1; phase++) {
+      const front = row + step * phase;
+      assert.ok(turns[bookmarks.indexOf(s.page)] * (data[front + step] - data[front]) > 12, 'The free edge must come out progressively');
+    }
     const border = raised + 4 * (ribs + 1);
     assert.ok(data[raised+2] > data[grip+2] + 80, 'Preview never lifted from the binding');
     assert.ok(data[border+1]-data[border] > 150, 'The face did not open');
@@ -165,7 +173,9 @@ function checkPulls(book) {
 }
 for (const compact of [false, true]) {
   const leaves = makeLeaves(table, compact);
-  checkSheets(leaves);
+  const source = makeLeaves(table, compact, undefined, false);
+  checkSheets(leaves, source.model.attributes.position);
+  source.dispose();
   checkPulls(leaves);
   const { model, sheets: pieces } = leaves;
   const reference = model.attributes.position.array;

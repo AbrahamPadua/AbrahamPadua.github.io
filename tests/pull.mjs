@@ -109,7 +109,7 @@ function touchEvents(client) {
       touchPoints: x === undefined ? [] : [{ x, y }],
     });
 }
-async function travel(p, { u, v, dx, dy, id, touch = false, cancel = false }) {
+async function travel(p, { u, v, from, dx, dy, id, touch = false, cancel = false }) {
   const area = await p.locator('.sculpture').boundingBox();
   const x = area.x + (u * area.width) / 1586,
     y = area.y + (v * area.height) / 992;
@@ -119,6 +119,11 @@ async function travel(p, { u, v, dx, dy, id, touch = false, cancel = false }) {
     await step(p, 90);
     assert.equal(await p.evaluate(() => window.report.sweep), 0, 'A stationary tap swept sideways');
   } else {
+    if (from) {
+      // Open at the binding, then grip the surface that moved into reach.
+      await p.mouse.move(area.x + (from * area.width) / 1586, y);
+      await settle(p);
+    }
     await p.mouse.move(x, y);
     await settle(p);
     await p.mouse.down();
@@ -188,9 +193,9 @@ try {
   await travel(p, { u: 292, v: 491, dx: -215, dy: -70, id: inGroup(0, 27) });
   await travel(p, { u: 1187, v: 700, dx: 141, dy: 105, id: inGroup(153, 181) });
   await travel(p, { u: 915, v: 816, dx: -232, dy: -69, id: inGroup(126, 153) });
-  await travel(p, { u: 413, v: 350, dx: -265, dy: 40, id: (n) => n === 181 });
-  await travel(p, { u: 730, v: 223, dx: 210, dy: 30, id: (n) => n === 182 });
-  await travel(p, { u: 1055, v: 234, dx: -200, dy: 194, id: (n) => n === 183 });
+  await travel(p, { from: 418, u: 340, v: 299, dx: -265, dy: 40, id: (n) => n === 181 });
+  await travel(p, { from: 731, u: 841, v: 223, dx: 210, dy: 30, id: (n) => n === 182 });
+  await travel(p, { from: 1055, u: 1164, v: 257, dx: -200, dy: 194, id: (n) => n === 183 });
   await p.mouse.move(64, 515);
   await settle(p);
   const button = p.locator('.pull-paper');

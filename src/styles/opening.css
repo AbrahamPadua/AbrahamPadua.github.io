@@ -37,7 +37,7 @@
   --unit: min(100vw / var(--lens), 100svh / 1180);
   display: block; pointer-events: none; position: absolute;
   top: calc(-1 * var(--header)); left: calc(50% + 168 * var(--unit));
-  width: calc(132 * var(--unit)); height: calc(410 * var(--unit));
+  width: calc(172 * var(--unit)); height: calc(410 * var(--unit));
   background: url('./arrival-tip.webp?inline') center/100% 100% no-repeat;
   animation: lead-in 3.6s cubic-bezier(.08,.4,.28,.72) both;
 }
@@ -167,7 +167,7 @@ body:has(.opening[data-pulling]) { overflow-x: clip; }
 /* Page centres in the unstretched plate. The renderer reads these same
    percentages so its close crop and the links follow the still image. */
 @media (max-width: 760px) and (aspect-ratio < 2/3) {
-  .sculpture { --music-center: 48.74%; --attention-center: 66.96%; }
+  .sculpture { --music-center: 53%; --attention-center: 73%; }
   .opening[data-subject=music] .sculpture { --center: var(--music-center); }
   .opening[data-subject=attention] .sculpture { --center: var(--attention-center); }
   .opening:is([data-subject=music],[data-subject=attention]) :is(picture,.plate-links) {
@@ -218,24 +218,28 @@ body:has(.opening[data-pulling]) { overflow-x: clip; }
 .plate-links a { pointer-events: auto; }
 .plate-links a:focus-visible { outline: none; }
 [data-plate=audiosweep] {
-  clip-path: polygon(26.5% 8%,33.4% 8%,33.4% 17%,30.5% 29%,28.2% 40%,26.5% 48%,22.6% 48%,
-    22.8% 39%,24% 31%,26.1% 20%);
+  clip-path: polygon(26% 8%,33.4% 8%,33.4% 17%,30.5% 29%,27.1% 37%,25.7% 46%,
+    22% 46%,22.2% 33%,23.2% 26%,25.5% 17%);
 }
-[data-plate=music] { clip-path: polygon(44% 7%,49.5% 6%,51% 17%,49% 31%,48% 45%,43% 49%,44% 26%); }
-[data-plate=attention] { clip-path: polygon(62% 6%,68% 7%,70% 15%,69% 25%,66% 37%,66% 48%,61% 50%,62% 28%); }
-/* The extended target includes the original grip to keep the paper
-   open under a still pointer. Its foot ends at the actual binding. */
+[data-plate=music] {
+  clip-path: polygon(44% 6%,49.5% 6%,50% 17%,49% 31%,48% 43%,43% 44%,43.5% 26%);
+}
+[data-plate=attention] {
+  clip-path: polygon(62% 6%,68% 7%,70% 15%,69% 25%,67% 37%,66% 45%,61% 45%,62% 28%);
+}
+/* The opening starts at the seam. Include that grip as the
+   free edge turns left for Audiosweep and right for the other two. */
 [data-subject=audiosweep][data-expanded] [data-plate=audiosweep] {
-  clip-path: polygon(24% 4%,38% 4%,37% 18%,35% 28%,33.2% 33%,28% 41%,26.5% 48%,
-    22.6% 48%,20% 41%,20.7% 29%,22.3% 20%);
+  clip-path: polygon(19.6% 7%,33.4% 7%,33.4% 17%,30.5% 29%,27.1% 37%,25.7% 46%,
+    22% 46%,18% 40%,14.1% 35%,14% 24%,16.8% 16%);
 }
 [data-subject=music] [data-plate=music] {
-  clip-path: polygon(41% 0,57.6% 0,57.6% 18%,55% 28%,51% 37%,48% 49%,
-    43% 49%,41.3% 37%,40% 29%,40.1% 17%);
+  clip-path: polygon(46% 0,52% 0,61% 4%,61% 30%,58% 38%,51% 44%,47.5% 46%,
+    43% 46%,43.5% 22%,43.5% 6%);
 }
 [data-subject=attention] [data-plate=attention] {
-  clip-path: polygon(59.7% 0,77.3% 0,77% 24%,74.3% 32%,69.1% 43%,
-    66% 52%,62% 52%,59% 38%,58.6% 20%);
+  clip-path: polygon(62% 6%,68% 3.5%,74% 4%,81.4% 8%,81% 34%,78% 41%,
+    70% 48%,67% 51%,63.5% 51%,61% 40%,62% 27%);
 }
 .opening[data-departed] .plate-links { display:none; }
 /* Keep type out of the camera move into the sculpture. */

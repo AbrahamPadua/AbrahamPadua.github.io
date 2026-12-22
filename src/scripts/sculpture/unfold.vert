@@ -38,6 +38,9 @@ vec4 unfoldLeaf(vec4 sheet, vec3 local, inout vec3 world) {
   bool firstMark=uCut==uChapters.x;
   bool selected=sheet.x==uCut && sheet.w==1.;
   float side=firstMark ? -1. : 1.;
+  if (selected && !firstMark) s=1.-s;
+  // Address of the print on the exposed two fifths of the bound sheet.
+  float across=firstMark ? s/.4 : (s-.6)/.4;
   float grip=smoothstep(0.,.34,p);
   float carry=smoothstep(.0,.493,p);
   float flatten=smoothstep(.355,.986,p);
@@ -47,7 +50,7 @@ vec4 unfoldLeaf(vec4 sheet, vec3 local, inout vec3 world) {
 
   // The upper end comes free first. Leave the full silhouette in shot
   // behind the sheet so its width, height and origin remain legible.
-  float anchor=film ? .681 : firstMark ? .259 : .48;
+  float anchor=film ? .73 : firstMark ? .218 : .53;
   float centre=uPlate.x+(anchor+modelMatrix[3].x/1586.)*uPlate.z;
   float up=min(uViewport.y*.72,uPlate.w*1.12);
   float leafWidth=min(up*.724,uViewport.x*.82);
@@ -62,7 +65,6 @@ vec4 unfoldLeaf(vec4 sheet, vec3 local, inout vec3 world) {
   float y1=mix(middle+.5*length,uViewport.y+1.,smoothstep(.34,.89,p));
   vec2 point=onPlate(world);
   float depth=world.z;
-  float front=0.;
   vRoll=vec2(0.);
   vPrint=vec4(0.);
   vShadow=vec2(0.);
@@ -71,17 +73,17 @@ vec4 unfoldLeaf(vec4 sheet, vec3 local, inout vec3 world) {
     // Only three exposures are visible in the binding. Grow the actual
     // sheet to the left and right of that printed interval as it opens.
     float first=mix(2.,0.,left), last=mix(5.,8.,right);
-    float cell=mix(span*.935/3.,uTarget.z/uFilmGrid.y,flatten);
+    float cell=mix(span*.824/3.,uTarget.z/uFilmGrid.y,flatten);
     float rail=mix(axis,uTarget.x+(3.5-uFilmGrid.x)*cell,flatten);
-    float marginL=mix(span*.026,uTarget.x+1.,smoothstep(.41,1.,left));
-    float marginR=mix(span*.039,uViewport.x-uTarget.x-uTarget.z+1.,smoothstep(.41,1.,right));
+    float marginL=mix(span*.079,uTarget.x+1.,smoothstep(.41,1.,left));
+    float marginR=mix(span*.097,uViewport.x-uTarget.x-uTarget.z+1.,smoothstep(.41,1.,right));
     x0=rail-(3.5-first)*cell-marginL;
     x1=rail+(last-3.5)*cell+marginR;
     if(selected) {
-      float coord=mix(s/.4,s,grip);
+      float coord=mix(across,s,grip);
       float photo=(coord*(x1-x0)-marginL)/cell+first;
-      float top=mix(mix(.248-.036*s/.4,.297,grip),(uTarget.y+1.)/(uViewport.y+2.),flatten);
-      float h=mix(.111,(cell*uTarget.w*uFilmGrid.y/uTarget.z)/(y1-y0),grip);
+      float top=mix(mix(.237-.026*across,.297,grip),(uTarget.y+1.)/(uViewport.y+2.),flatten);
+      float h=mix(.101,(cell*uTarget.w*uFilmGrid.y/uTarget.z)/(y1-y0),grip);
       float crop=smoothstep(.79,.99,p);
       vPrint=vec4(photo,(t-top)/h,mix(first,uFilmGrid.x,crop),mix(last,uFilmGrid.x+uFilmGrid.y,crop));
     }
@@ -92,7 +94,7 @@ vec4 unfoldLeaf(vec4 sheet, vec3 local, inout vec3 world) {
     if(!film) {
       vec2 original=firstMark
         ? vec2(s/.4-.59,(t-.258)*3.55+.08*(s/.4-.59))/.66667
-        : vec2(s/.4-.5,(t-.232)*3.45)/.786;
+        : vec2(across-.5,(t-.232)*3.45)/.786;
       vec2 destination=(uTarget.xy+uTarget.zw*.5+1.)/(uViewport+2.);
       vec2 mark=mix(vec2(.5,mix(firstMark?.258:.232,.387,grip)),destination,flatten);
       vec2 diameter=mix(vec2(span*(firstMark?.65:.737)),uTarget.zw,flatten);
@@ -104,7 +106,7 @@ vec4 unfoldLeaf(vec4 sheet, vec3 local, inout vec3 world) {
 
     // Use the same two-axis paper bend as a manual extraction. Curl the
     // outer corners as the torque reaches them, then unroll both edges.
-    float lag=.081*t+.017*(1.-s);
+    float lag=.081*t+.017*sheet.z;
     float clear=smoothstep(lag,.267+lag,p);
     float tension=1.-smoothstep(.325,.773,p);
     float sweep=sin(3.14159265*smoothstep(.0,.59,p));
@@ -123,8 +125,7 @@ vec4 unfoldLeaf(vec4 sheet, vec3 local, inout vec3 world) {
     lifted.y+=min(46.,.046*uViewport.y)*billow*(.52*sin(6.28*s+2.*t)+(t-.5)*cos(s*3.14));
     point=mix(point,lifted,clear);
     float outOfSlot=smoothstep(.0,.21+.065*t,p);
-    depth=mix(depth,766.+clamp(leaf.z,-326.,335.)*.68,outOfSlot);
-    front=mix(front,120.,outOfSlot);
+    depth=mix(depth,886.+clamp(leaf.z,-326.,335.)*.68,outOfSlot);
     vRoll=vec2(lip.z*clear, .09*bow*billow + .77*tension*(dot(normal,normalize(vec3(-.61,.56,.74)))-.82));
     world=mix(world,vec3(leaf.xy,leaf.z),clear);
   } else {
@@ -143,5 +144,5 @@ vec4 unfoldLeaf(vec4 sheet, vec3 local, inout vec3 world) {
     vShadow.y=.52*smoothstep(.09,.32,p);
   }
   vec2 ndc=(point/uViewport-.5)*vec2(2.,-2.);
-  return vec4(ndc,(99.5-depth-front)/1199.5,1.);
+  return vec4(ndc,(99.5-depth)/1199.5,1.);
 }

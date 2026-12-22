@@ -2,7 +2,8 @@
 // into the compact set of geometry measurements used by the renderer.
 // --base is a separate starting point for sculpting a new working copy.
 // The optional lighting studies are offline only. See assets/sculpture.
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 
 const inStudio = process.argv.includes('--from-blender');
 if (!inStudio && !process.argv.includes('--base')) throw Error('Supply --from-blender or --base');
@@ -670,5 +671,10 @@ for (const profile of profiles)
       data[k++] = value;
     }
   }
-await writeFile('public/art/relief.bin', new Uint8Array(data.buffer));
+// Run the expensive separation pass at export time. The production
+// asset is replaced only after both resolutions have been fitted.
+execFileSync(process.execPath, ['--experimental-strip-types', 'scripts/fit-sheets.mjs'], {
+  input: new Uint8Array(data.buffer),
+  stdio: ['pipe', 'inherit', 'inherit'],
+});
 console.log(profiles.length, 'profiles of', rows + 1, '3D points,', data.byteLength, 'bytes');

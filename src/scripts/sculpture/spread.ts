@@ -1,5 +1,6 @@
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat } from 'three';
 import { bookmarks, count } from './geometry.ts';
+import { turns } from './insert.ts';
 
 const rows = 97;
 const columns = count + 1;
@@ -23,17 +24,20 @@ export function makeSpreads() {
   const values = new Float32Array(columns * rows * bookmarks.length * 4);
   for (const [layer, mark] of bookmarks.entries()) {
     for (let i=0; i<columns; i++) {
-      const side = i < mark ? -1 : 1;
+      const under = turns[layer] < 0 ? i < mark : i >= mark;
       const distance = Math.abs(i - mark + 0.5) - 0.5;
       const contact = Math.exp(-distance * 0.108) * (1 - smooth(16, 32, distance));
       for (let row = 0; row < rows; row++) {
         const t = row / (rows - 1);
         const bend = pressure(t, layer) * contact;
         const index = 4 * ((layer * rows + row) * columns + i);
-        const load = (layer === 0 ? 7.5 : 19) * bend;
-        values[index] = side * load;
-        values[index + 1] = -0.25 * load;
-        values[index + 2] = -0.87 * load;
+        const load = (layer === 0 ? 11 : 30) * bend;
+        // The turned sheet presses the near bank aside and back. The
+        // first pages behind it follow the pull and overhang the gutter.
+        const rim = under ? 0 : Math.exp(-distance * 0.53) * (0.9 + 0.1 * Math.sin(12 * t));
+        values[index] = turns[layer] * (under ? 1 : 0.42 + 0.25 * rim) * load;
+        values[index + 1] = (-0.25 + 0.29 * rim) * load;
+        values[index + 2] = (under ? -0.87 : -0.09 + 0.915 * rim) * load;
         values[index + 3] = layer === 0 ? 1.65 : 0;
       }
     }

@@ -432,8 +432,8 @@ export async function mount(
         first: +(index === 0),
         music: +(index === 1),
         attention: +(index === 2),
-        duration: expand ? 0.58 : 0.5,
-        ease: 'power2.inOut',
+        duration: expand ? 0.64 : 0.5,
+        ease: 'power1.inOut',
         overwrite: 'auto',
         onUpdate: request,
         onComplete() {

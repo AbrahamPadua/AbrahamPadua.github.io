@@ -80,7 +80,7 @@ try {
   async function checkInk(id,box) {
     // Exclude the slivers of the other two subjects. Use real rendered
     // color so a shift in the shader or CSS crop is visible to this test.
-    const [left,right]={audiosweep:[.16,.39],music:[.39,.59],attention:[.59,.83]}[id];
+    const [left,right]={audiosweep:[.13,.335],music:[.42,.613],attention:[.621,.824]}[id];
     const {data,info}=await sharp(await photo(id)).removeAlpha().raw().toBuffer({resolveWithObject:true});
     const samples=[];
     // Sample every row near the narrow tip of the folded cat sheet.
@@ -111,6 +111,7 @@ try {
     const atPoint=()=>page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.dataset.plate,[x,y]);
     const before=await atPoint();
     await page.mouse.move(x,y);
+    await page.waitForTimeout(690);
     await page.waitForFunction(expected =>
       document.querySelector('.opening').dataset.subject===expected &&
       performance.now()-window.lastPaperDraw>180, id, {timeout:6500});

@@ -1,4 +1,5 @@
-import { makeInserts } from './insert.ts';
+import { fitCuts } from './fit.ts';
+import { makeInserts, turns } from './insert.ts';
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Matrix4 } from 'three';
 
 export const width = 1586;
@@ -11,11 +12,12 @@ function smooth(start: number, end: number, x: number) {
   return u * u * (3 - 2 * u);
 }
 
-export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
+export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number, fit = true) {
   const records = new Int16Array(table);
   const [version, rows, stems, fans] = records;
   const inserts = count + stems + fans;
-  if (version !== 2 || records.length !== 4 + 8 * (rows + 1) * (inserts + bookmarks.length)) {
+  const end = 4 + 8 * (rows + 1) * (inserts + bookmarks.length);
+  if ((version !== 2 && version !== 3) || records.length < end || (version === 3 && records.length <= end + 4)) {
     throw Error('Invalid paper sections');
   }
   const defs: {
@@ -47,7 +49,13 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
   }
   for (let i = 0; i < inserts; i++) plan(i);
   for (let i = 0; i < bookmarks.length; i++) plan(inserts + i, 1);
-  const keys = makeInserts(defs[inserts].ribs, defs[inserts].segments);
+  const keys = makeInserts(
+    defs[inserts].ribs,
+    defs[inserts].segments,
+    records,
+    bookmarks,
+    defs[0].ribs
+  );
 
   const xyz = new Float32Array(total * 3);
   const uv = new Float32Array(total * 2);
@@ -67,6 +75,7 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
   // sculpture. The first few ribs turn tightly around a thin rolled lip.
   // The broad hidden face gets the same UVs in the binding and in a hand.
   const sheets = defs.map(({ start, page, kind, stack, order, segments, ribs, base }, id) => {
+    if (id === inserts && fit && version === 3) fitCuts(table, end * 2, compact, defs, xyz, uv);
     const fan = stack === 'fan',
       small = stack !== 'main';
     const faces = new Uint32Array(6 * segments * ribs);
@@ -229,9 +238,9 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
         plane[n * 4 + 3] = kind || (fan ? -2 : small ? -1 : 0);
         for (let c = 0; c < 4; c++)
           hull[n * 4 + c] = Math.max(-32767, Math.min(32767, records[a + 4 + c] * 16));
-        if (kind) keys.set(id - inserts, k, j, x, y, z, xyz, n);
         if (j && k) connect(faces, 6 * ((k - 1) * segments + (j - 1)), n, n - 1, stride);
       }
+      if (kind) keys.bind(id - inserts, j, x, y, z, xyz, row);
       if (j && !kind) {
         for (let k = 1; k < closed.length; k++)
           connect(
@@ -262,7 +271,7 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
         v = uv[2 * n + 1];
       const across = (depth - xyz[3 * n + 2]) / (depth - back);
       const length = fan ? (xyz[3 * n] - left) / span : (top - xyz[3 * n + 1]) / span;
-      const edge = kind ? u : u + (small ? 0.145 : 0.218) * (across - u);
+      const edge = kind ? (turns[id - inserts] > 0 ? 1 - u : u) : u + (small ? 0.145 : 0.218) * (across - u);
       const along = kind ? v : v + 0.24 * (length - v);
       cutUV[2 * n] = Math.round(Math.min(1, Math.max(0, edge)) * 65535);
       cutUV[2 * n + 1] = Math.round(Math.min(1, Math.max(0, along)) * 65535);
@@ -291,6 +300,7 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
       matrix: new Matrix4(),
     };
   });
+
 
   // Keep the individual geometries, including their reverse sides. Combine
   // the submitted triangles for the resting stack in one draw. Only a

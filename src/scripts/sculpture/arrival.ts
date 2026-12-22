@@ -40,9 +40,19 @@ export function createArrival(
     .to(copy, { opacity: 1, stagger: 0.12, duration: 0.56, ease: 'sine.inOut' }, 'ink')
     .set(copy, { pointerEvents: 'auto', stagger: 0.12 }, 'ink+=.18');
 
+  // Keep the flight on local elapsed time. Global lag smoothing can
+  // otherwise turn a long software-rendered frame into a near pause.
+  let last = 0;
+  function advance() {
+    const now = performance.now();
+    timeline.totalTime(timeline.totalTime() + Math.min(220, now - last) / 1000);
+    last = now;
+  }
+
   entry.signal.addEventListener(
     'abort',
     () => {
+      gsap.ticker.remove(advance);
       timeline.kill();
       for (const el of copy) {
         el.style.removeProperty('opacity');
@@ -92,7 +102,8 @@ export function createArrival(
     start() {
       root.dataset.assembly = 'flying';
       gsap.ticker.tick();
-      timeline.play(0);
+      last = performance.now();
+      gsap.ticker.add(advance);
     },
     stop: () => entry.abort(),
     dispose() {

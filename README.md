@@ -1,5 +1,7 @@
 # Abraham Padua
 
+[abrahampadua.github.io](https://abrahampadua.github.io/)
+
 A personal archive about the brain, perception and consciousness. The paper brain unfolds at one of three illustrated bookmarks. Audiosweep, Music and Visual attention lead to individual entries. Four short reading paths connect the work to courses and research.
 
 [Design E](discovery/README.md) · [Design system](DESIGN.md) · [Browser review](docs/review/README.md) · [Reading history](docs/reading.md)
@@ -43,7 +45,13 @@ npm run preview
 
 The tests build the static site, start a temporary server and use Playwright with installed Google Chrome. Set `BROWSER_CHANNEL` to select another installed Chromium channel. The motion tests use WebGL 2. Set `SOFTWARE_GL=1` to force software rendering for that test process. Reports and test frames go into the ignored `.impeccable/review/` folder.
 
-Run `npm run build` for the static files alone. Set `SITE_URL` to the actual site origin before a public build to include canonical URLs and the social preview image. Publish only `dist/` at the domain root. Review the [CV](public/abraham-padua-cv.pdf), public links, submission statuses and current term before publishing. The design studies and review films stay outside the build.
+Run `npm run build` for the static files alone. Set `SITE_URL` to the site origin to include canonical URLs and the social preview image. The paths assume the site sits at the root of its domain.
+
+## Publish
+
+[The workflow](.github/workflows/site.yml) runs the type check and all three test suites on every pull request. A push to `master` runs them again, then builds with the public address and deploys `dist/` to GitHub Pages. If a test fails, the live site stays as it was. The runners have no GPU, so the tests there use software rendering.
+
+Before merging, review the [CV](public/abraham-padua-cv.pdf), public links, submission statuses and current term. The design studies and review films stay outside the build.
 
 ## The paper brain
 

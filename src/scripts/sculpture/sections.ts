@@ -49,7 +49,7 @@ const turn = (order: number) =>
   0.24 * skin * smooth(2, 30, order) * smooth(count, count - 14, order);
 const mix = (a: number, b: number, t: number) => a * (1 - t) + b * t;
 
-// Only numbers in and typed arrays out. geometry.ts turns them into meshes.
+// Only numbers in and typed arrays out, so this can run in a worker.
 export function cutLeaves(table: ArrayBuffer, compact: boolean, fitted = true) {
   const records = new Int16Array(table);
   const [version, rows, stems, fans] = records;
@@ -331,7 +331,7 @@ export function cutLeaves(table: ArrayBuffer, compact: boolean, fitted = true) {
     };
   });
   const { data, width: columns, height: lines } = keys;
-  return { xyz, uv, cutUV, plane, hull, ids, sheets, inserts: { data, width: columns, height: lines } };
+  return { compact, xyz, uv, cutUV, plane, hull, ids, sheets, inserts: { data, width: columns, height: lines } };
 }
 
 function connect(dst: Uint32Array, i: number, b: number, a: number, stride: number) {

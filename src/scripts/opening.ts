@@ -106,10 +106,15 @@ export function setupOpening(opening: HTMLElement) {
           document.head.append(link);
         }
       } else deadline = window.setTimeout(poster, visit ? 1050 : 1650);
+      // Cut the paper in a worker while Three.js is still loading.
+      const small = innerWidth < 768 || (navigator.hardwareConcurrency || 4) < 5;
+      const leaves = import('./sculpture/load-leaves').then(({ loadLeaves }) => loadLeaves(small));
+      // The mount below reports a failure, unless this returns before it.
+      leaves.catch(() => {});
       const { mount } = await import('./sculpture/scene');
       if (!eligible()) return;
       const atStart = indexNow;
-      sculpture = await mount(opening, atStart, gl, unavailable, entry);
+      sculpture = await mount(opening, atStart, gl, unavailable, leaves, entry);
       if (reduced.matches || failed) {
         fallback();
         return;

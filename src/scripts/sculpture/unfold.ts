@@ -14,10 +14,10 @@ import { gsap } from 'gsap';
 import type { Print } from '../receive-paper';
 import { paperContext } from './context';
 import type { PaperPose } from './scene';
-import { bookmarks, makeLeaves } from './geometry';
+import { bindLeaves, bookmarks } from './geometry';
+import { loadLeaves } from './load-leaves';
 import { makeSpreads } from './spread';
 import { makePoses } from './pieces';
-import { loadRelief } from './relief';
 import paper from './paper.glsl?raw';
 import chapter from './chapter.glsl?raw';
 import deformation from './unfold.vert?raw';
@@ -32,11 +32,11 @@ export async function unfold(
   reverse = false
 ) {
   const loader = new TextureLoader();
-  const [table, film] = await Promise.all([
-    loadRelief(),
+  const { index, box, compact } = pose;
+  const [cuts, film] = await Promise.all([
+    loadLeaves(compact),
     loader.loadAsync('/art/leap.webp'),
   ]);
-  const { index, box, compact } = pose;
   const frame = canvas.getBoundingClientRect();
   const { left, top, width, height, first, count, aspect } = print;
   if (!frame.width || !width || top > frame.bottom) throw Error('Offscreen print');
@@ -45,7 +45,7 @@ export async function unfold(
   const cut = bookmarks[index];
   const context = paperContext(canvas, false);
   if (!context) throw Error('WebGL2 unavailable');
-  const book = makeLeaves(table, compact, cut);
+  const book = bindLeaves(cuts, cut);
   const { model, sheets: pieces, frontCount } = book;
   const poses = makePoses(pieces, cut);
   const { texture: spreads } = makeSpreads();

@@ -34,5 +34,5 @@ export async function unpackRelief(packed: BufferSource) {
 export async function loadRelief() {
   const response = await fetch('/art/relief.bin');
   if (!response.ok) throw Error('Page measurements unavailable');
-  return unpackRelief(await response.arrayBuffer());
+  return response.arrayBuffer();
 }

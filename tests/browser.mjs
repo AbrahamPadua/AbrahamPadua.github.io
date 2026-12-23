@@ -497,6 +497,27 @@ test('no WebGL keeps all three subjects and avoids the 3D chunks', async t => {
   } finally { await browser.close(); }
 });
 
+test('a paper worker that will not load or cannot read the outlines keeps the still', async t => {
+  for (const [file, answer] of [['**/leaves.worker*',{status:404,body:''}],['**/relief.bin',{body:'not paper'}]]) {
+    // Both failures log to the console, which tab() would report as an error.
+    const context=await chrome.newContext({...desktop,...motion});
+    t.after(()=>context.close());
+    const p=await context.newPage();
+    // Stay short of the entrance deadline, which shows the still as well.
+    await pauseEntry(p);
+    await p.route(file,route=>route.fulfill(answer));
+    await p.goto(base+'/');
+    for (let i=0;i<100 && await attr(p,'.opening','data-renderer')!=='still';i++) {
+      await p.clock.runFor(8);
+      await p.waitForTimeout(50);
+    }
+    assert.equal(await attr(p,'.opening','data-renderer'),'still',file);
+    assert.equal(await attr(p,'html','data-assembly'),null);
+    await visible(p,'.sculpture picture');
+    assert.equal(await p.locator('.opening canvas').isVisible(),false);
+  }
+});
+
 test('Save-Data skips the renderer', async t => {
   const p = await tab(t,'/?subject=music',motion,chrome,async p=>{
     await p.addInitScript(()=>Object.defineProperty(navigator,'connection',{value:{saveData:true}}));

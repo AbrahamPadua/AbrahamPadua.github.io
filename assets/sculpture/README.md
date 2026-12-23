@@ -44,7 +44,7 @@ npm test
 
 The exporter reads the four cuts of the 181 white sheets. The stations across the crown and base stay evenly placed between the two sides, so only their height and their position along the brain are used. The three inserts follow the gap between their neighbours, which `scripts/fit-sections.mjs` keeps at least 4.85 units wide. `sculpt-paper.mjs` runs it on every export. It takes about five minutes. The web converter derives the normals and ambient occlusion of all four faces. Changes to materials, cameras, modifiers or interior vertices alone stay in the studio file.
 
-The compressed web data stores positions in sixteenths of a model unit, then a normal and a fraction of visible sky. The [mesh builder](../../src/scripts/sculpture/geometry.ts) fills each page between its cuts. The printed sheet uses a finer grid so the cat sequence stays sharp when it becomes the width of the window.
+The compressed web data stores positions in sixteenths of a model unit, then a normal and a fraction of visible sky. The [mesh builder](../../src/scripts/sculpture/sections.ts) fills each page between its cuts. The printed sheet uses a finer grid so the cat sequence stays sharp when it becomes the width of the window.
 
 ## Rebuild a working copy from the web data
 

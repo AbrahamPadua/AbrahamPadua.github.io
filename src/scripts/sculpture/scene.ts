@@ -17,8 +17,8 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import chapter from './chapter.glsl?raw';
 import vertexShader from './leaves.vert?raw';
 import fragmentShader from './leaves.frag?raw';
-import { bookmarks, height, width, makeLeaves } from './geometry';
-import { loadRelief } from './relief';
+import { bindLeaves, bookmarks, height, width } from './geometry';
+import type { LeafCuts } from './sections';
 import { makeSpreads } from './spread';
 import { createLeafMotion } from './leaf-motion';
 import paper from './paper.glsl?raw';
@@ -60,13 +60,13 @@ export async function mount(
   initial: number,
   context: WebGL2RenderingContext,
   onFailure: () => void,
+  leaves: Promise<LeafCuts>,
   entry?: AbortController
 ): Promise<Sculpture> {
   const canvas = host.querySelector('canvas')!;
   const area = canvas.parentElement!;
   const loader = new TextureLoader();
-  const compact = innerWidth < 768 || (navigator.hardwareConcurrency || 4) < 5;
-  const assets = Promise.all([loadRelief(), loader.loadAsync('/art/leap.webp')]);
+  const assets = Promise.all([leaves, loader.loadAsync('/art/leap.webp')]);
   const renderer = new WebGLRenderer({ canvas, context, alpha: true });
   const camera = new OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 1, 2400);
   camera.position.z = 1300;
@@ -85,7 +85,8 @@ export async function mount(
   scene.add(early);
   renderer.compile(scene, camera);
   scene.remove(early);
-  const [table, film] = await assets;
+  const [cuts, film] = await assets;
+  const { compact } = cuts;
   const motion = {
     x: 0,
     y: 0,
@@ -111,7 +112,7 @@ export async function mount(
   };
   // The settled sculpture must have the same cuts whether it was flown
   // in, restored from a chapter or opened directly at a bookmark.
-  const sheets = makeLeaves(table, compact);
+  const sheets = bindLeaves(cuts);
   const geometry = sheets.model;
   const pages = createLeafMotion(sheets, uniforms, request, measure);
   const arrival =

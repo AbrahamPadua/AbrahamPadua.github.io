@@ -19,6 +19,7 @@ import vertexShader from './leaves.vert?raw';
 import fragmentShader from './leaves.frag?raw';
 import { bindLeaves, bookmarks, height, width } from './geometry';
 import type { LeafCuts } from './sections';
+import { loadPaperLight } from './paper-light';
 import { makeSpreads } from './spread';
 import { createLeafMotion } from './leaf-motion';
 import paper from './paper.glsl?raw';
@@ -66,7 +67,7 @@ export async function mount(
   const canvas = host.querySelector('canvas')!;
   const area = canvas.parentElement!;
   const loader = new TextureLoader();
-  const assets = Promise.all([leaves, loader.loadAsync('/art/leap.webp')]);
+  const assets = Promise.all([leaves, loader.loadAsync('/art/leap.webp'), loadPaperLight(loader)]);
   const renderer = new WebGLRenderer({ canvas, context, alpha: true });
   const camera = new OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 1, 2400);
   camera.position.z = 1300;
@@ -85,7 +86,7 @@ export async function mount(
   scene.add(early);
   renderer.compile(scene, camera);
   scene.remove(early);
-  const [cuts, film] = await assets;
+  const [cuts, film, stock] = await assets;
   const { compact } = cuts;
   const motion = {
     x: 0,
@@ -107,6 +108,7 @@ export async function mount(
     uScroll: { value: 0 },
     uLight: { value: light },
     uFilm: { value: film },
+    ...stock.uniforms,
     uLift: { value: 0 },
     uMarkers: { value: 0 },
   };
@@ -536,7 +538,7 @@ export async function mount(
       gsap.killTweensOf(motion);
       sheets.dispose();
       material.dispose();
-      [film, spreads].forEach((t: Texture) => t.dispose());
+      [film, spreads, ...stock.textures].forEach((t: Texture) => t.dispose());
       if (queue) context.deleteSync(queue);
       renderer.dispose();
       canvas.hidden = true;

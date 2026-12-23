@@ -96,7 +96,7 @@ export function setupOpening(opening: HTMLElement) {
         // Cold GPU startup can block the main thread. Only time out
         // waiting for the module and the assets it needs to assemble.
         deadline = window.setTimeout(() => entry?.abort(), 1650);
-        for (const file of ['relief.bin', 'leap.webp']) {
+        for (const file of ['relief.bin', 'leap.webp', 'light.webp', 'fibre.webp']) {
           const link = document.createElement('link');
           link.rel = 'preload';
           link.as = file.endsWith('.bin') ? 'fetch' : 'image';

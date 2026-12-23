@@ -16,6 +16,7 @@ import { paperContext } from './context';
 import type { PaperPose } from './scene';
 import { bindLeaves, bookmarks } from './geometry';
 import { loadLeaves } from './load-leaves';
+import { loadPaperLight } from './paper-light';
 import { makeSpreads } from './spread';
 import { makePoses } from './pieces';
 import paper from './paper.glsl?raw';
@@ -33,9 +34,10 @@ export async function unfold(
 ) {
   const loader = new TextureLoader();
   const { index, box, compact } = pose;
-  const [cuts, film] = await Promise.all([
+  const [cuts, film, stock] = await Promise.all([
     loadLeaves(compact),
     loader.loadAsync('/art/leap.webp'),
+    loadPaperLight(loader),
   ]);
   const frame = canvas.getBoundingClientRect();
   const { left, top, width, height, first, count, aspect } = print;
@@ -65,6 +67,7 @@ export async function unfold(
     uSpreads: { value: spreads },
     uInserts: { value: book.inserts },
     uFilm: { value: film },
+    ...stock.uniforms,
     uOpen: { value: new Vector3().fromArray(pose.open) },
     uChapters: { value: new Vector3(...bookmarks) },
     uLight: { value: new Vector2().fromArray(pose.light) },
@@ -189,7 +192,7 @@ export async function unfold(
     if (fence) gl.deleteSync(fence);
     book.dispose();
     material.dispose();
-    for (const t of [poses.texture, film, spreads]) t.dispose();
+    for (const t of [poses.texture, film, spreads, ...stock.textures]) t.dispose();
     renderer.dispose();
   }
   try {

@@ -11,7 +11,7 @@ const phone = { viewport:{width:390,height:844}, hasTouch:true, isMobile:true };
 const motion = { reducedMotion:'no-preference' };
 const desktop = { viewport:{width:1440,height:900}, reducedMotion:'reduce' };
 const errors = [];
-const heavy = /(three-(?:core|renderer)\.|scene\.|unfold\.|spread\.|leaves\.|motion\.|relief\.bin|edges\.bin|folds\.bin|paper\.webp)/;
+const heavy = /(three-(?:core|renderer)\.|scene\.|unfold\.|spread\.|leaves\.|motion\.|relief\.bin|edges\.bin|folds\.bin|paper\.webp|light\.webp|fibre\.webp)/;
 after(async () => { await chrome.close(); close(); assert.deepEqual(errors, []); });
 
 async function tab(t, path = '/', options = {}, browser = chrome, before) {
@@ -169,7 +169,8 @@ async function comparePaper(t, label, screen, clip, box) {
     };
     // The tonal reference above is the original photograph. The supplied
     // two-hemisphere sculpture has a different arrangement of sulci.
-    // Keep an immutable copy of its pre-fit render outside the web assets.
+    // Keep a copy of its render outside the web assets. Take it again only
+    // when the lighting changes and relief.bin does not.
     const closed=await crop('assets/plates/whole-brain.webp');
     const [picture,model]=await Promise.all([band(closed),band(screen)]);
     let aa=0,ab=0,bb=0;

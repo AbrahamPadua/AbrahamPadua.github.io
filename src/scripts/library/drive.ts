@@ -1,6 +1,5 @@
-// What the homepage preview and the library page have in common: a few
-// values that move over time, books that answer the pointer, and real links
-// lying over the picture.
+// What keeps the room alive: a few values that move over time, books that
+// answer the pointer, and real links lying over the picture.
 import { bookPath, latest } from '../../content/books';
 import { covers } from '../../content/covers';
 import { Lens, arrange, clamp, mix, type Bay, type Plan, type Pose, type Rect } from './layout';
@@ -19,12 +18,9 @@ interface Tween {
 }
 interface Options {
   pose: () => Pose;
-  side?: boolean; // The cases stand side by side.
-  // What the page shows first. The shaders for it are ready beforehand.
+  // What the room shows first. The shaders for it are ready beforehand.
   looks: Look[];
-  href: (book: Mover) => string;
-  // The controls that only one of the pages has. The lamp comes with its
-  // place on the shelf plane.
+  // Every other control. The lamp comes with its place on the shelf plane.
   extras: (overlay: HTMLElement, lamp: Rect) => void;
   // The keyboard reached a book.
   focused: (book: Mover) => void;
@@ -37,8 +33,8 @@ export type Drive = ReturnType<typeof createDrive>;
 export const still = matchMedia('(prefers-reduced-motion: reduce)');
 export const linear: Curve = (t) => t;
 export const ease: Curve = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
-// The room needs motion, WebGL and a connection that can spare it. The
-// covers, the list and every link are there without it.
+// The room needs motion, WebGL and a connection that can spare it. A
+// photograph and a plain list for screen readers stand in for it.
 export const capable = () => {
   const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
   return !still.matches && !connection?.saveData && 'WebGL2RenderingContext' in window;
@@ -55,14 +51,14 @@ export function cover<T extends HTMLElement>(node: T, [x, y, w, h]: Rect) {
   return node;
 }
 
-export function createDrive(view: HTMLElement, { pose, side = false, looks, href, extras, focused, live }: Options) {
+export function createDrive(view: HTMLElement, { pose, looks, extras, focused, live }: Options) {
   const canvas = element('canvas', { 'aria-hidden': 'true' });
   const links = view.querySelector<HTMLElement>('.hits')!, boards = view.querySelector<HTMLElement>('.boards')!;
   const lens = new Lens(), tweens = new Map<string, Tween>();
   // Where the pointer wants the torch, and how far the camera leans to it.
   const aim = { beamX: 4, beamY: -2, x: 0, y: 0 };
-  let stage: Stage | undefined, faced = false, visible = false;
-  let nap = 0, drawn = 0, running = false, dirty = false, moved = true, pulled: Mover | null = null, targets: HTMLAnchorElement[] = [];
+  let stage: Stage | undefined, visible = false;
+  let nap = 0, drawn = 0, running = false, dirty = false, pulled: Mover | null = null, targets: HTMLAnchorElement[] = [];
 
   function kick() {
     dirty = true;
@@ -128,14 +124,6 @@ export function createDrive(view: HTMLElement, { pose, side = false, looks, href
     stage.draw();
     const scale = lens.ppu / 100, [x, y] = lens.toScreen(0, 0);
     links.style.transform = boards.style.transform = `translate(${x}px,${y}px) scale(${scale})`;
-    // The labels ride on their own case while the cases stack up.
-    if (stage.state.open || moved) {
-      moved = stage.state.open > 0;
-      stage.cases.forEach(({ position }, k) => {
-        const part = boards.children[k] as HTMLElement | undefined;
-        if (part) part.style.transform = `translate(${position.x * 100}px,${-position.y * 100}px)`;
-      });
-    }
     view.style.setProperty('--scale', String(scale));
   }
 
@@ -154,7 +142,7 @@ export function createDrive(view: HTMLElement, { pose, side = false, looks, href
   function link(book: Mover, rect: Rect) {
     const { title, author } = book.item.book;
     const now = latest(book.item.book).status === 'Reading' ? '. Reading now' : '';
-    const a = cover(element('a', { href: href(book), 'aria-label': `${title}, ${author}${now}` }), rect);
+    const a = cover(element('a', { href: bookPath(book.item.book), 'aria-label': `${title}, ${author}${now}` }), rect);
     const release = () => { if (pulled === book) pull(null); };
     let touch = false;
     a.dataset.book = book.item.book.slug;
@@ -188,12 +176,12 @@ export function createDrive(view: HTMLElement, { pose, side = false, looks, href
       return a;
     });
     // One box to a case, moved to where that case stands.
-    const shelf = ({ from, to, x, y }: Bay) => {
-      const part = element('div', {}, ...targets.filter((_, i) => books[i].row >= from && books[i].row < to));
+    const box = ({ x, y }: Bay, ...children: Node[]) => {
+      const part = element('div', {}, ...children);
       part.style.transform = `translate(${x * 100}px,${-y * 100}px)`;
       return part;
     };
-    group.append(...plan.bays.map(shelf));
+    group.append(...plan.bays.map((bay) => box(bay, ...targets.filter((_, i) => books[i].row >= bay.from && books[i].row < bay.to))));
     links.replaceChildren(group);
     group.addEventListener('keydown', (event) => {
       const i = targets.indexOf(event.target as HTMLAnchorElement);
@@ -227,21 +215,19 @@ export function createDrive(view: HTMLElement, { pose, side = false, looks, href
     }
     extras(links, flat([stage.lampAt.x - 0.9, 4, 3, 1.7], 0.6));
     if (held >= 0 && targets[held]) choose(held);
-    boards.replaceChildren(...plan.bays.map(({ from, to }) => element('div', {}, ...plan.shelves.flatMap(({ first, label }, row) => {
-      if (!first || row < from || row >= to) return [];
+    boards.replaceChildren(...plan.bays.map((bay) => box(bay, ...plan.shelves.flatMap(({ first, label }, row) => {
+      if (!first || row < bay.from || row >= bay.to) return [];
       const text = element('p', {}, label);
       Object.assign(text.style, { left: '18px', top: -plan.rowY[row] * 100 + 'px' });
       return text;
     }))));
-    moved = true;
   }
   // A single focus stop for the shelf. The arrow keys move it.
   function choose(i: number, focus = true) {
     for (const [n, a] of targets.entries()) a.tabIndex = n === i ? 0 : -1;
     if (focus) targets[i].focus({ preventScroll: true });
   }
-  // The library page keeps the cases stacked. Only the homepage spreads them.
-  const plan = () => arrange(lens.inner, faced, lens.high, lens.lead, side ? lens.apart : 0);
+  const plan = () => arrange(lens.inner, lens.high, lens.lead, lens.apart);
   const suits = ({ inner, bays }: Plan) => inner === lens.inner && Math.max(...bays.map(({ from, to }) => to - from)) === lens.high;
   // A phone gets its own pixel density. A large screen is capped sooner.
   const pixels = (width: number) => Math.min(devicePixelRatio || 1, width < 760 ? 2 : 1.75);
@@ -269,7 +255,7 @@ export function createDrive(view: HTMLElement, { pose, side = false, looks, href
     const { createStage } = await import('./stage');
     view.prepend(canvas);
     stage = await createStage(canvas, lens, pixels(lens.w), plan, looks);
-    if (!suits(stage.plan) || stage.plan.faced !== faced) await stage.build(plan());
+    if (!suits(stage.plan)) await stage.build(plan());
     await size();
     let timer = 0;
     addEventListener('resize', () => {
@@ -309,13 +295,10 @@ export function createDrive(view: HTMLElement, { pose, side = false, looks, href
   });
 
   return {
-    lens, aim, tween, cancel, kick, draw, pull, choose, size, start, rebuild, plan,
+    lens, aim, tween, cancel, kick, pull, start,
     running: (key: string) => tweens.has(key),
     get stage() { return stage; },
-    get pulled() { return pulled; },
     find: (slug: string) => stage?.books.find(({ item }) => item.book.slug === slug),
-    index: (book: Mover) => stage!.books.indexOf(book),
-    set faced(on: boolean) { faced = on; },
     set visible(on: boolean) {
       visible = on;
       if (on) kick();

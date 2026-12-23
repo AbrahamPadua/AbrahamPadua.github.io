@@ -270,7 +270,7 @@ export function createAntics(drive: Drive, moved: (rect: Rect) => void) {
   /** Every frame. True while something is still moving. */
   function live(now: number): boolean | number {
     const { state } = stage();
-    if (state.open || state.lamp < 0.9 && !state.slide) return false;
+    if (state.lamp < 0.9 && !state.slide) return false;
     const dt = clamp((now - before) / 1000, 0, 0.05), cat = pet();
     before = now;
     let busy = false;

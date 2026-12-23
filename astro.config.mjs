@@ -3,6 +3,8 @@ import { defineConfig } from 'astro/config';
 export default defineConfig({
   output: 'static',
   trailingSlash: 'always',
+  // The library had a page of its own for a day.
+  redirects: { '/library/': '/#library' },
   site: process.env.SITE_URL || undefined,
   devToolbar: { enabled: false },
   vite: {

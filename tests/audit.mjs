@@ -1,6 +1,6 @@
 import { launch } from './chrome.mjs';
 import { AxeBuilder } from '@axe-core/playwright';
-import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { serve } from './serve.mjs';
 
 const { base, close } = await serve();
@@ -11,7 +11,10 @@ const report = { engine: browser.version(), pages: [], links: 0, issues: [] };
 const issue = (...info) => report.issues.push(info);
 const links = new Set(), anchors = new Map();
 const widths = [320, 375, 390, 430, 540, 760, 768, 820, 1024, 1280, 1440, 1920];
-const routes = (await readdir('dist',{ recursive:true })).filter(p => p.endsWith('.html'))
+const files = (await readdir('dist',{ recursive:true })).filter(p => p.endsWith('.html'));
+// A page that only sends the reader on has nothing to check.
+const moved = await Promise.all(files.map(async p => (await readFile('dist/'+p,'utf8')).includes('http-equiv="refresh"')));
+const routes = files.filter((_, i) => !moved[i])
   .map(p => '/' + p.replaceAll('\\','/').replace(/index\.html$/, '')).sort();
 const views = new Set(routes);
 
@@ -55,10 +58,10 @@ try {
       await page.setViewportSize({ width, height: width < 761 ? 810 : 900 });
       const drift = await page.evaluate(async () => {
         await document.fonts.ready;
-        const check = 'h1,h2,h3,summary,.primary a,.trail-nav a,.trail-nav p,.return,.email,.route-line,.subject-link,.subject-name,.project-lead,.lead,.book-line,.copy';
+        const check = 'h1,h2,h3,summary,.primary a,.trail-nav a,.trail-nav p,.return,.email,.route-line,.subject-link,.subject-name,.project-lead,.lead,.copy';
         const list = [...document.querySelectorAll(check)].filter(el=>{
           const r=el.getBoundingClientRect();
-          return r.width > 0 && (r.left < -4 || r.right > innerWidth+3 || el.scrollWidth - el.clientWidth > 3 && el.clientWidth > 0);
+          return r.width > 0 && !el.closest('.sr-only') && (r.left < -4 || r.right > innerWidth+3 || el.scrollWidth - el.clientWidth > 3 && el.clientWidth > 0);
         }).map(el=>[el.className || el.tagName, Math.ceil(el.scrollWidth - el.clientWidth)]);
         return { document:document.documentElement.scrollWidth-innerWidth, list };
       });

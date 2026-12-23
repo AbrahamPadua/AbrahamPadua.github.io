@@ -901,34 +901,26 @@ test('phone navigation, menu dismissal, footnote and chapter links',async t=>{
   assert.equal(await p.locator('.menu[open]').count(),0);
 });
 
-test('the plain library has every book, both views, back and forward and linked coursework', async t=>{
+test('without motion the library is a photograph with a list for screen readers, and books link to coursework', async t=>{
   const p=await tab(t,'/#library');
-  // Without motion the nightstand is a photograph and a link.
   await p.locator('.night-still img').evaluate(img=>img.decode());
   assert.deepEqual(await js3d(p),[]);
-  await p.locator('.all-books').click();
-  await p.waitForURL('**/library/');
-  const shown=async sel=>[...new Set(await p.locator(sel).evaluateAll(links=>links.map(a=>a.href)))].sort();
-  const books=await shown('.book-covers a');
+  const list=p.locator('.shelf-list');
+  const books=[...new Set(await list.locator('a').evaluateAll(links=>links.map(a=>a.href)))];
   assert.ok(books.length>=103);
-  assert.ok(await p.locator('[data-show=spines]').isHidden());
-  await p.locator('[data-show=list]').click();
-  await visible(p,'.book-list');
-  assert.ok(await p.locator('.book-covers').isHidden());
-  assert.deepEqual(await shown('.book-line a'),books);
-  await p.goBack();
-  await visible(p,'.book-covers');
-  await p.goForward();
-  await visible(p,'.book-list');
+  // The Tab key never lands on a link that cannot be seen.
+  assert.equal(await list.locator('a:not([tabindex="-1"])').count(),0);
   // The years run from now to the first, after what is being read and before
   // the books from earlier.
-  const [now,...years]=await p.locator('.book-list h2').allInnerTexts();
+  const [now,...years]=await list.locator('h3').allTextContents();
   assert.equal(now,'Reading');
   assert.equal(years.pop(),'Older');
   assert.deepEqual(years,[...years].sort().reverse());
   for (const url of books) assert.ok((await p.request.get(url)).ok(),url);
-  assert.deepEqual(await js3d(p),[]);
-  await p.locator('.book-line a[href="/library/when-breath-becomes-air/"]').click();
+  // The address of the old library page leads here.
+  await p.goto(base+'/library/');
+  await p.waitForURL('**/#library');
+  await p.locator('#currently a[href="/library/when-breath-becomes-air/"]').click();
   await p.waitForURL('**/library/when-breath-becomes-air/');
   const cover=await p.locator('.cover img').evaluate(async img=>{
     await img.decode();
@@ -945,7 +937,7 @@ test('the plain library has every book, both views, back and forward and linked 
 });
 
 const staged={timeout:40000,state:'attached'};
-test('the lamp wakes, books answer the pointer and keys, and the case opens into the library',async t=>{
+test('the lamp wakes and the shelf is one stop for the keyboard',async t=>{
   const p=await tab(t,'/#library',motion);
   await p.locator('.library[data-stage=ready]').waitFor(staged);
   await p.locator('[aria-label=Lamp][aria-pressed=true]').waitFor(staged);
@@ -962,17 +954,6 @@ test('the lamp wakes, books answer the pointer and keys, and the case opens into
     return {top,left,stops:document.querySelectorAll('.library [role=group] a[tabindex="0"]').length};
   });
   assert.ok(below.top>first.y+first.height && Math.abs(below.left-first.x)<90 && below.stops===1);
-  const y=await p.evaluate(()=>scrollY);
-  await p.locator('.all-books').evaluate(a=>a.click());
-  await p.locator('html[data-opening]').waitFor(staged);
-  await p.waitForURL('**/library/',{timeout:40000});
-  await p.locator('html[data-ready]').waitFor(staged);
-  assert.equal(await attr(p,'html','data-arriving'),null);
-  assert.equal(await attr(p,'html','data-view'),'spines');
-  await p.locator('.library-page .back').click();
-  await p.waitForURL('**/#library',{timeout:40000});
-  await p.waitForFunction(y=>Math.abs(scrollY-y)<3,y);
-  await p.locator('html:not([data-opening]) .library[data-stage=ready]').waitFor(staged);
 });
 
 // The bookcase in view, by its paw.
@@ -1058,20 +1039,31 @@ test('a swipe has a threshold, moves one bookcase and never opens the book under
   assert.equal(await current(p),0);
 });
 
-test('the library opens at the bookcase in view and Back returns to it',async t=>{
+test('a book opens its own page, which leads back to its bookcase',async t=>{
   const p=await tab(t,'/#library',motion);
-  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  const ready=()=>p.locator('.library[data-stage=ready]').waitFor(staged);
+  await ready();
   await p.locator('[data-step="1"]').click(slow);
   await inView(p,'a-thousand-brains');
-  await p.locator('.all-books').evaluate(a=>a.click());
-  await p.waitForURL('**/library/',{timeout:40000});
-  await p.locator('html[data-ready]').waitFor(staged);
-  await inView(p,'a-thousand-brains');
-  await p.locator('.library-page .back').click();
-  await p.waitForURL('**/#library',{timeout:40000});
-  await p.locator('html:not([data-opening]) .library[data-stage=ready]').waitFor(staged);
+  await p.locator('.hits a[data-book=a-thousand-brains]').hover(slow);
+  // The hover can scroll the page. A press where the pointer is does not.
+  const y=await p.evaluate(()=>scrollY);
+  await p.mouse.down();
+  await p.mouse.up();
+  await p.waitForURL('**/library/a-thousand-brains/',staged);
+  assert.equal(await p.locator('.book-copy h1').innerText(),'A Thousand Brains');
+  await p.locator('.back-shelf').click();
+  await p.waitForURL('**/#library',staged);
+  await ready();
   assert.equal(await current(p),1);
   await inView(p,'a-thousand-brains');
+  assert.ok(Math.abs(await p.evaluate(()=>scrollY)-y)<3,'The page lost its place');
+  // A page that was opened directly leads to the right bookcase, too.
+  const direct=await tab(t,'/library/the-firm/',motion);
+  await direct.locator('.back-shelf').click();
+  await direct.waitForURL('**/#library',staged);
+  await direct.locator('.library[data-stage=ready]').waitFor(staged);
+  await inView(direct,'the-firm');
 });
 
 test('the cat follows along and can be teased',async t=>{
@@ -1091,111 +1083,43 @@ test('the cat follows along and can be teased',async t=>{
   }
 });
 
-test('Escape closes the case before the page changes',async t=>{
-  const p=await tab(t,'/#library',motion,chrome,page=>page.clock.install());
-  const run=async until=>{
-    for (let i=0;i<400 && !await p.evaluate(until);i++) {
-      await p.clock.runFor(50);
-      await new Promise(resolve=>setTimeout(resolve,20));
-    }
-    assert.ok(await p.evaluate(until),until);
-  };
-  await run('document.querySelector(".library").dataset.stage==="ready"');
-  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now())+4000));
-  await p.locator('.all-books').evaluate(a=>a.click());
-  await p.clock.runFor(700);
-  assert.equal(await attr(p,'html','data-opening'),'');
-  await p.keyboard.press('Escape');
-  await run('!("opening" in document.documentElement.dataset)');
-  await p.clock.runFor(2500);
-  assert.equal(new URL(p.url()).pathname,'/');
-  assert.equal(await p.locator('.library-door').count(),0);
-});
-
-test('spines, covers and the list share an address, and a book returns to its place',async t=>{
-  const p=await tab(t,'/library/',motion);
-  const ready=()=>p.locator('html[data-ready]').waitFor(staged);
-  await ready();
-  const height=()=>p.evaluate(()=>document.documentElement.scrollHeight);
-  const spines=await height();
-  await p.locator('[data-show=covers]').click();
-  await p.waitForURL('**/library/?view=covers');
-  await p.waitForFunction(h=>document.documentElement.scrollHeight>h*1.5,spines,staged);
-  await p.locator('[data-show=list]').click();
-  await visible(p,'.book-list');
-  await p.goBack();
-  await p.locator('html[data-view=covers]').waitFor(staged);
-  await p.goBack();
-  await p.waitForFunction(h=>document.documentElement.scrollHeight===h,spines,staged);
-  await p.evaluate(()=>scrollTo(0,900));
-  const book=p.locator('.hits a[data-book=deep-work]');
-  await book.hover();
-  const y=await p.evaluate(()=>scrollY);
-  await book.click();
-  await p.waitForURL('**/library/deep-work/');
-  assert.equal(await p.locator('.book-copy h1').innerText(),'Deep Work');
-  await p.locator('.back-shelf').click();
-  await p.waitForURL('**/library/');
-  await ready();
-  assert.ok(Math.abs(await p.evaluate(()=>scrollY)-y)<3,'The shelf lost its place');
-  // An address can point at one book.
-  for (const load of [()=>p.goto(base+'/library/#the-firm'), ()=>p.reload()]) {
-    await load();
-    await ready();
-    await p.waitForFunction(()=>{
-      const {top,bottom}=document.querySelector('.hits a[data-book=the-firm]').getBoundingClientRect();
-      return top>0 && bottom<innerHeight;
-    });
-  }
-});
-
 test('on a phone the first tap brings a book out and the second opens it',async t=>{
-  const p=await tab(t,'/library/',{...phone,...motion});
-  await p.locator('html[data-ready]').waitFor(staged);
-  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+  const p=await tab(t,'/#library',{...phone,...motion});
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
   // A phone gets the small jackets, and no bed, which it never shows.
   const files=await p.evaluate(()=>performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname));
   assert.ok(files.includes('/covers/sheet-small.webp'));
   assert.ok(!files.includes('/covers/sheet.webp') && !files.includes('/art/bed.bin'));
   const book=p.locator('.hits a[data-book=homo-deus]');
-  await book.tap();
+  await book.tap(slow);
   await p.waitForTimeout(400);
-  assert.equal(new URL(p.url()).pathname,'/library/');
-  await book.tap();
-  await p.waitForURL('**/library/homo-deus/');
+  assert.equal(new URL(p.url()).pathname,'/');
+  await book.tap(slow);
+  await p.waitForURL('**/library/homo-deus/',staged);
 });
 
 test('the library follows a change of motion preference without a reload',async t=>{
-  const p=await tab(t,'/library/',motion);
-  await p.locator('html[data-ready]').waitFor(staged);
-  await p.evaluate(()=>{ window.same=true; });
-  await p.emulateMedia({reducedMotion:'reduce'});
-  await visible(p,'.book-covers');
-  assert.ok(await p.locator('.library-page .night-view').isHidden());
-  await p.emulateMedia({reducedMotion:'no-preference'});
-  await visible(p,'.library-page canvas');
-  assert.ok(await p.locator('.book-covers').isHidden());
-  await p.goto(base+'/#library');
+  const p=await tab(t,'/#library',motion);
   await p.locator('.library[data-stage=ready]').waitFor(staged);
   await p.evaluate(()=>{ window.same=true; });
+  // The books are announced once, by the room or by the list.
+  assert.ok(await p.locator('.shelf-list').isHidden());
   await p.emulateMedia({reducedMotion:'reduce'});
   await visible(p,'.night-still img');
+  assert.ok(await p.locator('.library .night-view').isHidden());
+  await p.locator('.shelf-list').waitFor(staged);
   await p.emulateMedia({reducedMotion:'no-preference'});
   await p.locator('.library[data-stage=ready]').waitFor(staged);
   assert.equal(await p.evaluate(()=>window.same),true);
 });
 
-test('no WebGL leaves the photograph, the covers and the list',async t=>{
+test('no WebGL leaves the photograph and the list',async t=>{
   const browser=await launch('--disable-webgl');
   try {
     const p=await tab(t,'/#library',motion,browser);
     await p.locator('.library[data-stage=still]').waitFor({timeout:20000});
     assert.ok(await p.locator('.night-still img').isVisible());
-    await p.goto(base+'/library/');
-    await visible(p,'.book-covers');
-    assert.ok(await p.locator('[data-show=spines]').isHidden());
-    await p.locator('[data-show=list]').click();
-    await visible(p,'.book-list');
+    assert.ok(await p.locator('.shelf-list a').count()>=103);
   } finally { await browser.close(); }
 });
 
@@ -1354,6 +1278,7 @@ test('no script still exposes the work, book, courses, topics, menu and links',a
   assert.ok(await p.locator('.sculpture canvas').isHidden());
   assert.ok(await p.locator('.night-still img').isVisible());
   assert.ok(await p.locator('.night-view').isHidden());
+  assert.ok(await p.locator('.shelf-list a').count()>=103);
   assert.ok(await p.locator('.course:visible').count()>40);
   await p.locator('.menu summary').click();
   await visible(p,'.menu[open] nav');
@@ -1367,9 +1292,6 @@ test('no script still exposes the work, book, courses, topics, menu and links',a
   await p.locator('#course-cogs-107b .course-more a').click();
   await p.waitForURL('**/library/when-breath-becomes-air/');
   await visible(p,'.cover img');
-  await p.goto(base+'/library/');
-  assert.ok(await p.locator('.book-covers a:visible').count()>=103);
-  assert.ok(await p.locator('.book-views').isHidden());
 });
 
 // Record the state of the sheet with the time of each change.

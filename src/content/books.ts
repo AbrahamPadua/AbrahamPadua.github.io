@@ -227,7 +227,7 @@ export const books = [...index.values()];
 export const bookPath = (book: Book) => '/library/' + book.slug + '/';
 export const latest = (book: Book) => book.events.at(-1)!;
 
-// The same collection as plain groups, for the pages of covers and titles.
+// The same collection as plain groups, for the list without the room.
 export const groups = [
   { label: 'Reading', books: reading },
   ...shelves.map(({ label, sets }) => ({ label, books: sets.flat() })),

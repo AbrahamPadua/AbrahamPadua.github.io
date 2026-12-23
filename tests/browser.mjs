@@ -1014,6 +1014,10 @@ test('on a phone the first tap brings a book out and the second opens it',async 
   const p=await tab(t,'/library/',{...phone,...motion});
   await p.locator('html[data-ready]').waitFor(staged);
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+  // A phone gets the small jackets, and no bed, which it never shows.
+  const files=await p.evaluate(()=>performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname));
+  assert.ok(files.includes('/covers/sheet-small.webp'));
+  assert.ok(!files.includes('/covers/sheet.webp') && !files.includes('/art/bed.bin'));
   const book=p.locator('.hits a[data-book=homo-deus]');
   await book.tap();
   await p.waitForTimeout(400);

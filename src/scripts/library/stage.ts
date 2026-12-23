@@ -74,9 +74,19 @@ async function finish<T>(job: Generator<void, T>, patient: boolean) {
 }
 
 export async function createStage(canvas: HTMLCanvasElement, lens: Lens, first: () => Plan) {
-  const [film, art, linen] = await Promise.all([
-    picture('/art/leap.webp'), picture('/covers/sheet.webp').catch(() => null),
-    bed('/art/bed.bin').catch(() => new THREE.BufferGeometry()),
+  const sheets = new Map<string, Promise<HTMLImageElement | null>>();
+  const small = () => lens.inner < 8;
+  function art() {
+    const url = small() ? '/covers/sheet-small.webp' : '/covers/sheet.webp';
+    if (!sheets.has(url)) sheets.set(url, picture(url).catch(() => null));
+    return sheets.get(url)!;
+  }
+  // The bed is out of the picture on a phone.
+  let linen: Promise<THREE.BufferGeometry> | undefined;
+  const sheeted = () => (linen ??= bed('/art/bed.bin').catch(() => new THREE.BufferGeometry()));
+  void art();
+  const [film] = await Promise.all([
+    picture('/art/leap.webp'), lens.tall ? undefined : sheeted(),
     ...lettering.map((font) => document.fonts.load(font)),
   ]);
   const context = paperContext(canvas, false);
@@ -172,7 +182,7 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, first: 
     for (const z of [-1, 1])
       solid(new THREE.CylinderGeometry(0.115, 0.065, 4, 14), ivory, nightstand, x * (wide / 2 - 0.34), -3.2, z * (deep / 2 - 0.36));
   const cloth = new THREE.MeshStandardMaterial({ color: '#e4dccd', roughness: 0.95, side: THREE.DoubleSide, dithering: true });
-  const bedding = solid(linen, cloth, nightstand, -2.72, -0.62, -0.4);
+  const bedding = solid(linen ? await linen : new THREE.BufferGeometry(), cloth, nightstand, -2.72, -0.62, -0.4);
 
   /* A jointed reading lamp of folded paper. It sleeps with its head down,
      then looks up when someone comes in. */
@@ -254,9 +264,9 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, first: 
     lampShadow();
   }
   async function build(next: Plan, patient = false) {
-    const items = [...next.shelves.flatMap((shelf) => shelf.items), ...next.bedside], small = lens.inner < 8;
-    const printed = await finish(printSpines(items, small ? 190 : 232), patient);
-    const pictures = await finish(printJackets(items, art, small ? 210 : 300), patient);
+    const items = [...next.shelves.flatMap((shelf) => shelf.items), ...next.bedside], phone = small(), covers = art();
+    const printed = await finish(printSpines(items, phone ? 190 : 232), patient);
+    const pictures = await finish(printJackets(items, await covers, phone ? 210 : 300), patient);
     // Nothing on the stage changes until the new books are ready.
     for (const { mesh } of [...books, ...bedside]) {
       mesh.geometry.dispose();
@@ -324,7 +334,7 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, first: 
     hop: 0, frame: 0, // Where the cat is in its leap.
   };
   let ratio = 0;
-  function resize(pixels: number) {
+  async function resize(pixels: number) {
     if (canvas.width !== Math.floor(lens.w * pixels) || canvas.height !== Math.floor(lens.h * pixels) || ratio !== pixels) {
       ratio = pixels;
       renderer.setPixelRatio(pixels);
@@ -336,6 +346,7 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, first: 
     bedding.visible = !lens.tall;
     if (lens.tall) nightstand.position.set(lens.inner / 2 - 0.04, -6.62, 1.9);
     else nightstand.position.set(-3, -5.62, 1.05);
+    if (!lens.tall) bedding.geometry = await sheeted();
     lampShadow();
   }
   function place({ ppu, x, y }: Pose) {

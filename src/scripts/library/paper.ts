@@ -113,6 +113,7 @@ export function* printSpines(items: Volume[], unit: number): Generator<void, She
   return { canvas, spines, stock, leaves };
 }
 
+// The sheet of jackets is already at the width they are printed.
 export function* printJackets(items: Volume[], art: CanvasImageSource | null, width: number): Generator<void, Prints> {
   const fronts = new Map<string, Cell>(), height = Math.round(width * 1.56);
   const per = Math.floor(ATLAS / (width + 6));
@@ -123,7 +124,10 @@ export function* printJackets(items: Volume[], art: CanvasImageSource | null, wi
     const x = 4 + (n % per) * (width + 6), y = 4 + Math.floor(n / per) * (height + 6);
     const cover = covers[book.slug];
     fronts.set(book.slug, [x, y, width, height]);
-    if (cover && art) g.drawImage(art, ...cover.sheet, x, y, width, height);
+    if (cover && art) {
+      const [left, top, w, h] = cover.sheet.map((side) => Math.round((side * width) / cover.sheet[2]));
+      g.drawImage(art, left, top, w, h, x, y, width, height);
+    }
     else wrapper(g, book, x, y, width, height, (paper ??= grain(512, 800)));
     yield;
   }

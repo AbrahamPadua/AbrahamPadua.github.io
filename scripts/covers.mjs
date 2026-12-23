@@ -76,8 +76,9 @@ async function colors(jacket, width, height) {
   return { spine: hex, ink: r * .3 + g * .59 + b * .11 > 120 ? '#161412' : '#f4efe4' };
 }
 
-const cell = [340, 508], perRow = 12;
-const files = new Set(await readdir(folder)), covers = {}, layers = [], missing = [];
+// The size the shelf prints them at, and seven tenths of it for a phone.
+const jacketSize = [300, 468], cell = [310, 480], perRow = 12, phone = .7;
+const files = new Set(await readdir(folder)), covers = {}, layers = [], small = [], missing = [];
 for (const book of books) {
   let name = [book.slug + '.jpg', book.slug + '.png', book.isbn + '.jpg'].find(file => files.has(file));
   if (!name && !offline) {
@@ -91,15 +92,24 @@ for (const book of books) {
   if (!name) { missing.push(book); continue; }
   const jacket = await readFile(new URL(name, folder));
   const { width, height } = await sharp(jacket).metadata();
-  const scale = Math.min(1, (cell[0] - 6) / width, (cell[1] - 6) / height);
-  const w = Math.round(width * scale), h = Math.round(height * scale), n = layers.length;
+  const [w, h] = jacketSize, n = layers.length;
   const x = n % perRow * cell[0], y = Math.floor(n / perRow) * cell[1];
-  layers.push({ input: await sharp(jacket).resize(w, h, { fit: 'fill' }).toBuffer(), left: x, top: y });
+  const print = async k => ({
+    input: await sharp(jacket).resize(Math.round(w * k), Math.round(h * k), { fit: 'fill' }).png().toBuffer(),
+    left: Math.round(x * k), top: Math.round(y * k),
+  });
+  layers.push(await print(1));
+  small.push(await print(phone));
   covers[book.slug] = { src: '/covers/' + name, width, height, sheet: [x, y, w, h], ...await colors(jacket, width, height) };
 }
-const sheet = await sharp({ create: { width: perRow * cell[0], height: Math.ceil(layers.length / perRow) * cell[1], channels: 3, background: '#000' } })
-  .composite(layers).webp({ quality: 86, effort: 6 }).toBuffer();
-await writeFile(new URL('sheet.webp', folder), sheet);
+const pack = async (name, prints, k) => {
+  const [width, height] = [perRow * cell[0], Math.ceil(prints.length / perRow) * cell[1]].map(size => Math.round(size * k));
+  const sheet = await sharp({ create: { width, height, channels: 3, background: '#000' } })
+    .composite(prints).webp({ quality: 74, effort: 6, smartSubsample: true }).toBuffer();
+  await writeFile(new URL(name, folder), sheet);
+  return Math.round(sheet.length / 1024);
+};
+const sizes = [await pack('sheet.webp', layers, 1), await pack('sheet-small.webp', small, phone)];
 await writeFile(output, '{\n' + Object.entries(covers).map(([slug, cover]) => '  ' + JSON.stringify(slug) + ': ' + JSON.stringify(cover)).join(',\n') + '\n}\n');
-console.log(layers.length + ' of ' + books.length + ' jackets, ' + Math.round(sheet.length / 1024) + ' KB sheet');
+console.log(layers.length + ' of ' + books.length + ' jackets, ' + sizes.join(' and ') + ' KB sheets');
 if (missing.length) console.log('No jacket yet, so a paper wrapper:\n' + missing.map(book => '  public/covers/' + book.slug + '.jpg').join('\n'));

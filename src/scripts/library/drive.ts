@@ -224,7 +224,7 @@ export function createDrive(view: HTMLElement, { pose, href, extras, focused }: 
     lens.resize(...now);
     if (!stage) return;
     drawn = density;
-    stage.resize(density);
+    await stage.resize(density);
     if (stage.plan.inner !== lens.inner) await rebuild();
     else overlay(stage.plan);
     kick();

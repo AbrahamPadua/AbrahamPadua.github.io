@@ -917,9 +917,9 @@ test('without motion the library is a photograph with a list for screen readers,
   assert.equal(years.pop(),'Older');
   assert.deepEqual(years,[...years].sort().reverse());
   for (const url of books) assert.ok((await p.request.get(url)).ok(),url);
-  // The address of the old library page leads here.
-  await p.goto(base+'/library/');
-  await p.waitForURL('**/#library');
+  // The address of the old library page leads here. Chrome looks for an icon
+  // on that bare page, so read it instead of opening it.
+  assert.match(await (await p.request.get(base+'/library/')).text(),/http-equiv="refresh" content="0;url=\/#library"/);
   await p.locator('#currently a[href="/library/when-breath-becomes-air/"]').click();
   await p.waitForURL('**/library/when-breath-becomes-air/');
   const cover=await p.locator('.cover img').evaluate(async img=>{

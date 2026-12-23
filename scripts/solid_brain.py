@@ -25,7 +25,7 @@ LEAN, TURN = 0.2, 20.0   # each sheet is a shallow V, folded along the midline
 STEM = 0.62              # the narrow stem needs a deeper one
 PITCH, SKIN = 0.24, 70.0 # how far its rim turns, and how deep that turn goes
 # Stations across a sheet, from its left edge to its right edge. They match
-# `across` in src/scripts/sculpture/geometry.ts.
+# `across` in src/scripts/sculpture/sections.ts.
 HALF = [0, .0008, .007, .022, .05, .095, .155, .23, .32, .42, .465, .488]
 ACROSS = np.array(HALF + [.5] + [1 - u for u in HALF[::-1]])
 OUT = Path('.impeccable/build')

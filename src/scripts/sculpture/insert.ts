@@ -1,4 +1,3 @@
-import { DataTexture, FloatType, RGBAFormat } from 'three';
 import { fitSlot, type Bank } from './slot.ts';
 
 const mix = (a: number, b: number, u: number) => a + (b - a) * u;
@@ -62,8 +61,6 @@ export function makeInserts(ribs: number, segments: number, marks: number[], lea
   const columns = ribs + 2;
   const stride = columns * stations;
   const data = new Float32Array(marks.length * rows * stride * 4);
-  const texture = new DataTexture(data, stride, marks.length * rows, RGBAFormat, FloatType);
-  texture.needsUpdate = true;
 
   // An insert is one more section of the brain. It takes the gap between
   // two finished white sheets and shares their outline from the crown to
@@ -201,5 +198,5 @@ export function makeInserts(ribs: number, segments: number, marks: number[], lea
     // Where the neighbours measure each row, so all three part together.
     return bounds.map(({ t }) => t);
   }
-  return { texture, seat };
+  return { data, width: stride, height: marks.length * rows, seat };
 }

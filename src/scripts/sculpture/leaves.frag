@@ -2,6 +2,8 @@ uniform sampler2D uFilm;
 uniform vec3 uChapters;
 uniform float uScroll;
 uniform vec2 uLight;
+uniform sampler2D uTraced;
+uniform sampler2D uFibre;
 varying vec4 vHull;
 varying vec3 vMaterial;
 varying float vFree;
@@ -13,6 +15,7 @@ varying vec3 vWorld;
 varying vec2 vShade;
 #ifdef ASSEMBLY
 varying float vFlight;
+uniform vec4 uStage;
 #endif
 #ifdef UNFOLD
 uniform float uCut;
@@ -41,6 +44,33 @@ float pulpGrain(vec2 p) {
 }
 float line(float y, float start, float end, float feather) {
   return smoothstep(start-feather, start+feather, y) * (1. - smoothstep(end-feather, end+feather, y));
+}
+// The light on the resting stack, traced by scripts/light-paper.mjs. A layer
+// has 17 tiles of 181 sheets by 129 rows. Sixteen run into the page, close
+// together at the cut, and the last is the cut edge. The lower layer holds
+// the side light, so the balance can follow the tilt.
+const vec2 LAMPS=vec2(1.0417,.2114);
+float lightTile(float tile, vec2 at) {
+  vec2 p=vec2(mod(tile,6.),floor(tile/6.))*vec2(181.,129.)+vec2(min(180.,floor(at.x+.5))+.5,.5+128.*clamp(at.y,0.,1.));
+  const vec2 size=vec2(1086.,774.);
+  float key=textureLod(uTraced,p/size,0.).r, side=textureLod(uTraced,(p+vec2(0.,387.))/size,0.).r;
+  return dot(vec2(key*key,side*side)*LAMPS,vec2(1.-.16*uLight.x,1.+.3*uLight.x)+.06*uLight.y);
+}
+// The stack was traced closed. Where the sheets have parted, light runs
+// further in, so read it from nearer the cut.
+float tracedLight(vec3 at, float parted) {
+  float s=15.*pow(clamp(2.*min(at.x,1.-at.x),0.,1.),.33333)*(1.-.22*parted);
+  float a=min(14.,floor(s));
+  return mix(lightTile(a,at.zy),lightTile(a+1.,at.zy),s-a);
+}
+// Exposure and colour, fitted to the tones of assets/plates/brain.png. Light
+// that has bounced between two pages is warm. The tip of a page lets some
+// through and stays a cooler white.
+vec3 develop(float light, float cool) {
+  float x=pow(max(0.,light),1.25);
+  float v=pow(min(1.,1.12*x/(x+.31)),.4545);
+  float warmth=(.008+.27*pow(v,.6)*pow(1.-v,.8))*(1.-.5*cool);
+  return v-vec3(0.,.52*warmth,warmth);
 }
 vec3 inkOnPaper(vec3 color, vec2 paper, float index) {
   float x = paper.x;
@@ -173,46 +203,40 @@ void main() {
     lightness=mix(lightness,.81+.19*abs(dot(normal,lamp))+.068*fiber,vFree);
     color=color*lightness+vec3(.283,.26,.113)*rim;
   } else {
-    // Three scales of light. The lamp models each fold, daylight thins out
-    // down in a groove, and the slot between two pages swallows the rest.
-    // Work in linear light, so a shadow falls to black like a photograph.
+    // The light in the bound stack was traced once, page by page. The lamps
+    // are kept apart, so the balance follows the tilt.
     vec3 shell=normalize(vHull.xyz);
-    float stack=step(-.5,vPage.w);
-    float open=vHull.w;
-    float well=smoothstep(.06,.82,open);
-    float bank=smoothstep(-.32,.97,dot(shell,lamp));
-    float side=max(0.,dot(shell,normalize(vec3(.82,-.12,.42))));
-    float falloff=clamp(1.13-.00026*vWorld.x+.0002*vWorld.y,.88,1.3);
-    float lit=falloff*(.86*pow(bank,1.5)*(.10+.90*well)+.12*open*(.62+.38*shell.y)+.14*side*open);
-    lit+=(1.-stack)*(.03+.12*open);
-    // Light runs further down between the pages of a crown than of a groove.
-    float reach=mix(6.,mix(28.,20.,stack),well*(.35+.65*bank));
-    float slot=1./(1.+pow(max(0.,d)/reach,1.6));
-    // The thickness of the stock, seen edge on. It stays one fine line at
-    // any angle and any resolution, and it still shows deep in a groove.
-    float unit=max(abs(dFdx(vWorld.x)),.001);
     float inward=d/max(length(vec2(dFdx(d),dFdy(d))),.0001);
-    float stock=1.35/unit;
+    float parted=smoothstep(0.,.52,uScroll);
+#ifdef ASSEMBLY
+    parted=max(parted,1.-smoothstep(.5,1.,uStage.w));
+#endif
+    float light=tracedLight(vMaterial,parted);
+    // The thickness of the stock, seen edge on. It stays one fine line at
+    // any angle and any resolution.
+    float unit=max(abs(dFdx(vWorld.x)),.001);
+    float stock=1.2/unit;
     float cut=clamp(max(1.,stock)+.5-inward,0.,1.)*min(1.,stock);
-    float light=.88*lit*slot;
-    float lip=falloff*(.09+.46*bank*(.3+.7*well)+1.05*pow(bank,1.6)*well)+.06*(1.-stack);
-    light=mix(light,max(light,lip),cut);
+    if(cut>0.) light=mix(light,max(light,1.9*lightTile(16.,vMaterial.zy)),cut);
+    // A white card below lifts the stem and the cerebellum off the black.
+    light*=mix(2.3,1.,step(-.5,vPage.w));
     light*=1.-vShade.x*.5;
-    light+=.05*vShade.y*slot;
-    float value=pow(light,.4545);
+    light+=.05*vShade.y/(1.+max(0.,d)/20.);
+    // Pulp and long fibres, foreshortened with the page. Raking light
+    // brings them out, so they fade in the dark and on the cut edge.
+    vec2 weave=vec2(vMaterial.x*1.05,vMaterial.y*4.6)+fract(vMaterial.z*vec2(.618,.382));
+    float fibre=texture2D(uFibre,weave).r-.5;
+    float cloud=texture2D(uFibre,weave.yx*.21+.3).r-.5;
+    light*=1.+(.42*fibre+.26*cloud)*(1.-.8*cut);
+    // No two sheets are quite the same white.
+    light*=1.+.07*grain(vec2(vMaterial.z,7.));
+    vec3 lit=develop(light,max(cut,1.-smoothstep(0.,14.,d)));
     float opened=vFree;
 #ifdef ASSEMBLY
     opened=max(opened,smoothstep(.003,.235,vFlight));
 #endif
-    // Fibres in the coordinates of the sheet.
-    float fibre=grain(floor(vMaterial.xy*vec2(438.,713.)));
-    float tooth=grain(floor(vec2(vMaterial.x*203.+sin(vMaterial.y*511.),vMaterial.y*375.)));
-    vec2 fibreUV=vMaterial.xy*vec2(58.,98.)+vec2(vMaterial.z*3.17,0.);
-    fibreUV.y+=.53*sin(3.47*fibreUV.x+fibreUV.y*.81);
-    float fluff=.019*fibre+.018*tooth+.093*pulpGrain(fibreUV);
-    // In the stack no two pages catch the light alike, and none is quite flat.
-    float own=.07*grain(vec2(vMaterial.z,7.))+.12*pulpGrain(vec2(vMaterial.x*17.+vMaterial.z*2.3,vMaterial.y*23.));
-    fluff=mix(1.4*fluff+own,fluff*.9,opened);
+    vec2 sheetFibre=vMaterial.xy*vec2(3.1,4.6)+fract(vMaterial.z*vec2(.618,.382));
+    float fluff=.16*(texture2D(uFibre,sheetFibre).r-.5)+.1*(texture2D(uFibre,sheetFibre*.27).r-.5);
     vec3 face=shell.z<0. ? -shell : shell;
     vec3 plane=normalize(mix(face,normal,.14));
     float sun=dot(plane,normalize(vec3(-.68,.77,.64)));
@@ -221,7 +245,7 @@ void main() {
     loose+=.015*sin(9.7*vMaterial.x+5.8*vMaterial.y);
     vec2 margin=min(vMaterial.xy,1.-vMaterial.xy)*vec2(435.,650.);
     float rim=1.-smoothstep(.14,1.8,min(margin.x,margin.y));
-    value=mix(value,loose+.096*rim,opened);
+    float value=loose+.096*rim;
     // Matte stock rolls off into a broad highlight.
     float excess=max(0.,value-.72);
     value=min(value,.72)+.25*(1.-exp(-excess/.25));
@@ -229,7 +253,7 @@ void main() {
     // Cotton stock is nearly neutral in the light. Each bounce between two
     // pages warms it, so the middle tones glow and the shadows are brown.
     float warmth=.008+.25*pow(value,.6)*pow(1.-value,.8);
-    color=value-vec3(0.,.52*warmth,warmth);
+    color=mix(lit,value-vec3(0.,.52*warmth,warmth),opened);
   }
 #ifdef UNFOLD
   float shadow = vShadow.y * exp(-max(0.,vShadow.x)*1.85);

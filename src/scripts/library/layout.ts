@@ -21,19 +21,15 @@ export interface Placed extends Volume {
   rect: Rect;
 }
 export interface Shelf { label: string; first: boolean; items: Placed[]; end: number }
-// On the homepage the shelves stand along the wall, a few to a case. In the
-// library the same cases are stacked, and these offsets are all zero.
+// The shelves stand along the wall, a few to a case.
 export interface Bay { from: number; to: number; x: number; y: number }
 export interface Bedside extends Volume { n: number; x: number; z: number; rect: Rect }
 export interface Plan {
   inner: number;
-  faced: boolean;
   shelves: Shelf[];
   bays: Bay[];
   rowY: number[];
-  total: number;
   bedside: Bedside[];
-  gap: { row: number; x: number; to: number } | null; // Room for a cat to jump.
 }
 export interface Pose { ppu: number; x: number; y: number }
 
@@ -59,7 +55,7 @@ export function measure(book: Book): Volume {
 /* Years run down the case, books along the shelf. */
 type Loose = Omit<Placed, 'row' | 'rect'>;
 type Row = { label: string; first: boolean; items: Loose[]; end: number };
-function shelve({ label, sets }: Section, inner: number, faced: boolean, current: boolean) {
+function shelve({ label, sets }: Section, inner: number, current: boolean) {
   let row: Row = { label, first: true, items: [], end: 0 };
   let x = 0.16;
   const rows = [row];
@@ -70,21 +66,6 @@ function shelve({ label, sets }: Section, inner: number, faced: boolean, current
     x = 0.16;
   };
   const sized = sets.flat().map(measure);
-  if (faced) {
-    // Every jacket faces the room. A year fills its shelves evenly, so no
-    // book is left alone at the end.
-    const per = Math.max(2, Math.floor((inner - 0.2) / 1.66));
-    const count = Math.ceil(sized.length / per);
-    const cell = (inner - 0.24) / Math.ceil(sized.length / count);
-    for (let r = 0, k = 0; r < count; r++) {
-      if (r) next();
-      const here = Math.ceil((sized.length - k) / (count - r));
-      for (let n = 0; n < here; n++, k++)
-        row.items.push({ ...sized[k], face: true, x: 0.12 + (n + 0.5) * cell - sized[k].d / 2, y: 0 });
-      row.end = inner;
-    }
-    return rows;
-  }
   // Spare room at the end of a shelf goes to a few jackets, facing out. This
   // year keeps its gap for the books to come.
   const wide = (list: Volume[]) => list.reduce((n, b) => n + b.w + 0.02, 0.3);
@@ -154,8 +135,8 @@ function nightstand(): Bedside[] {
 
 // How many shelves to a case, how many of the first case stay clear of the
 // nightstand, and how far one case stands from the next.
-export function arrange(inner: number, faced: boolean, high: number, lead: number, apart: number): Plan {
-  const rows = log.flatMap((section, i) => shelve(section, inner, faced, i === 0));
+export function arrange(inner: number, high: number, lead: number, apart: number): Plan {
+  const rows = log.flatMap((section, i) => shelve(section, inner, i === 0));
   const rowY = rows.map((_, i) => -(i + 1) * PITCH + BOARD);
   const shelves = rows.map((row, i): Shelf => ({
     ...row,
@@ -170,20 +151,12 @@ export function arrange(inner: number, faced: boolean, high: number, lead: numbe
   const bays: Bay[] = [];
   for (let from = 0, k = 0; from < rows.length; k++) {
     const to = Math.min(rows.length, from + (k ? high : lead));
-    bays.push({ from, to, x: k * apart, y: apart ? from * PITCH : 0 });
+    bays.push({ from, to, x: k * apart, y: from * PITCH });
     from = to;
   }
-  // The emptiest shelf, if a cat has room there to sit and to jump.
-  const long = catSize(inner) * CAT.long, room = shelves.map(({ end }) => inner - end);
-  const row = room.indexOf(Math.max(...room));
-  return {
-    inner, faced, shelves, bays, rowY, total: rows.length * PITCH, bedside: nightstand(),
-    gap: room[row] < long + 0.9 ? null
-      : { row, x: shelves[row].end + 0.12 + long * 0.55, to: inner - 0.1 - long * 0.5 },
-  };
+  return { inner, shelves, bays, rowY, bedside: nightstand() };
 }
-// The cat fills this much of its square frame.
-export const CAT = { long: 0.75, high: 0.33 };
+// The square frame of the cat, which fills three quarters of its width.
 export const catSize = (inner: number) => (inner > 8 ? 4.2 : inner > 6 ? 3.5 : 2.9);
 
 /* The lens. A pose gives the pixels in one unit on the shelf plane, and the
@@ -196,7 +169,6 @@ export class Lens {
   high = 3; // Shelves in one case.
   lead = 3; // Shelves with books in the first one.
   apart = 15.7; // From one case to the next on the wall.
-  held = false; // Keep the cases as they are while one of them opens.
   ppu = 100;
   x = 0;
   y = 0;
@@ -204,7 +176,6 @@ export class Lens {
     this.w = w;
     this.h = h;
     this.tall = w < 760 || w / h < 0.9;
-    if (this.held) return;
     this.inner = w < 560 ? 4.35 : this.tall ? 6.6 : 8.85;
     // Three shelves, or two if a third would make the books much smaller.
     this.high = 3;
@@ -233,13 +204,6 @@ export class Lens {
     const ppu = this.fit(high), spare = w / ppu - 15.9;
     return { ppu, x: x - 6.95 + (w / ppu) / 2 - first * spare / 2, y: 0.62 - h / ppu / 2 };
   }
-  // The whole library, at a scroll position. Its top board starts `top`
-  // pixels down the page.
-  shelf(scroll: number, top: number): Pose {
-    const { w, h, inner } = this, edge = Math.max(18, w * 0.0275);
-    const ppu = Math.min((w - edge * 2) / (inner + 0.32), (h / PITCH) * 1.02, 176);
-    return { ppu, x: inner / 2, y: 0.16 + (top - scroll - h / 2) / ppu };
-  }
   toWorld(x: number, y: number) {
     return [(x - this.w / 2) / this.ppu + this.x, (this.h / 2 - y) / this.ppu + this.y] as const;
   }
@@ -247,11 +211,4 @@ export class Lens {
     const k = this.distance / (this.distance - z);
     return [(x - this.x) * this.ppu * k + this.w / 2, this.h / 2 - (y - this.y) * this.ppu * k] as const;
   }
-}
-// The page is as long as the case at this width, with a little air below.
-export const roomHeight = (lens: Lens, plan: Plan) => (plan.total + 0.3) * lens.shelf(0, 0).ppu + lens.h * 0.1;
-export function rowScroll(lens: Lens, plan: Plan, row: number, top: number) {
-  const { ppu } = lens.shelf(0, top);
-  const middle = top + (0.16 - (plan.rowY[row] + 1.3)) * ppu;
-  return clamp(middle - lens.h / 2, 0, Math.max(0, top + roomHeight(lens, plan) - lens.h));
 }

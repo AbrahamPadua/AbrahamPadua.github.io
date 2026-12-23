@@ -17,7 +17,6 @@ export interface Piece {
   moth?: { group: THREE.Group; wings: THREE.Mesh[]; home: number };
   box?: THREE.Group;
   yarn?: THREE.Group;
-  dim: (light: number) => void;
 }
 const box = (tools: Tools, w: number, h: number, d: number, material: THREE.Material, parent: THREE.Object3D, x: number, y: number, z: number) =>
   tools.solid(new THREE.BoxGeometry(w, h, d), material, parent, x, y, z);
@@ -79,7 +78,7 @@ function moonface() {
 function windowPiece(tools: Tools, sill: number, h: number, late: boolean): Piece {
   const group = new THREE.Group(), w = 4.3, bar = sill + h * 0.515, middle = sill + h / 2, back = -0.95;
   const pane = new THREE.MeshBasicMaterial({ map: sky(w, h) }), face = new THREE.MeshBasicMaterial({ map: moonface(), transparent: true });
-  const air = new THREE.SpriteMaterial({ map: tools.halo, color: '#cfc6b2', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+  const air = new THREE.SpriteMaterial({ map: tools.halo, color: '#cfc6b2', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.62 });
   const night = new THREE.Mesh(new THREE.PlaneGeometry(w, h), pane), moon = new THREE.Mesh(new THREE.CircleGeometry(h * 0.153, 48), face);
   night.position.set(0, middle, back);
   moon.position.set(late ? -1.02 : 0.98, bar + (h * 0.485) / 2 - (late ? 0.12 : 0), back + 0.02);
@@ -115,11 +114,6 @@ function windowPiece(tools: Tools, sill: number, h: number, late: boolean): Piec
   return {
     kind: 'window', group, moth: { group: moth, wings, home: bar + 0.22 },
     perches: [{ x: -0.1, y: sill, z: 0.05, turns: true }],
-    dim(light) {
-      pane.color.setScalar(light);
-      face.color.setScalar(light);
-      air.opacity = 0.62 * light;
-    },
   };
 }
 
@@ -167,7 +161,6 @@ function boxPiece(tools: Tools, top: number): Piece {
   return {
     kind: 'box', group, box: carton, yarn,
     perches: [{ x: -0.42, y: top, z: 0 }],
-    dim() {},
   };
 }
 // Wool wound over itself in a few directions.
@@ -202,7 +195,7 @@ function stepsPiece(tools: Tools, low: number, rise: number): Piece {
     for (const s of [-1, 1]) box(tools, 0.12, 0.42, 0.7, tools.card, group, x + s * 1.1, y - 0.36, -0.5);
     return { x, y, z: 0, turns: true };
   });
-  return { kind: 'steps', group, perches, dim() {} };
+  return { kind: 'steps', group, perches };
 }
 
 /** The piece to the left of a case, counting from the second one. */

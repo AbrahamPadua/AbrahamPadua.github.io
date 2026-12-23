@@ -1,59 +1,33 @@
 // The bedroom on the homepage. The lamp wakes as the section comes into view
 // and the pointer is a torch. The bookcases stand along the wall, one to a
-// slide, and any of them opens into the library.
-import { bookPath } from '../../content/books';
+// slide, and any book opens its own page.
 import { createAntics } from './antics';
 import { capable, cover, createDrive, ease, element, linear, still } from './drive';
-import { entryId, plainClick } from './history';
-import { PITCH, clamp, mix, rowScroll, type Plan } from './layout';
+import { plainClick } from './history';
+import { clamp, mix, type Plan } from './layout';
 import { watchSwipes } from './slides';
 import type { Mover } from './stage';
 
 export function setupNight(section: HTMLElement) {
-  const view = section.querySelector<HTMLElement>('.night-view')!, all = section.querySelector<HTMLAnchorElement>('.all-books')!;
-  const root = document.documentElement, address = all.getAttribute('href')!;
-  const door = section.querySelector<HTMLTemplateElement>(':scope > template')!.content.firstElementChild!.cloneNode(true) as HTMLElement;
-  // The top of the library page, shown over the case while it opens.
-  const masthead = document.querySelector('.masthead')!.cloneNode(true) as HTMLElement;
-  masthead.removeAttribute('id');
-  door.prepend(masthead);
-  // Coming back from the library, the lamp is still on.
+  const view = section.querySelector<HTMLElement>('.night-view')!;
+  // Coming back from a book, the lamp is still on and its case is in view.
   const [visit] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
-  const returning = visit?.type === 'back_forward' || new RegExp('^' + location.origin + address).test(document.referrer);
+  const from = document.referrer.startsWith(location.origin) ? /\/library\/([^/]+)\/$/.exec(document.referrer)?.[1] : undefined;
+  const returning = visit?.type === 'back_forward' || !!from;
   const pager = section.querySelector<HTMLElement>('.night-pager')!, paws = pager.querySelector<HTMLElement>('.paws')!;
   const [before, after] = pager.querySelectorAll<HTMLButtonElement>('[data-step]');
   const paw = pager.querySelector('template')!;
   let lampButton: HTMLButtonElement | undefined, catButton: HTMLButtonElement | undefined;
   // The case in view, and the cases it was counted from.
   let slide = 0, along: Plan | undefined, pointer = false;
-  let lit = false, touched = false, half = false, opening = false, watching = false, started = false, failed = false;
-  // While the case opens: how far the section was from the top of the
-  // window, and which part of the library it opens on.
-  let offset = 0, scroll = 0;
+  let lit = false, touched = false, half = false, watching = false, started = false, failed = false;
 
-  const headBottom = () => door.lastElementChild!.getBoundingClientRect().bottom - door.getBoundingClientRect().top;
   const drive = createDrive(view, {
-    side: true,
-    pose() {
-      const { lens } = drive, { state, plan } = drive.stage!, { open } = state, near = lens.home(state.slide);
-      if (!open) return near;
-      const far = lens.shelf(scroll, headBottom()), y = near.y + offset / near.ppu, own = plan.bays[state.anchor];
-      // Interpolate the scale geometrically, so the push has an even speed.
-      return {
-        ppu: near.ppu * (far.ppu / near.ppu) ** open,
-        x: mix(near.x, far.x + own.x, open), y: mix(y, far.y + own.y, open),
-      };
-    },
+    pose: () => drive.lens.home(drive.stage!.state.slide),
     // Dark, under the lamp, with the torch, and by the moon at the next case.
-    looks: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [1, 1, 0, 1]],
-    live: (now) => (opening || !started ? false : antics.live(now)),
-    href: (book) => (book.row < 0 ? bookPath(book.item.book) : address + '#' + book.item.book.slug),
+    looks: [[0, 0], [1, 0], [1, 1], [1, 1, 1]],
+    live: (now) => (started ? antics.live(now) : false),
     extras(overlay, lamp) {
-      const { plan } = drive.stage!;
-      overlay.prepend(...plan.bays.map(({ from, to, x, y }) => cover(
-        element('a', { href: address, tabindex: '-1', 'aria-hidden': 'true' }),
-        [x, y - from * PITCH + 0.16, plan.inner, (to - from) * PITCH]
-      )));
       lampButton = cover(element('button', { type: 'button', 'aria-label': 'Lamp', 'aria-pressed': String(lit) }), lamp);
       lampButton.addEventListener('click', () => {
         lit = !lit;
@@ -71,7 +45,7 @@ export function setupNight(section: HTMLElement) {
       // Whatever stands by the bed is only in view from there.
       for (const thing of overlay.querySelectorAll<HTMLElement>(':scope > a:not([aria-hidden]), :scope > [aria-label=Lamp]'))
         thing.addEventListener('focus', () => show(0));
-      arrange(plan);
+      arrange(drive.stage!.plan);
     },
     // The view and the torch follow the keyboard along the shelves.
     focused(book) {
@@ -125,7 +99,7 @@ export function setupNight(section: HTMLElement) {
   const out = (t: number) => 1 - (1 - t) ** 3.4;
   function show(to: number, thrown = false) {
     const { stage } = drive;
-    if (!stage || opening) return;
+    if (!stage) return;
     to = clamp(to, 0, stage.plan.bays.length - 1);
     if (to === slide) return void (thrown && glide(slide, 420, out));
     slide = to;
@@ -157,7 +131,7 @@ export function setupNight(section: HTMLElement) {
   before.addEventListener('click', () => step(-1));
   after.addEventListener('click', () => step(1));
   watchSwipes(view, {
-    free: () => started && !opening,
+    free: () => started,
     open: (way) => slide + way >= 0 && slide + way < (along?.bays.length ?? 1),
     threshold: () => clamp(drive.lens.w * 0.2, 64, 150),
     lean(way, progress, pixels) {
@@ -202,23 +176,23 @@ export function setupNight(section: HTMLElement) {
     const { stage, aim } = drive;
     switchOn();
     await wake();
-    // Once the lights are steady, link the torch alone and the case as it opens.
-    const later = () => void stage.warm([0, 1, 0], [0, 1, 0, 1], [1, 1, 0.5], [1, 0, 1]);
-    if (touched || opening || slide) return void torch(1).then(later);
+    // Once the lights are steady, link the torch alone and the moonlit cases.
+    const later = () => void stage.warm([0, 1], [0, 1, 1]);
+    if (touched || slide) return void torch(1).then(later);
     // The torch then takes one look along the shelf, as far as the cat.
     const { beam } = stage.state, end = place();
     aim.beamX = beam.x = 0.8;
     aim.beamY = beam.y = -4.6;
     void torch(1, 700);
     void drive.tween('sweep', 1, 3400, () => 0, (v) => {
-      if (touched || opening || slide) return;
+      if (touched || slide) return;
       aim.beamX = mix(0.8, end.x + 0.5, v);
       aim.beamY = mix(-4.6, end.y + 0.75, v ** 1.6);
     }, (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2), 200).then(later);
   }
   function point(x: number, y: number, lean: boolean) {
     const { stage, aim, lens } = drive;
-    if (!stage || opening) return;
+    if (!stage) return;
     const box = view.getBoundingClientRect(), px = x - box.left, py = y - box.top;
     touched = true;
     const was = aim.beamX;
@@ -237,69 +211,14 @@ export function setupNight(section: HTMLElement) {
   section.addEventListener('pointerenter', ({ pointerType }) => { pointer = pointerType !== 'touch'; });
   section.addEventListener('pointerleave', ({ pointerType }) => {
     pointer = false;
-    if (!drive.stage || opening || pointerType === 'touch') return;
+    if (!drive.stage || pointerType === 'touch') return;
     drive.aim.x = drive.aim.y = 0;
     void torch(slide ? 0.8 : 0.45, 500);
   });
-  /* Opening is one camera move on this page. The library then takes over
-     from the same frame, under its own address. */
-  async function open(url: string, book?: Mover) {
-    const { stage, lens } = drive;
-    if (!stage || opening) return;
-    opening = true;
-    drive.cancel('sweep');
-    // The case that was chosen stays put and the others stack around it.
-    stage.state.anchor = book ? bayOf(book) : slide;
-    drive.lens.held = true;
-    document.head.append(element('link', { rel: 'prefetch', href: url.split('#')[0] }));
-    offset = section.getBoundingClientRect().top;
-    document.body.append(door);
-    // Keep the place of a scrollbar, if there is one, while it is away.
-    root.style.scrollbarGutter = innerWidth > root.clientWidth ? 'stable' : '';
-    root.dataset.opening = '';
-    await drive.size();
-    const { bays } = stage.plan;
-    scroll = book || slide ? Math.round(rowScroll(lens, stage.plan, book ? book.row : bays[slide].from, headBottom())) : 0;
-    door.style.top = -scroll + 'px';
-    switchOn();
-    if (stage.state.lamp < 1) {
-      void glow(1, 300);
-      void rise(1, 600);
-    }
-    drive.pull(null);
-    if (!(await swing(1, 1650))) return;
-    try {
-      sessionStorage.setItem('library-door', JSON.stringify({ url, scroll, from: entryId(), at: Date.now(), width: innerWidth, height: innerHeight }));
-    } catch { /* The library can still open without the matching frame. */ }
-    location.assign(url);
-  }
-  const swing = (to: number, ms: number) =>
-    drive.tween('open', to, ms, () => drive.stage!.state.open, (v) => {
-      drive.stage!.state.open = v;
-      drive.stage!.lampShadow();
-    });
-  async function close() {
-    if (!drive.stage || !opening) return;
-    if (!(await swing(0, 1100))) return;
-    opening = false;
-    door.remove();
-    delete root.dataset.opening;
-    root.style.scrollbarGutter = '';
-    offset = 0;
-    drive.lens.held = false;
-    await drive.size();
-  }
+  // Give this place its address before a book opens, so its page leads back here.
   section.addEventListener('click', (event) => {
-    const target = (event.target as Element).closest<HTMLAnchorElement>('a');
-    if (!target || event.defaultPrevented || !drive.stage || !plainClick(event)) return;
-    const url = new URL(target.href);
-    if (url.pathname !== address) return;
-    event.preventDefault();
-    void open(url.href, url.hash ? drive.find(url.hash.slice(1)) : undefined);
+    if (!event.defaultPrevented && plainClick(event) && (event.target as Element).closest('a')) history.replaceState(history.state, '', '#' + section.id);
   });
-  addEventListener('keydown', ({ key }) => { if (key === 'Escape') void close(); });
-  // Back finds this page as it was left, with the case open. Let it close.
-  addEventListener('pageshow', ({ persisted }) => { if (persisted) void close(); });
   addEventListener('pagehide', ({ persisted }) => { if (!persisted) drive.stage?.destroy(); });
 
   async function load() {
@@ -308,7 +227,8 @@ export function setupNight(section: HTMLElement) {
       started = true;
       if (returning) {
         switchOn();
-        slide = clamp(Number(history.state?.shelf) || 0, 0, plan.bays.length - 1);
+        const book = from ? drive.find(from) : undefined;
+        slide = clamp(Number(history.state?.shelf ?? (book ? bayOf(book) : 0)), 0, plan.bays.length - 1);
         state.slide = slide;
         state.lamp = state.rise = 1;
         state.torch = slide ? 1 : 0.45;
@@ -343,7 +263,7 @@ export function setupNight(section: HTMLElement) {
     new IntersectionObserver((entries) => {
       const entry = entries.at(-1)!;
       half = entry.intersectionRatio > 0.5;
-      drive.visible = entry.isIntersecting || opening;
+      drive.visible = entry.isIntersecting;
       void arrive();
     }, { threshold: [0, 0.52] }).observe(section);
   }

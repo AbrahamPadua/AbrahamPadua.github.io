@@ -1,4 +1,4 @@
-/* The nightstand on the homepage, and the library behind it. */
+/* The library: a nightstand, and the bookcases along the wall. */
 .hem { position: relative; background: linear-gradient(#000 60%,var(--paper) 0); height: max(74px, 7.625vw); overflow: clip; --cut: 100%; }
 .hem.over { transform: scaleY(-1); margin-top: -1px; }
 .hem svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -15,14 +15,16 @@
   font: 400 calc(var(--year,clamp(12px,.9vw,20px)) / var(--scale,1))/1 var(--mono);
 }
 .night-foot {
-  position: absolute; inset: auto 0 0; z-index: 2; display: flex; align-items: center; pointer-events: none;
-  padding: clamp(34px,3.4vw,70px) var(--edge) clamp(8px,1vw,24px);
-  background: linear-gradient(#0000,#000c 60%,#000); transition: opacity .35s;
+  /* On a wide wall it keeps to the foot of the bed, clear of the books. */
+  --fade: clamp(70px,8vw,160px);
+  position: absolute; inset: auto auto 0 0; z-index: 2; pointer-events: none;
+  padding: clamp(34px,3.4vw,70px) var(--fade) clamp(8px,1vw,24px) calc(var(--edge) - 10px);
+  background: linear-gradient(#0000,#000c 60%,#000); mask: linear-gradient(90deg,#000 calc(100% - var(--fade)),#0000);
 }
 /* Sideways belongs to the bookcases, up and down to the page. */
 .library .night-view { touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
 .library .hits a { -webkit-touch-callout: none; }
-.night-pager:not([hidden]) { pointer-events: auto; display: flex; align-items: center; margin-left: -10px; }
+.night-pager:not([hidden]) { pointer-events: auto; display: flex; align-items: center; }
 .night-pager button { display: grid; place-items: center; min-width: 44px; height: 44px; }
 .night-pager [data-step] { font-size: clamp(22px,1.9vw,38px); }
 .night-pager [data-step]:hover { color: var(--fire); }
@@ -35,94 +37,20 @@
 .paws button:hover svg { fill: var(--paper); }
 .paws [aria-current] svg { fill: var(--fire); animation: paw .5s var(--ease); }
 @keyframes paw { 0% { scale: 1; } 35% { scale: .72; } 70% { scale: 1.22; } }
-.all-books { margin-left: auto; white-space: nowrap; pointer-events: auto; display: flex; align-items: center; min-height: 44px; font: 397 clamp(20px,1.9vw,42px)/1.1 var(--serif); }
-.all-books:hover { text-decoration: underline var(--fire) .07em; text-underline-offset: .22em; }
 .night-still { position: absolute; inset: 0; overflow: clip; }
 .night-still img { width: 100%; height: auto; }
 .library:not([data-stage]) .night-view, .library[data-stage=still] .night-view,
 .library[data-stage=dark] .night-still, .library[data-stage=ready] .night-still,
-.library:not([data-stage=ready]) .night-pager { display: none; }
+.library:not([data-stage=ready]) .night-pager,
+.library[data-stage=ready] .shelf-list { display: none; }
 .library .night-view { transition: opacity .7s; }
 .library[data-stage=dark] .night-view { opacity: 0; }
 
-/* The case opens over this page. The next one starts from the same frame. */
-[data-opening] { overflow: hidden; }
-[data-opening] .library { z-index: 40; }
-[data-opening] .library .night-view, .library-page .night-view { position: fixed; inset: 0 0 auto; height: 100lvh; --year: clamp(13px,1.2vw,19px); }
-[data-opening] :is(.library > h2, .night-foot) { opacity: 0; visibility: hidden; transition: opacity .25s, visibility 0s .25s; }
-.library-door { position: fixed; inset: 0 0 auto; z-index: 41; color: var(--paper); animation: door-title .7s .85s var(--ease) both; }
-.library-door .masthead { background: none; }
-@keyframes door-title { from { opacity: 0; translate: 0 14px; } }
-[data-arriving]::view-transition-group(root) { animation-duration: 5s; }
-[data-arriving]::view-transition-old(root) { animation: stay 5s linear both; mix-blend-mode: normal; }
-[data-arriving]::view-transition-new(root) { animation: none; opacity: 0; }
-@keyframes stay { from, to { opacity: 1; } }
-
-/* Chrome crops the wrong end of a canvas that lies partly under an opaque
-   layer. The header and its menu let a trace of it through. */
-html[data-stage=on] .masthead { background: none; }
-html[data-stage=on] .menu nav { background: #000000fa; }
-
-/* The library page. The case is fixed to the window and the page is as long
-   as the case, so the scroll is the browser’s own. */
-.library-page { min-height: calc(100svh - var(--header)); }
-.library-page > :not(.night-view) { position: relative; z-index: 1; }
-.library-page .room { z-index: 0; pointer-events: none; }
-.library-head {
-  display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 14px 30px;
-  padding: clamp(14px,1.6vw,34px) var(--edge) clamp(26px,3vw,60px); font-size: var(--small);
+@media (max-width: 759px), (max-aspect-ratio: 9/10) {
+  .night-foot { right: 0; display: flex; justify-content: center; padding-inline: var(--edge); mask: none; }
 }
-.library-head .chapter { font: 399 clamp(60px,7.4vw,172px)/.98 var(--serif); letter-spacing: -.032em; margin-left: -.04em; }
-.library-head .back { grid-column: 1 / -1; justify-self: start; min-height: 44px; display: flex; align-items: center; gap: .4em; }
-.library-head .back:hover { text-decoration: underline var(--fire); text-underline-offset: .2em; }
-.book-views { display: flex; gap: clamp(20px,2.1vw,46px); }
-.book-views button { position: relative; min-height: 44px; }
-.book-views button::after {
-  content: ''; position: absolute; inset: auto 0 4px; height: 2px; background: var(--fire);
-  transform: scaleX(0); transform-origin: left; transition: transform .24s var(--ease);
-}
-.book-views [aria-pressed=true]::after { transform: scaleX(1); }
-.book-covers { padding: 0 var(--edge) clamp(70px,8vw,170px); }
-.book-covers section { padding-top: clamp(26px,3vw,60px); }
-.book-covers h2 { font: 400 clamp(13px,1.2vw,19px)/1 var(--mono); color: #a69f91; padding-bottom: 1.6em; }
-.book-covers ul {
-  display: grid; align-items: end; gap: clamp(22px,2.6vw,56px) clamp(16px,1.9vw,40px);
-  grid-template-columns: repeat(auto-fill,minmax(clamp(96px,12vw,250px),1fr));
-}
-.book-covers li { scroll-margin-top: 20vh; }
-.book-covers a { display: block; }
-.book-covers img { width: 100%; height: auto; }
-.book-covers .wrapper { aspect-ratio: .655; }
-.book-covers a:hover { outline: 2px solid var(--fire); outline-offset: 5px; }
-.book-list { background: var(--paper); color: var(--ink); padding: clamp(30px,4vw,80px) var(--edge) clamp(60px,8vw,160px); }
-.book-list section { display: grid; grid-template-columns: 32.3% 1fr; border-top: 1px solid var(--ink); padding-block: clamp(18px,1.8vw,40px) clamp(34px,4vw,84px); }
-.book-list h2 { font: 390 clamp(42px,5.2vw,112px)/1 var(--serif); letter-spacing: -.038em; }
-.book-line {
-  display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); gap: 0 24px; align-items: baseline;
-  border-bottom: 1px solid var(--rule); font-size: clamp(15px,1.1vw,22px); padding-bottom: .5em;
-}
-.book-line a { padding-top: .6em; min-height: 44px; font: 408 clamp(21px,1.75vw,40px)/1.16 var(--serif); letter-spacing: -.012em; text-wrap: balance; }
-.book-line a:hover { text-decoration: underline var(--rust) .05em; text-underline-offset: .16em; }
-.book-list :focus-visible { outline-color: var(--rust); }
-.book-line span { color: var(--quiet); }
-/* Without scripting the covers are the page. */
-html:not([data-view]) .library-page :is(.book-views, .night-view, .room, .book-list),
-[data-stage=off] :is(.library-page .night-view, .room, [data-show=spines]),
-[data-stage=on]:not([data-view=list]) .book-covers,
-[data-view=list] :is(.room, .book-covers),
-[data-view]:not([data-view=list]) .book-list { display: none; }
-[data-view=list] .library-page .night-view { visibility: hidden; }
-.library-page canvas { opacity: 0; transition: opacity .3s; }
-[data-ready] .library-page canvas, [data-arriving] .library-page canvas { opacity: 1; }
 @media (max-width: 560px) {
   /* The paws are enough beside a swipe. */
-  .night-pager { flex: 0 1 auto; min-width: 0; }
   .night-pager [data-step] { display: none; }
   .paws { margin-inline: 0; }
-}
-@media (max-width: 760px) {
-  .library-head { grid-template-columns: 1fr; }
-  .library-head .chapter { font-size: clamp(47px,12.1vw,86px); }
-  .book-list section { grid-template-columns: 1fr; gap: 14px; }
-  .book-line { grid-template-columns: 1fr; }
 }

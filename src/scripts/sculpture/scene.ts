@@ -1,4 +1,6 @@
 import {
+  BufferAttribute,
+  BufferGeometry,
   DoubleSide,
   Mesh,
   OrthographicCamera,
@@ -64,11 +66,26 @@ export async function mount(
   const area = canvas.parentElement!;
   const loader = new TextureLoader();
   const compact = innerWidth < 768 || (navigator.hardwareConcurrency || 4) < 5;
-  const [table, film] = await Promise.all([loadRelief(), loader.loadAsync('/art/leap.webp')]);
+  const assets = Promise.all([loadRelief(), loader.loadAsync('/art/leap.webp')]);
   const renderer = new WebGLRenderer({ canvas, context, alpha: true });
   const camera = new OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 1, 2400);
   camera.position.z = 1300;
   const scene = new Scene();
+  const flying = () => !!entry && !entry.signal.aborted && !scrollY && initial === 0;
+  const look = (flies: boolean) => ({
+    defines: flies ? { HOME: 1, ASSEMBLY: 1 } : { HOME: 1 },
+    vertexShader: [chapter, paper, pull, riffle, assembly, cascadeShader, vertexShader].join('\n'),
+    fragmentShader: [cascadePrint, fragmentShader].join('\n'),
+    side: DoubleSide,
+  });
+  // The driver links the shaders on its own threads while the outlines
+  // arrive. The real material below has the same source and joins it.
+  const speck = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(3), 3));
+  const early = new Mesh(speck, new ShaderMaterial(look(flying())));
+  scene.add(early);
+  renderer.compile(scene, camera);
+  scene.remove(early);
+  const [table, film] = await assets;
   const motion = {
     x: 0,
     y: 0,
@@ -98,23 +115,28 @@ export async function mount(
   const geometry = sheets.model;
   const pages = createLeafMotion(sheets, uniforms, request, measure);
   const arrival =
-    entry && !entry.signal.aborted && !scrollY && initial === 0
+    entry && flying()
       ? createArrival(entry, host, canvas, sheets, request, settle)
       : undefined;
   if (!arrival) entry?.abort();
   let queue: WebGLSync | null = null;
-  let primed = false;
+  let primed = false,
+    linked = false,
+    warmed = false;
   const data = paperUniforms();
   const flights = cascadeUniforms(sheets.sheets);
   const material = new ShaderMaterial({
     uniforms: { ...uniforms, ...pages.uniforms, ...data, ...flights, ...arrival?.uniforms, uInserts: { value: sheets.inserts } },
-    defines: arrival ? { HOME: 1, ASSEMBLY: 1 } : { HOME: 1 },
-    vertexShader: [chapter, paper, pull, riffle, assembly, cascadeShader, vertexShader].join('\n'),
-    fragmentShader: [cascadePrint, fragmentShader].join('\n'),
-    side: DoubleSide,
+    ...look(!!arrival),
   });
   const volume = new Mesh(geometry, material);
   scene.add(volume);
+  // Drawing before the link is done would hold up the whole page.
+  void renderer.compileAsync(scene, camera).then(() => {
+    early.material.dispose();
+    linked = true;
+    request();
+  });
   let active = true,
     disposed = false,
     failed = false,
@@ -178,7 +200,7 @@ export async function mount(
   function render() {
     frame = 0;
     dirty = false;
-    if (disposed || !active || document.hidden || context.isContextLost()) return;
+    if (disposed || !linked || !active || document.hidden || context.isContextLost()) return;
     frame = requestAnimationFrame(paintIfNeeded);
     if (queue) {
       // On a slow device let the submitted frame finish instead of
@@ -233,6 +255,10 @@ export async function mount(
       host.dataset.renderer = 'three';
       if (arrival?.active) arrival.start();
     }
+    if (!warmed && !arrival?.active) {
+      warmed = true;
+      hand.warm();
+    }
   }
   function request() {
     if (!active || disposed || document.hidden) return;
@@ -243,7 +269,7 @@ export async function mount(
     if (disposed || failed || context.isContextLost()) return;
     // A skip while the driver starts has already shown the static
     // sculpture. Leave it visible until the first draw is ready.
-    if (canvas.hidden && queue) {
+    if (canvas.hidden && (queue || !linked)) {
       resize();
       return;
     }

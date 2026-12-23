@@ -56,7 +56,14 @@ function makePicker(
       sheet,
     };
   }
-  return { at, dispose: () => probe.dispose() };
+  // Picking has its own output color space, so it needs its own program.
+  function warm() {
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(probe);
+    renderer.compile(scene, camera);
+    renderer.setRenderTarget(prev);
+  }
+  return { at, warm, dispose: () => probe.dispose() };
 }
 
 // Project the lifted surface down and to the right of the key light.
@@ -342,6 +349,13 @@ export function sheetInteraction({
       else if (moving) request();
     },
     reset,
+    /** Link the lifted sheet and its shadow before the first touch. */
+    warm() {
+      scene.add(shadow);
+      renderer.compile(scene, camera);
+      scene.remove(shadow);
+      picker.warm();
+    },
     dispose() {
       reset();
       button.hidden = true;

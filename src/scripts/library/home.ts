@@ -207,12 +207,14 @@ export function setupNight(section: HTMLElement) {
     if (watching) return drive.kick();
     watching = true;
     // Start well before it is needed. The books are printed between frames.
-    new IntersectionObserver(([entry], observer) => {
-      if (!entry.isIntersecting) return;
+    // A jump to this section can report both sides of it at once. The last one counts.
+    new IntersectionObserver((entries, observer) => {
+      if (!entries.at(-1)!.isIntersecting) return;
       observer.disconnect();
       void load();
     }, { rootMargin: '150% 0px' }).observe(section);
-    new IntersectionObserver(([entry]) => {
+    new IntersectionObserver((entries) => {
+      const entry = entries.at(-1)!;
       half = entry.intersectionRatio > 0.5;
       drive.visible = entry.isIntersecting || opening;
       void arrive();

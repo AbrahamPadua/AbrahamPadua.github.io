@@ -134,8 +134,8 @@ export function setupOpening(opening: HTMLElement) {
     inView = true;
     void enhance();
   }
-  new IntersectionObserver(([entry]) => {
-    inView = entry.isIntersecting;
+  new IntersectionObserver((entries) => {
+    inView = entries.at(-1)!.isIntersecting;
     sculpture?.visible(inView);
     if (inView) {
       if (arriving()) void enhance();

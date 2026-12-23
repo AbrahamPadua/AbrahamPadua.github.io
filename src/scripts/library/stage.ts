@@ -19,6 +19,8 @@ export interface Mover {
   goal: number;
 }
 export type Stage = Awaited<ReturnType<typeof createStage>>;
+/** How far the lamp, the torch and the case are on or open, from 0 to 1. */
+export type Look = [lamp: number, torch: number, open: number];
 
 const turn = (y: number, x = 0, z = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
 function texture(canvas: HTMLCanvasElement, repeat?: [number, number]) {
@@ -73,7 +75,7 @@ async function finish<T>(job: Generator<void, T>, patient: boolean) {
   }
 }
 
-export async function createStage(canvas: HTMLCanvasElement, lens: Lens, first: () => Plan) {
+export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels: number, first: () => Plan, looks: Look[]) {
   const sheets = new Map<string, Promise<HTMLImageElement | null>>();
   const small = () => lens.inner < 8;
   function art() {
@@ -245,7 +247,9 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, first: 
   /* The case and its books. */
   const library = new THREE.Group();
   scene.add(library);
-  const covering: THREE.MeshStandardMaterial[] = [], books: Mover[] = [], bedside: Mover[] = [];
+  // The spines, then the jackets. A new printing only changes the pictures.
+  const covering = [0, 1].map(() => new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide, dithering: true }));
+  const books: Mover[] = [], bedside: Mover[] = [];
   let plan: Plan, spines: Sheet, jackets: Prints;
   let corner: { row: number; x: number; to: number } | null = null;
   function mover(item: Placed | Bedside, row: number, rest: Stand, shown: Stand) {
@@ -275,15 +279,13 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, first: 
     library.traverse((part) => { if (part instanceof THREE.Mesh && part !== cat) part.geometry.dispose(); });
     library.clear();
     books.length = bedside.length = 0;
-    for (const material of covering.splice(0)) {
-      material.map?.dispose();
-      material.dispose();
-    }
     plan = next;
     spines = printed;
     jackets = pictures;
-    for (const { canvas } of [spines, jackets])
-      covering.push(new THREE.MeshStandardMaterial({ map: texture(canvas), roughness: 0.9, side: THREE.DoubleSide, dithering: true }));
+    [spines, jackets].forEach(({ canvas }, i) => {
+      covering[i].map?.dispose();
+      covering[i].map = texture(canvas);
+    });
 
     const { inner, total, rowY, shelves } = plan, T = 0.16, back = DEPTH + 0.05, middle = -DEPTH / 2 + 0.025;
     box(inner + T * 2, T, back, dark, library, inner / 2, T / 2, middle);
@@ -354,21 +356,55 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, first: 
     lens.x = x + state.x * (1 - state.open);
     lens.y = y + state.y * (1 - state.open);
   }
+  // The lights that are on decide which shaders draw the room.
+  function shine(...[lamp, torch, open]: Look) {
+    lights.bounce.visible = lamp > 0.002;
+    lights.bulb.visible = lights.pool.visible = lamp > 0.002 && open < 0.995;
+    lights.torch.visible = torch * (1 - open) > 0.002;
+    lights.house.visible = open > 0.002;
+    // On a phone the nightstand sinks away as the case comes forward.
+    if (lens.tall) nightstand.visible = open < 0.98;
+  }
+  // Link them on the driver's own threads before a light is switched. The
+  // first frame under a new light would otherwise hold up the whole page.
+  async function warm(...next: Look[]) {
+    for (const look of next) {
+      shine(...look);
+      await renderer.compileAsync(scene, camera);
+    }
+  }
+  // Let the driver catch up without holding up the page.
+  async function caught() {
+    const fence = context!.fenceSync(context!.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!fence) return;
+    context!.flush();
+    while (context!.clientWaitSync(fence, 0, 0) === context!.TIMEOUT_EXPIRED) await new Promise((resolve) => setTimeout(resolve, 8));
+    context!.deleteSync(fence);
+  }
+  // Shadows link their own shaders on the first draw. Try each of the first
+  // looks once while the canvas is still covered.
+  async function rehearse(at: Pose) {
+    for (const look of looks) {
+      [state.lamp, state.torch, state.open] = look;
+      place(at);
+      draw();
+      await caught();
+    }
+    state.lamp = state.torch = state.open = 0;
+    lampShadow();
+  }
   function draw() {
     const { lamp, torch, open, beam, house } = state, far = lens.h / lens.ppu;
     camera.position.set(lens.x, lens.y, lens.distance);
+    shine(lamp, torch, open);
     if (lens.tall) {
-      // On a phone the nightstand sinks away as the case comes forward.
       nightstand.position.y = -6.62 - open * open * 11;
-      nightstand.visible = open < 0.98;
       if (open) lampShadow();
     }
     pose(state.rise, state.x, state.y);
     lights.bulb.intensity = lamp * 32;
     lights.pool.intensity = lamp * 21;
     lights.bounce.intensity = lamp * 9;
-    lights.bounce.visible = lamp > 0.002;
-    lights.bulb.visible = lights.pool.visible = lamp > 0.002 && open < 0.995;
     lit.emissiveIntensity = lamp * 0.92;
     lit.color.set('#f0e4cf').multiplyScalar(1 - lamp * 0.985);
     stock.color.set(IVORY).multiplyScalar(1 - lamp * 0.45);
@@ -381,13 +417,11 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, first: 
 
     lights.moon.intensity = 0.17 * (1 - open);
     lights.torch.intensity = torch * 84 * (1 - open) * (1 - 0.7 * lamp * clamp((0.3 - beam.x) / 1.5, 0, 1));
-    lights.torch.visible = torch * (1 - open) > 0.002;
     // Held by someone standing a little to the right of the middle of the case.
     lights.torch.position.set(beam.x + (lens.inner * 0.5 - beam.x) * 0.3 + 1.6, beam.y + (lens.y - beam.y) * 0.22 + 1.1, 9);
     lights.torch.target.position.set(beam.x, beam.y, -0.1);
     lights.house.intensity = open * 3.15 * house;
     lights.fill.intensity = open * 0.62 * house;
-    lights.house.visible = open > 0.002;
     if (lights.house.visible) {
       const view = lights.house.shadow.camera, middle = lens.inner / 2;
       Object.assign(view, { left: -middle - 1, right: middle + 1, top: far / 2 + 2.5, bottom: -far / 2 - 2.5 });
@@ -407,13 +441,17 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, first: 
     }
     renderer.render(scene, camera);
   }
+  // A canvas that changes size waits for every upload before it.
+  await resize(pixels);
   await build(first(), true);
   // Compile and upload before the first frame is due.
   for (const map of covering) if (map.map) renderer.initTexture(map.map);
+  await warm(...looks);
+  await caught();
 
   return {
     state, books, bedside, nightstand, lampAt: lamp.position,
-    build, move, resize, place, draw, lampShadow,
+    build, move, resize, place, draw, lampShadow, warm, rehearse,
     get plan() { return plan; },
     get corner() { return corner; },
     // The jacket of a pulled book, as a rectangle on the screen.

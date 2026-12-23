@@ -18,7 +18,7 @@ export function setupNight(section: HTMLElement) {
   const [visit] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
   const returning = visit?.type === 'back_forward' || new RegExp('^' + location.origin + address).test(document.referrer);
   let lampButton: HTMLButtonElement | undefined;
-  let lit = false, touched = false, half = false, opening = false, watching = false, failed = false;
+  let lit = false, touched = false, half = false, opening = false, watching = false, started = false, failed = false;
   // While the case opens: how far the section was from the top of the
   // window, and which part of the library it opens on.
   let offset = 0, scroll = 0;
@@ -32,6 +32,8 @@ export function setupNight(section: HTMLElement) {
       // Interpolate the scale geometrically, so the push has an even speed.
       return { ppu: near.ppu * (far.ppu / near.ppu) ** open, x: mix(near.x, far.x, open), y: mix(y, far.y, open) };
     },
+    // Dark, under the lamp, and with the torch.
+    looks: [[0, 0, 0], [1, 0, 0], [1, 1, 0]],
     href: (book) => (book.row < 0 ? bookPath(book.item.book) : address + '#' + book.item.book.slug),
     extras(overlay, lamp) {
       const { inner, total } = drive.stage!.plan;
@@ -82,11 +84,13 @@ export function setupNight(section: HTMLElement) {
     lampButton?.setAttribute('aria-pressed', 'true');
   }
   async function arrive() {
-    if (lit || !drive.stage || !half) return;
+    if (lit || !started || !drive.stage || !half) return;
     const { stage, aim } = drive;
     switchOn();
     await wake();
-    if (touched || opening) return void torch(1);
+    // Once the lights are steady, link the torch alone and the case as it opens.
+    const later = () => void stage.warm([0, 1, 0], [1, 1, 0.5], [1, 0, 1]);
+    if (touched || opening) return void torch(1).then(later);
     // The torch then takes one look along the shelf, as far as the cat.
     const { corner, plan } = stage, { beam } = stage.state;
     const end = corner ?? { x: plan.inner - 1.2, row: 0 };
@@ -97,7 +101,7 @@ export function setupNight(section: HTMLElement) {
       if (touched || opening) return;
       aim.beamX = mix(0.8, end.x + 0.5, v);
       aim.beamY = mix(-4.6, plan.rowY[end.row] + 0.75, v ** 1.6);
-    }, (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2), 200);
+    }, (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2), 200).then(later);
   }
   function point(x: number, y: number, lean: boolean) {
     const { stage, aim, lens } = drive;
@@ -178,6 +182,7 @@ export function setupNight(section: HTMLElement) {
   async function load() {
     try {
       const { state } = await drive.start();
+      started = true;
       if (returning) {
         switchOn();
         state.lamp = state.rise = 1;

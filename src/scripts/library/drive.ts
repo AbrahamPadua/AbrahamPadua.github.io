@@ -4,7 +4,7 @@
 import { bookPath, latest } from '../../content/books';
 import { covers } from '../../content/covers';
 import { Lens, arrange, clamp, mix, type Plan, type Pose, type Rect } from './layout';
-import type { Mover, Stage } from './stage';
+import type { Look, Mover, Stage } from './stage';
 
 type Curve = (t: number) => number;
 interface Tween {
@@ -19,6 +19,8 @@ interface Tween {
 }
 interface Options {
   pose: () => Pose;
+  // What the page shows first. The shaders for it are ready beforehand.
+  looks: Look[];
   href: (book: Mover) => string;
   // The controls that only one of the pages has. The lamp comes with its
   // place on the shelf plane.
@@ -49,7 +51,7 @@ export function cover<T extends HTMLElement>(node: T, [x, y, w, h]: Rect) {
   return node;
 }
 
-export function createDrive(view: HTMLElement, { pose, href, extras, focused }: Options) {
+export function createDrive(view: HTMLElement, { pose, looks, href, extras, focused }: Options) {
   const canvas = element('canvas', { 'aria-hidden': 'true' });
   const links = view.querySelector<HTMLElement>('.hits')!, boards = view.querySelector<HTMLElement>('.boards')!;
   const lens = new Lens(), tweens = new Map<string, Tween>();
@@ -216,10 +218,10 @@ export function createDrive(view: HTMLElement, { pose, href, extras, focused }: 
     if (focus) targets[i].focus({ preventScroll: true });
   }
   const plan = () => arrange(lens.inner, faced);
+  // A phone gets its own pixel density. A large screen is capped sooner.
+  const pixels = (width: number) => Math.min(devicePixelRatio || 1, width < 760 ? 2 : 1.75);
   async function size() {
-    const now = measureView();
-    // A phone gets its own pixel density. A large screen is capped sooner.
-    const density = Math.min(devicePixelRatio || 1, now[0] < 760 ? 2 : 1.75);
+    const now = measureView(), density = pixels(now[0]);
     if (drawn && now[0] === lens.w && now[1] === lens.h && drawn === density) return;
     lens.resize(...now);
     if (!stage) return;
@@ -241,7 +243,7 @@ export function createDrive(view: HTMLElement, { pose, href, extras, focused }: 
     lens.resize(...measureView());
     const { createStage } = await import('./stage');
     view.prepend(canvas);
-    stage = await createStage(canvas, lens, plan);
+    stage = await createStage(canvas, lens, pixels(lens.w), plan, looks);
     if (stage.plan.inner !== lens.inner || stage.plan.faced !== faced) await stage.build(plan());
     await size();
     let timer = 0;
@@ -253,6 +255,7 @@ export function createDrive(view: HTMLElement, { pose, href, extras, focused }: 
       stage!.lampShadow();
       kick();
     });
+    await stage.rehearse(pose());
     return stage;
   }
   const measureView = () => {

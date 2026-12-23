@@ -25,6 +25,7 @@ export function setupLibrary(page: HTMLElement) {
   const top = () => head.getBoundingClientRect().bottom + scrollY;
   const drive = createDrive(view, {
     pose: () => drive.lens.shelf(scrollY, top()),
+    looks: [[1, 0, 1]],
     href: ({ item }) => bookPath(item.book),
     extras(overlay) {
       // The nightstand is out of view here, and so are its links.

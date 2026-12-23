@@ -39,11 +39,13 @@ for (const name of ['fan','above','stem','fold']) {
       if(peak<=sweep[i-1] || peak<sweep[i+1]) continue;
       if(peak-Math.min(...sweep.slice(i-9,i))<12) continue;
       if(peak-Math.min(...sweep.slice(i+1,i+10))<12) continue;
-      peaks.push(i-52);
+      // Fit a parabola to place the crest between two pixels.
+      const before=sweep[i-1], after=sweep[i+1];
+      peaks.push(i-52+.5*(before-after)/(before-2*peak+after));
     }
     return [peaks.findLast(x=>x<0),peaks.find(x=>x>=0)];
   }
   const [left,right]=pair(rest), [a,b]=pair(lifted);
-  console.log(name,'crest positions in capture pixels',left,right,'to',a,b);
+  console.log(name,'crest positions in capture pixels',...[left,right].map(x=>x.toFixed(1)),'to',...[a,b].map(x=>x.toFixed(1)));
   assert.ok(a<left && b>right && b-a>=right-left+5, name+' did not open on both sides');
 }

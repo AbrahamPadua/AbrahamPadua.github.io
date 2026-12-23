@@ -16,6 +16,7 @@ import chapter from './chapter.glsl?raw';
 import vertexShader from './leaves.vert?raw';
 import fragmentShader from './leaves.frag?raw';
 import { bookmarks, height, width, makeLeaves } from './geometry';
+import { loadRelief } from './relief';
 import { makeSpreads } from './spread';
 import { createLeafMotion } from './leaf-motion';
 import paper from './paper.glsl?raw';
@@ -63,13 +64,7 @@ export async function mount(
   const area = canvas.parentElement!;
   const loader = new TextureLoader();
   const compact = innerWidth < 768 || (navigator.hardwareConcurrency || 4) < 5;
-  const [table, film] = await Promise.all([
-    fetch('/art/relief.bin').then((res) => {
-      if (!res.ok) throw Error('Page measurements unavailable');
-      return res.arrayBuffer();
-    }),
-    loader.loadAsync('/art/leap.webp'),
-  ]);
+  const [table, film] = await Promise.all([loadRelief(), loader.loadAsync('/art/leap.webp')]);
   const renderer = new WebGLRenderer({ canvas, context, alpha: true });
   const camera = new OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 1, 2400);
   camera.position.z = 1300;

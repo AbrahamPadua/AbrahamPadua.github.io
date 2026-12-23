@@ -17,6 +17,7 @@ import type { PaperPose } from './scene';
 import { bookmarks, makeLeaves } from './geometry';
 import { makeSpreads } from './spread';
 import { makePoses } from './pieces';
+import { loadRelief } from './relief';
 import paper from './paper.glsl?raw';
 import chapter from './chapter.glsl?raw';
 import deformation from './unfold.vert?raw';
@@ -32,7 +33,7 @@ export async function unfold(
 ) {
   const loader = new TextureLoader();
   const [table, film] = await Promise.all([
-    fetch('/art/relief.bin').then((r) => r.arrayBuffer()),
+    loadRelief(),
     loader.loadAsync('/art/leap.webp'),
   ]);
   const { index, box, compact } = pose;

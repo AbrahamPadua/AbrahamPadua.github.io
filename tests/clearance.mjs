@@ -7,9 +7,9 @@ import { readFile } from 'node:fs/promises';
 import { bookmarks, count, makeLeaves } from '../src/scripts/sculpture/geometry.ts';
 import { stations } from '../src/scripts/sculpture/insert.ts';
 import { makeSpreads } from '../src/scripts/sculpture/spread.ts';
+import { unpackRelief } from '../src/scripts/sculpture/relief.ts';
 
-const data = await readFile(new URL('../public/art/relief.bin', import.meta.url));
-const table = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+const table = await unpackRelief(await readFile(new URL('../public/art/relief.bin', import.meta.url)));
 const { measure } = makeSpreads();
 const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));

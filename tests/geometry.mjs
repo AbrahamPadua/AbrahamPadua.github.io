@@ -6,9 +6,10 @@ import { stations, resting, turns } from '../src/scripts/sculpture/insert.ts';
 import { makeAssembly } from '../src/scripts/sculpture/assembly.ts';
 import { makePoses } from '../src/scripts/sculpture/pieces.ts';
 import { paperUniforms, takeSheet } from '../src/scripts/sculpture/paper-spring.ts';
+import { packRelief, unpackRelief } from '../src/scripts/sculpture/relief.ts';
 
-const data = await readFile(new URL('../public/art/relief.bin', import.meta.url));
-const table = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+const table = await unpackRelief(await readFile(new URL('../public/art/relief.bin', import.meta.url)));
+assert.deepEqual(new Uint8Array(await unpackRelief(await packRelief(table))), new Uint8Array(table), 'The outlines change when they are packed');
 const profiles = new Int16Array(table);
 const rows = profiles[1];
 assert.throws(() => makeLeaves(table.slice(0, 100), false), /Invalid paper/);

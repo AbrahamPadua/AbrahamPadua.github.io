@@ -4,11 +4,11 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { makeLeaves, bookmarks } from '../src/scripts/sculpture/geometry.ts';
 import { stations, resting } from '../src/scripts/sculpture/insert.ts';
 import { makeSpreads } from '../src/scripts/sculpture/spread.ts';
+import { unpackRelief } from '../src/scripts/sculpture/relief.ts';
 
 const path = '.impeccable/build/';
 await mkdir(path, { recursive: true });
-const raw = await readFile('public/art/relief.bin');
-const table = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+const table = await unpackRelief(await readFile('public/art/relief.bin'));
 const stack = makeLeaves(table, false);
 const source = makeLeaves(table, false, undefined, false);
 const basis = source.model.attributes.position;

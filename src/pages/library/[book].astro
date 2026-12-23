@@ -1,5 +1,5 @@
 ---
-import { books, latest, type Book } from '../../content/books';
+import { books, latest, shelves, type Book } from '../../content/books';
 import { covers } from '../../content/covers';
 import { monthName } from '../../content/current';
 import Page from '../../layouts/Page.astro';
@@ -10,12 +10,15 @@ export function getStaticPaths() {
   return books.map(book => ({ params: { book: book.slug }, props: { book } }));
 }
 interface Props { book: Book }
+// The oldest year with a list of its own.
+const first = shelves.findLast(({ label }) => Number(label))!.label;
 const { book } = Astro.props;
 const { title, author, links, notes, events, slug } = book;
 const { status, month } = latest(book);
+const when = (month: string) => (month ? monthName(month) : 'before ' + first);
 const { width, height } = covers[slug] ?? { width: 328, height: 500 };
 ---
-<Page title={title} description={`${title} by ${author}. ${status} ${monthName(month)}. Abraham Padua’s library.`}>
+<Page title={title} description={`${title} by ${author}. ${status} ${when(month)}. Abraham Padua’s library.`}>
   <article class="book-detail">
     <div class="jacket">
       <div class="bound" style={`--proportion:${width / height};--natural:${height};--name:book-${slug}`}>
@@ -28,7 +31,7 @@ const { width, height } = covers[slug] ?? { width: 328, height: 500 };
       <p class="writer">{author}</p>
       <dl>
         {events.toReversed().map(event =>
-          <div><dt>{event.status}</dt><dd><time datetime={event.month}>{monthName(event.month)}</time></dd></div>
+          <div><dt>{event.status}</dt><dd>{event.month ? <time datetime={event.month}>{monthName(event.month)}</time> : 'Before ' + first}</dd></div>
         )}
       </dl>
       {notes?.length && <section><h2>My notes</h2>{notes.map(note => <p>{note}</p>)}</section>}

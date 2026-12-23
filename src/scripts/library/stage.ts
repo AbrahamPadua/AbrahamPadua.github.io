@@ -2,11 +2,14 @@
 // Opening the library is a camera move and a change of light, nothing else.
 import * as THREE from 'three';
 import { paperContext } from '../sculpture/context';
-import { BOARD, DEPTH, FOV, clamp, hash, mix, type Bedside, type Lens, type Placed, type Plan, type Pose, type Rect } from './layout';
+import { createCat } from './cat';
+import { BOARD, DEPTH, FOV, PITCH, catSize, clamp, hash, mix, type Bedside, type Lens, type Placed, type Plan, type Pose, type Rect } from './layout';
 import { grain, lettering, printJackets, printSpines, sheet, type Prints, type Sheet } from './paper';
+import { leap, sitting, type Perch } from './pose';
+import { furnish, type Piece } from './props';
 import { bed, discs, hood as pleats, slip, volume } from './shapes';
 
-const FIRE = '#ff4d00', IVORY = '#e9dfcd', CAT = 4.2;
+const FIRE = '#ff4d00', IVORY = '#e9dfcd', FUR = new THREE.Color('#d8d1c4');
 interface Stand { p: THREE.Vector3; q: THREE.Quaternion }
 export interface Mover {
   mesh: THREE.Mesh;
@@ -17,10 +20,12 @@ export interface Mover {
   shown: Stand;
   out: number; // 0 in the row, 1 with its jacket to the room.
   goal: number;
+  tip: number; // Knocked over a little, in radians.
 }
 export type Stage = Awaited<ReturnType<typeof createStage>>;
-/** How far the lamp, the torch and the case are on or open, from 0 to 1. */
-export type Look = [lamp: number, torch: number, open: number];
+/** How far the lamp, the torch and the case are on or open, from 0 to 1, and
+    how far along the wall the view is. */
+export type Look = [lamp: number, torch: number, open: number, slide?: number];
 
 const turn = (y: number, x = 0, z = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
 function texture(canvas: HTMLCanvasElement, repeat?: [number, number]) {
@@ -150,28 +155,9 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
   const box = (w: number, h: number, d: number, material: THREE.Material, parent: THREE.Object3D, x: number, y: number, z: number) =>
     solid(new THREE.BoxGeometry(w, h, d), material, parent, x, y, z);
 
-  /* The cat from the attention film. One cat, eight frames, no background. */
-  const [frames, ink] = sheet(1600, 800, true);
-  ink.drawImage(film, 0, 0);
-  const cut = ink.getImageData(0, 0, 1600, 800);
-  for (let i = 0; i < 1600 * 800; i++) {
-    const x = i % 400, y = Math.floor(i / 1600) % 400;
-    const border = x < 5 || x > 394 || y < 5;
-    cut.data[i * 4 + 3] = border ? 0 : clamp((cut.data[i * 4] - 16) / 46, 0, 1) * 255;
-  }
-  ink.putImageData(cut, 0, 0);
-  const strip = texture(frames, [0.25, 0.5]);
-  const fur = new THREE.MeshStandardMaterial({ map: strip, transparent: true, alphaTest: 0.35, roughness: 1, dithering: true });
-  const cat = new THREE.Mesh(new THREE.PlaneGeometry(CAT, CAT), fur);
-  cat.castShadow = true;
-  const gleam = new THREE.SpriteMaterial({
-    map: radial(32, [[0, '#fff'], [0.25, '#e9ffc0'], [1, '#0000']]),
-    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0,
-  });
-  const eye = new THREE.Sprite(gleam);
-  eye.scale.setScalar(0.16);
-  eye.position.set(CAT * 0.329, CAT * 0.003, 0.05);
-  cat.add(eye);
+  const glint = radial(32, [[0, '#fff'], [0.25, '#e9ffc0'], [1, '#0000']]);
+  const cat = createCat(film, glint), pet = sitting({ x: 0, y: 0, z: 0 });
+  scene.add(cat.group);
 
   /* Nightstand, lamp and the corner of the bed. Its table top is y = 0. */
   const nightstand = new THREE.Group(), wide = 4.6, deep = 2.5;
@@ -222,9 +208,9 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
   const mouth = new THREE.Mesh(new THREE.CircleGeometry(0.84, 40), bright);
   mouth.rotation.x = Math.PI / 2;
   mouth.position.y = -1.13;
+  const soft = radial(256, Array.from({ length: 11 }, (_, i) => [0.08 + i * 0.092, `rgba(255,176,112,${(0.46 * (1 - i / 10) ** 2.6).toFixed(4)})`]));
   const air = new THREE.SpriteMaterial({
-    map: radial(256, Array.from({ length: 11 }, (_, i) => [0.08 + i * 0.092, `rgba(255,176,112,${(0.46 * (1 - i / 10) ** 2.6).toFixed(4)})`])),
-    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, opacity: 0,
+    map: soft, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, opacity: 0,
   });
   const halo = new THREE.Sprite(air);
   halo.scale.setScalar(8);
@@ -244,27 +230,32 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
     head.rotation.set(mix(0, 0.1, up), 0, b + mix(-0.1, 0.56, up) + x * 1.1);
   }
 
-  /* The case and its books. */
-  const library = new THREE.Group();
-  scene.add(library);
+  /* The cases and their books, and what stands between them. */
+  const library = new THREE.Group(), wall = new THREE.Group();
+  scene.add(library, wall);
+  const cases: THREE.Group[] = [], pieces: Piece[] = [], perches: Perch[][] = [];
+  // Parts of a case that it only has while it stands alone.
+  const alone: THREE.Object3D[] = [];
+  const tools = { solid, ivory, card, halo: soft };
   // The spines, then the jackets. A new printing only changes the pictures.
   const covering = [0, 1].map(() => new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide, dithering: true }));
   const books: Mover[] = [], bedside: Mover[] = [];
   let plan: Plan, spines: Sheet, jackets: Prints;
-  let corner: { row: number; x: number; to: number } | null = null;
   function mover(item: Placed | Bedside, row: number, rest: Stand, shown: Stand) {
     const mesh = new THREE.Mesh(volume(item, spines, jackets), covering);
     mesh.castShadow = mesh.receiveShadow = true;
-    const book: Mover = { mesh, item, row, rect: item.rect, rest, shown, out: 0, goal: 0 };
+    const book: Mover = { mesh, item, row, rect: item.rect, rest, shown, out: 0, goal: 0, tip: 0 };
     move(book);
     return book;
   }
   // Out of the row first, then round to show the jacket.
-  function move({ mesh, rest, shown, out }: Mover) {
+  const falling = new THREE.Quaternion(), sideways = new THREE.Vector3(0, 0, 1);
+  function move({ mesh, rest, shown, out, tip }: Mover) {
     const smooth = (t: number) => t * t * (3 - 2 * t);
     const slide = smooth(Math.min(1, out * 1.7)), spin = smooth(Math.max(0, (out - 0.28) / 0.72));
     mesh.position.lerpVectors(rest.p, shown.p, spin).setZ(mix(rest.p.z, shown.p.z, slide));
     mesh.quaternion.slerpQuaternions(rest.q, shown.q, spin);
+    if (tip) mesh.quaternion.premultiply(falling.setFromAxisAngle(sideways, tip * (1 - spin)));
     lampShadow();
   }
   async function build(next: Plan, patient = false) {
@@ -276,8 +267,11 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
       mesh.geometry.dispose();
       mesh.removeFromParent();
     }
-    library.traverse((part) => { if (part instanceof THREE.Mesh && part !== cat) part.geometry.dispose(); });
-    library.clear();
+    for (const group of [library, wall]) {
+      group.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); });
+      group.clear();
+    }
+    cases.length = pieces.length = perches.length = alone.length = 0;
     books.length = bedside.length = 0;
     plan = next;
     spines = printed;
@@ -287,13 +281,33 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
       covering[i].map = texture(canvas);
     });
 
-    const { inner, total, rowY, shelves } = plan, T = 0.16, back = DEPTH + 0.05, middle = -DEPTH / 2 + 0.025;
-    box(inner + T * 2, T, back, dark, library, inner / 2, T / 2, middle);
-    for (const x of [-T / 2, inner + T / 2]) box(T, total + T, back, dark, library, x, -total / 2 + T / 2, middle);
-    box(inner, total, 0.05, backing, library, inner / 2, -total / 2, -DEPTH).castShadow = false;
+    const { inner, rowY, shelves, bays } = plan, T = 0.16, back = DEPTH + 0.05, middle = -DEPTH / 2 + 0.025;
+    bays.forEach(({ from, to }, k) => {
+      // A case is built from the top down. Stacked, its lid lies inside the
+      // last board of the one above.
+      const unit = new THREE.Group(), y = -from * PITCH, tall = (to - from) * PITCH, lid = k ? 0 : T;
+      cases.push(unit);
+      library.add(unit);
+      const cap = box(inner + T * 2, T, back - 0.01, dark, unit, inner / 2, y + T / 2, middle - 0.005);
+      if (k) alone.push(cap);
+      for (const x of [-T / 2, inner + T / 2]) box(T, tall + lid, back, dark, unit, x, y - (tall - lid) / 2, middle);
+      box(inner, tall, 0.05, backing, unit, inner / 2, y - tall / 2, -DEPTH).castShadow = false;
+      if (!bays.at(-1)!.x) return;
+      // Below the books it goes on to the floor, with shelves still to fill.
+      const foot = new THREE.Group(), empty = lens.high - (to - from), base = y - tall - empty * PITCH;
+      unit.add(foot);
+      alone.push(foot);
+      for (let n = 0; n < empty; n++) {
+        const top = y - tall - n * PITCH;
+        for (const x of [-T / 2, inner + T / 2]) box(T, PITCH, back, dark, foot, x, top - PITCH / 2, middle);
+        box(inner, PITCH, 0.05, backing, foot, inner / 2, top - PITCH / 2, -DEPTH).castShadow = false;
+        box(inner, BOARD, back, dark, foot, inner / 2, top - PITCH + BOARD / 2, middle);
+      }
+      box(inner + T * 2, 5, back - 0.12, dark, foot, inner / 2, base - 2.5, middle - 0.06);
+    });
     shelves.forEach(({ items }, row) => {
-      const y = rowY[row];
-      box(inner, BOARD, back, dark, library, inner / 2, y - BOARD / 2, middle);
+      const y = rowY[row], unit = cases[bays.findIndex(({ to }) => row < to)];
+      box(inner, BOARD, back, dark, unit, inner / 2, y - BOARD / 2, middle);
       for (const it of items) {
         const z = -0.03 - hash(it.book.title + 'z') * 0.09, side = Math.sin(1.2) * it.d, lean = it.lean ?? 0;
         const at = (x: number, up: number, out: number) => new THREE.Vector3(x, y + up, out);
@@ -304,7 +318,7 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
         const shown = it.face ? { p: at(it.x - 0.02, 0.02, 0.35), q: turn(-1.36) }
           : { p: at(clamp(center - side / 2, 0.12, inner - side - 0.1), 0.05, 1.05), q: turn(-1.2) };
         const book = mover(it, row, rest, shown);
-        library.add(book.mesh);
+        unit.add(book.mesh);
         books.push(book);
       }
     });
@@ -322,19 +336,46 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
       nightstand.add(book.mesh);
       bedside.push(book);
     });
-    // The cat keeps to this year’s spare room, and to the empty shelf.
-    const roomy = shelves.findLastIndex(({ year }) => year === shelves[0].year);
-    corner = !plan.faced && inner - shelves[roomy].end > 2.5 ? { row: roomy, x: inner - 1.95, to: inner - 1.95 } : null;
-    library.add(cat);
+    // Where the cat goes at each case. On a phone it is the top of the case,
+    // then the furniture between them. By the lamp it is the emptiest shelf.
+    const size = catSize(inner);
+    bays.forEach(({ from, to, x }, k) => {
+      if (k && !x) return; // Stacked, in the library.
+      if (lens.tall) return perches.push([{ x: x + inner - size * 0.44, y: T, z: -0.55, turns: true }]);
+      if (k) {
+        const piece = furnish(tools, k - 1, lens.high);
+        piece.group.position.x = x - 3.45;
+        wall.add(piece.group);
+        pieces.push(piece);
+        return perches.push(piece.perches.map((at) => ({ ...at, x: at.x + x - 3.45 })));
+      }
+      const room = shelves.slice(from, to).map(({ end }) => inner - end), row = from + room.indexOf(Math.max(...room));
+      perches.push([{ x: inner - 1.95, y: rowY[row], z: -0.55 }]);
+    });
+    spread();
     lampShadow();
   }
 
+  const tint = new THREE.Color();
   const state = {
     lamp: 0, rise: 0, torch: 0, open: 0, house: 1, // Every light, from 0 to 1.
     x: 0, y: 0, // A small lean of the camera and the lamp toward the pointer.
     beam: new THREE.Vector2(4, -2),
-    hop: 0, frame: 0, // Where the cat is in its leap.
+    slide: 0, // How far along the wall, in cases.
+    anchor: 0, // The case that stays where it is while the others stack up.
+    hop: 0, // The cat’s one jump in the library.
   };
+  // From side by side to stacked. A case clears the view before it moves in.
+  function spread() {
+    if (!plan) return;
+    const { bays } = plan, { open, anchor } = state, own = bays[Math.min(anchor, bays.length - 1)];
+    const part = (a: number, b: number) => THREE.MathUtils.smoothstep(open, a, b);
+    cases.forEach((unit, k) => {
+      unit.position.set(mix(bays[k].x, own.x, part(0.45, 0.97)), mix(bays[k].y, own.y, part(0.03, 0.55)), 0);
+    });
+    for (const thing of alone) thing.visible = open < 0.97;
+    wall.visible = open < 0.7;
+  }
   let ratio = 0;
   async function resize(pixels: number) {
     if (canvas.width !== Math.floor(lens.w * pixels) || canvas.height !== Math.floor(lens.h * pixels) || ratio !== pixels) {
@@ -357,11 +398,11 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
     lens.y = y + state.y * (1 - state.open);
   }
   // The lights that are on decide which shaders draw the room.
-  function shine(...[lamp, torch, open]: Look) {
+  function shine(...[lamp, torch, open, slide = 0]: Look) {
     lights.bounce.visible = lamp > 0.002;
     lights.bulb.visible = lights.pool.visible = lamp > 0.002 && open < 0.995;
     lights.torch.visible = torch * (1 - open) > 0.002;
-    lights.house.visible = open > 0.002;
+    lights.house.visible = open > 0.002 || slide > 0.002;
     // On a phone the nightstand sinks away as the case comes forward.
     if (lens.tall) nightstand.visible = open < 0.98;
   }
@@ -385,18 +426,21 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
   // looks once while the canvas is still covered.
   async function rehearse(at: Pose) {
     for (const look of looks) {
-      [state.lamp, state.torch, state.open] = look;
+      [state.lamp, state.torch, state.open, state.slide = 0] = look;
       place(at);
       draw();
       await caught();
     }
-    state.lamp = state.torch = state.open = 0;
+    state.lamp = state.torch = state.open = state.slide = 0;
     lampShadow();
   }
   function draw() {
-    const { lamp, torch, open, beam, house } = state, far = lens.h / lens.ppu;
+    const { lamp, torch, open, beam, house, slide } = state, far = lens.h / lens.ppu;
+    // Moonlight from the first window on.
+    const night = clamp(slide, 0, 1) * (1 - open), stand = slide * lens.apart + lens.inner / 2;
     camera.position.set(lens.x, lens.y, lens.distance);
-    shine(lamp, torch, open);
+    shine(lamp, torch, open, slide);
+    spread();
     if (lens.tall) {
       nightstand.position.y = -6.62 - open * open * 11;
       if (open) lampShadow();
@@ -418,27 +462,29 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
     lights.moon.intensity = 0.17 * (1 - open);
     lights.torch.intensity = torch * 84 * (1 - open) * (1 - 0.7 * lamp * clamp((0.3 - beam.x) / 1.5, 0, 1));
     // Held by someone standing a little to the right of the middle of the case.
-    lights.torch.position.set(beam.x + (lens.inner * 0.5 - beam.x) * 0.3 + 1.6, beam.y + (lens.y - beam.y) * 0.22 + 1.1, 9);
+    lights.torch.position.set(beam.x + (stand - beam.x) * 0.3 + 1.6, beam.y + (lens.y - beam.y) * 0.22 + 1.1, 9);
     lights.torch.target.position.set(beam.x, beam.y, -0.1);
-    lights.house.intensity = open * 3.15 * house;
-    lights.fill.intensity = open * 0.62 * house;
+    lights.house.intensity = open * 3.15 * house + night * (lens.tall ? 1.4 : 1.02);
+    lights.fill.intensity = open * 0.62 * house + night * (lens.tall ? 0.28 : 0.2);
     if (lights.house.visible) {
-      const view = lights.house.shadow.camera, middle = lens.inner / 2;
-      Object.assign(view, { left: -middle - 1, right: middle + 1, top: far / 2 + 2.5, bottom: -far / 2 - 2.5 });
+      const view = lights.house.shadow.camera, middle = lens.x, half = lens.w / lens.ppu / 2 + 1;
+      Object.assign(view, { left: -half, right: half, top: far / 2 + 2.5, bottom: -far / 2 - 2.5 });
       view.updateProjectionMatrix();
       lights.house.position.set(middle - 2.6, lens.y + 6.2, 13);
       lights.house.target.position.set(middle, lens.y, 0);
     }
-    const spot = open > 0.5 && plan.gap ? plan.gap : corner;
-    cat.visible = !!spot;
-    if (spot) {
-      const [hop, step] = open > 0.5 ? [state.hop, state.frame] : [0, 0];
-      strip.offset.set((step % 4) * 0.25, step < 4 ? 0.5 : 0);
-      cat.position.set(mix(spot.x, spot.to, hop), plan.rowY[spot.row] + CAT * 0.247, -0.55);
-      fur.color.set('#d8d1c4').multiplyScalar(open > 0.5 ? 0.3 + 0.7 * house : Math.max(0, 1 - open * 2.6));
-      const away = Math.hypot(cat.position.x + eye.position.x - beam.x, cat.position.y + eye.position.y - beam.y);
-      gleam.opacity = open > 0.5 ? 0 : 0.16 + torch * 0.84 * Math.exp(-(away * away) / 1.6);
+    const size = catSize(plan.inner), own = plan.bays[Math.min(state.anchor, plan.bays.length - 1)];
+    cat.group.visible = open < 0.5 || !!plan.gap;
+    if (open < 0.5) {
+      const [x, y] = cat.eyeAt(pet, size), away = Math.hypot(x - beam.x, y - beam.y);
+      cat.show(pet, size, tint.copy(FUR).multiplyScalar(Math.max(0, 1 - open * 2.6) * (1 + night * 1.1)), 0.16 + torch * 0.84 * Math.exp(-(away * away) / 1.6));
+    } else if (plan.gap) {
+      const { row, x, to } = plan.gap, floor = { y: plan.rowY[row] + own.y, z: -0.55 };
+      const a = { ...floor, x: x + own.x }, b = { ...floor, x: to + own.x }, t = state.hop;
+      const at = t > 0 && t < 1 ? { ...sitting(a), ...leap(t, a, b) } : { ...sitting(t ? b : a), frame: t ? 7 : 0 };
+      cat.show(at, size, tint.copy(FUR).multiplyScalar(0.3 + 0.7 * house), 0);
     }
+    for (const piece of pieces) piece.dim(1 - open);
     renderer.render(scene, camera);
   }
   // A canvas that changes size waits for every upload before it.
@@ -450,10 +496,9 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
   await caught();
 
   return {
-    state, books, bedside, nightstand, lampAt: lamp.position,
+    state, books, bedside, nightstand, lampAt: lamp.position, cat, pet, pieces, perches, cases,
     build, move, resize, place, draw, lampShadow, warm, rehearse,
     get plan() { return plan; },
-    get corner() { return corner; },
     // The jacket of a pulled book, as a rectangle on the screen.
     jacket({ mesh, item }: Mover) {
       mesh.updateWorldMatrix(true, false);

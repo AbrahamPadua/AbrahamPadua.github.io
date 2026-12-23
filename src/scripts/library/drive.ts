@@ -3,7 +3,7 @@
 // lying over the picture.
 import { bookPath, latest } from '../../content/books';
 import { covers } from '../../content/covers';
-import { Lens, arrange, clamp, mix, type Plan, type Pose, type Rect } from './layout';
+import { Lens, arrange, clamp, mix, type Bay, type Plan, type Pose, type Rect } from './layout';
 import type { Look, Mover, Stage } from './stage';
 
 type Curve = (t: number) => number;
@@ -19,6 +19,7 @@ interface Tween {
 }
 interface Options {
   pose: () => Pose;
+  side?: boolean; // The cases stand side by side.
   // What the page shows first. The shaders for it are ready beforehand.
   looks: Look[];
   href: (book: Mover) => string;
@@ -27,6 +28,9 @@ interface Options {
   extras: (overlay: HTMLElement, lamp: Rect) => void;
   // The keyboard reached a book.
   focused: (book: Mover) => void;
+  // Whatever moves by itself. True asks for another frame, a number for one
+  // after that many milliseconds.
+  live?: (now: number) => boolean | number;
 }
 export type Drive = ReturnType<typeof createDrive>;
 
@@ -51,14 +55,14 @@ export function cover<T extends HTMLElement>(node: T, [x, y, w, h]: Rect) {
   return node;
 }
 
-export function createDrive(view: HTMLElement, { pose, looks, href, extras, focused }: Options) {
+export function createDrive(view: HTMLElement, { pose, side = false, looks, href, extras, focused, live }: Options) {
   const canvas = element('canvas', { 'aria-hidden': 'true' });
   const links = view.querySelector<HTMLElement>('.hits')!, boards = view.querySelector<HTMLElement>('.boards')!;
   const lens = new Lens(), tweens = new Map<string, Tween>();
   // Where the pointer wants the torch, and how far the camera leans to it.
   const aim = { beamX: 4, beamY: -2, x: 0, y: 0 };
   let stage: Stage | undefined, faced = false, visible = false;
-  let drawn = 0, running = false, dirty = false, pulled: Mover | null = null, targets: HTMLAnchorElement[] = [];
+  let nap = 0, drawn = 0, running = false, dirty = false, moved = true, pulled: Mover | null = null, targets: HTMLAnchorElement[] = [];
 
   function kick() {
     dirty = true;
@@ -106,10 +110,14 @@ export function createDrive(view: HTMLElement, { pose, looks, href, extras, focu
       book.out = Math.abs(left) < 0.003 ? book.goal : book.out + left * 0.15;
       stage.move(book);
     }
-    if (busy || dirty) {
+    const own = live?.(now) ?? false;
+    if (own === true) busy = true;
+    if (busy || dirty || own) {
       dirty = false;
       draw();
     }
+    clearTimeout(nap);
+    if (!busy && typeof own === 'number') nap = window.setTimeout(kick, own);
     // Drawing stops as soon as everything has settled.
     running = busy && visible;
     if (running) requestAnimationFrame(frame);
@@ -120,6 +128,14 @@ export function createDrive(view: HTMLElement, { pose, looks, href, extras, focu
     stage.draw();
     const scale = lens.ppu / 100, [x, y] = lens.toScreen(0, 0);
     links.style.transform = boards.style.transform = `translate(${x}px,${y}px) scale(${scale})`;
+    // The labels ride on their own case while the cases stack up.
+    if (stage.state.open || moved) {
+      moved = stage.state.open > 0;
+      stage.cases.forEach(({ position }, k) => {
+        const part = boards.children[k] as HTMLElement | undefined;
+        if (part) part.style.transform = `translate(${position.x * 100}px,${-position.y * 100}px)`;
+      });
+    }
     view.style.setProperty('--scale', String(scale));
   }
 
@@ -171,7 +187,13 @@ export function createDrive(view: HTMLElement, { pose, looks, href, extras, focu
       a.tabIndex = i ? -1 : 0;
       return a;
     });
-    group.append(...targets);
+    // One box to a case, moved to where that case stands.
+    const shelf = ({ from, to, x, y }: Bay) => {
+      const part = element('div', {}, ...targets.filter((_, i) => books[i].row >= from && books[i].row < to));
+      part.style.transform = `translate(${x * 100}px,${-y * 100}px)`;
+      return part;
+    };
+    group.append(...plan.bays.map(shelf));
     links.replaceChildren(group);
     group.addEventListener('keydown', (event) => {
       const i = targets.indexOf(event.target as HTMLAnchorElement);
@@ -205,19 +227,22 @@ export function createDrive(view: HTMLElement, { pose, looks, href, extras, focu
     }
     extras(links, flat([stage.lampAt.x - 0.9, 4, 3, 1.7], 0.6));
     if (held >= 0 && targets[held]) choose(held);
-    boards.replaceChildren(...plan.shelves.flatMap(({ first, year }, row) => {
-      if (!first) return [];
-      const label = element('p', {}, String(year));
-      Object.assign(label.style, { left: '18px', top: -plan.rowY[row] * 100 + 'px' });
-      return label;
-    }));
+    boards.replaceChildren(...plan.bays.map(({ from, to }) => element('div', {}, ...plan.shelves.flatMap(({ first, label }, row) => {
+      if (!first || row < from || row >= to) return [];
+      const text = element('p', {}, label);
+      Object.assign(text.style, { left: '18px', top: -plan.rowY[row] * 100 + 'px' });
+      return text;
+    }))));
+    moved = true;
   }
   // A single focus stop for the shelf. The arrow keys move it.
   function choose(i: number, focus = true) {
     for (const [n, a] of targets.entries()) a.tabIndex = n === i ? 0 : -1;
     if (focus) targets[i].focus({ preventScroll: true });
   }
-  const plan = () => arrange(lens.inner, faced);
+  // The library page keeps the cases stacked. Only the homepage spreads them.
+  const plan = () => arrange(lens.inner, faced, lens.high, lens.lead, side ? lens.apart : 0);
+  const suits = ({ inner, bays }: Plan) => inner === lens.inner && Math.max(...bays.map(({ from, to }) => to - from)) === lens.high;
   // A phone gets its own pixel density. A large screen is capped sooner.
   const pixels = (width: number) => Math.min(devicePixelRatio || 1, width < 760 ? 2 : 1.75);
   async function size() {
@@ -227,7 +252,7 @@ export function createDrive(view: HTMLElement, { pose, looks, href, extras, focu
     if (!stage) return;
     drawn = density;
     await stage.resize(density);
-    if (stage.plan.inner !== lens.inner) await rebuild();
+    if (!suits(stage.plan)) await rebuild();
     else overlay(stage.plan);
     kick();
   }
@@ -244,7 +269,7 @@ export function createDrive(view: HTMLElement, { pose, looks, href, extras, focu
     const { createStage } = await import('./stage');
     view.prepend(canvas);
     stage = await createStage(canvas, lens, pixels(lens.w), plan, looks);
-    if (stage.plan.inner !== lens.inner || stage.plan.faced !== faced) await stage.build(plan());
+    if (!suits(stage.plan) || stage.plan.faced !== faced) await stage.build(plan());
     await size();
     let timer = 0;
     addEventListener('resize', () => {

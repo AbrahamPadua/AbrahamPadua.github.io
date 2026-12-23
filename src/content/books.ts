@@ -1,5 +1,5 @@
 export type BookEvent = {
-  month: string; // YYYY or YYYY-MM. Never estimate a finish from the last session.
+  month: string; // YYYY or YYYY-MM, or nothing if it was before the first year listed.
   status: 'Reading' | 'Finished';
 };
 export interface Book {
@@ -18,7 +18,7 @@ type Entry = [title: string, author: string, pages: number, spine?: string];
 // On the nightstand. The first one stands in the middle, under the lamp.
 const nightstand: { since: string; book: Entry }[] = [
   { since: '2026-12', book: ['When Breath Becomes Air', 'Paul Kalanithi', 230] },
-  { since: '2026-12', book: ['Digital Minimalism', 'Cal Newport', 300] },
+  { since: '2026-12', book: ['Slow Productivity', 'Cal Newport', 256] },
   { since: '2026-12', book: ['The Wolves of Eternity', 'Karl Ove Knausgård', 800] },
 ];
 
@@ -26,6 +26,7 @@ const nightstand: { since: string; book: Entry }[] = [
 // a line in each year. A year with no list yet keeps an empty shelf.
 const finished: Record<number, Entry[]> = {
   2026: [
+    ['Digital Minimalism', 'Cal Newport', 300],
     ['The Mind’s Eye', 'Oliver Sacks', 260],
     ['Flowers for Algernon', 'Daniel Keyes', 310],
     ['The Power of Vulnerability', 'Brené Brown', 210],
@@ -58,6 +59,7 @@ const finished: Record<number, Entry[]> = {
     ['The Art of Thinking Clearly', 'Rolf Dobelli', 380],
     ['Noise', 'Daniel Kahneman, Olivier Sibony and Cass R. Sunstein', 460],
     ['The Great Gatsby', 'F. Scott Fitzgerald', 180],
+    ['Quantum Physics for Beginners, Into the Light', 'John Stoddard', 240, 'Quantum Physics for Beginners'],
     ['Boy’s Life', 'Robert R. McCammon', 580],
   ],
   2024: [
@@ -89,7 +91,11 @@ const finished: Record<number, Entry[]> = {
     ['The Emperor of All Maladies', 'Siddhartha Mukherjee', 590],
     ['The Gene', 'Siddhartha Mukherjee', 600],
   ],
-  2022: [],
+  2022: [
+    ['Steve Jobs', 'Walter Isaacson', 630],
+    ['The Story of My Experiments with Truth', 'M. K. Gandhi', 530],
+    ['Bill Clinton', 'Michael Tomasky', 208],
+  ],
   2021: [
     ['The Spy', 'Paulo Coelho', 200],
     ['Masterminds', 'David Ewing Duncan', 300],
@@ -98,6 +104,7 @@ const finished: Record<number, Entry[]> = {
     ['Colorless Tsukuru Tazaki and His Years of Pilgrimage', 'Haruki Murakami', 390, 'Colorless Tsukuru Tazaki'],
     ['The Lucifer Effect', 'Philip Zimbardo', 550],
     ['The End of Faith', 'Sam Harris', 350],
+    ['Why We Sleep', 'Matthew Walker', 360],
   ],
   2020: [
     ['The Alchemist', 'Paulo Coelho', 200],
@@ -116,6 +123,40 @@ const finished: Record<number, Entry[]> = {
   ],
 };
 
+// Read before the first of those years, with no date. Each series stays
+// together on a shelf.
+const older: Entry[][] = [
+  [
+    ['The Da Vinci Code', 'Dan Brown', 490],
+    ['Inferno', 'Dan Brown', 480],
+    ['Origin', 'Dan Brown', 460],
+  ],
+  [
+    ['Harry Potter and the Sorcerer’s Stone', 'J. K. Rowling', 310],
+    ['Harry Potter and the Chamber of Secrets', 'J. K. Rowling', 340],
+    ['Harry Potter and the Prisoner of Azkaban', 'J. K. Rowling', 435],
+    ['Harry Potter and the Goblet of Fire', 'J. K. Rowling', 734],
+    ['Harry Potter and the Order of the Phoenix', 'J. K. Rowling', 870],
+    ['Harry Potter and the Half-Blood Prince', 'J. K. Rowling', 652],
+    ['Harry Potter and the Deathly Hallows', 'J. K. Rowling', 759],
+  ],
+  [
+    ['The Fellowship of the Ring', 'J. R. R. Tolkien', 420],
+    ['The Two Towers', 'J. R. R. Tolkien', 350],
+    ['The Return of the King', 'J. R. R. Tolkien', 430],
+  ],
+  [
+    ['Artemis Fowl', 'Eoin Colfer', 280],
+    ['The Arctic Incident', 'Eoin Colfer', 280],
+    ['The Eternity Code', 'Eoin Colfer', 310],
+    ['The Opal Deception', 'Eoin Colfer', 340],
+    ['The Lost Colony', 'Eoin Colfer', 390],
+    ['The Time Paradox', 'Eoin Colfer', 390],
+    ['The Atlantis Complex', 'Eoin Colfer', 360],
+    ['The Last Guardian', 'Eoin Colfer', 330],
+  ],
+];
+
 // Editions, notes and cross-references for individual books, by slug.
 const details: Record<string, Pick<Book, 'isbn' | 'notes' | 'links'>> = {
   'when-breath-becomes-air': {
@@ -123,6 +164,33 @@ const details: Record<string, Pick<Book, 'isbn' | 'notes' | 'links'>> = {
     links: [{ label: 'Systems Neuroscience', href: '/#course-cogs-107b' }],
   },
   'the-craft-of-research-fifth-edition': { isbn: '9780226826677' },
+  'slow-productivity': { isbn: '9780593544853' },
+  'quantum-physics-for-beginners-into-the-light': { isbn: '9798847387422' },
+  'steve-jobs': { isbn: '9781451648539' },
+  'the-story-of-my-experiments-with-truth': { isbn: '9780807059098' },
+  'bill-clinton': { isbn: '9781627796767' },
+  'why-we-sleep': { isbn: '9781501144318' },
+  'the-da-vinci-code': { isbn: '9780307474278' },
+  inferno: { isbn: '9780385537858' },
+  origin: { isbn: '9780385514231' },
+  'harry-potter-and-the-sorcerers-stone': { isbn: '9780590353427' },
+  'harry-potter-and-the-chamber-of-secrets': { isbn: '9780439064873' },
+  'harry-potter-and-the-prisoner-of-azkaban': { isbn: '9780439136365' },
+  'harry-potter-and-the-goblet-of-fire': { isbn: '9780439139601' },
+  'harry-potter-and-the-order-of-the-phoenix': { isbn: '9780439358071' },
+  'harry-potter-and-the-half-blood-prince': { isbn: '9780439785969' },
+  'harry-potter-and-the-deathly-hallows': { isbn: '9780545010221' },
+  'the-fellowship-of-the-ring': { isbn: '9780547928210' },
+  'the-two-towers': { isbn: '9780547928203' },
+  'the-return-of-the-king': { isbn: '9780547928197' },
+  'artemis-fowl': { isbn: '9780786808014' },
+  'the-arctic-incident': { isbn: '9780786808557' },
+  'the-eternity-code': { isbn: '9780786819140' },
+  'the-opal-deception': { isbn: '9780786852895' },
+  'the-lost-colony': { isbn: '9780786849567' },
+  'the-time-paradox': { isbn: '9781423108368' },
+  'the-atlantis-complex': { isbn: '9781423128199' },
+  'the-last-guardian': { isbn: '9781423161615' },
 };
 
 const slugOf = (title: string) =>
@@ -143,12 +211,18 @@ function add([title, author, pages, spine = title]: Entry, event: BookEvent) {
 }
 
 export const reading = nightstand.map(({ since, book }) => add(book, { status: 'Reading', month: since }));
-export const shelves = Object.entries(finished)
+// The newest year first. A set is a series that keeps to one shelf if it can.
+export interface Section { label: string; sets: Book[][] }
+export const shelves: Section[] = Object.entries(finished)
+  .reverse()
   .map(([year, list]) => ({
-    year: Number(year),
-    books: list.map((entry) => add(entry, { status: 'Finished', month: year })),
-  }))
-  .sort((a, b) => b.year - a.year);
+    label: year,
+    sets: list.map((entry) => [add(entry, { status: 'Finished', month: year })]),
+  }));
+shelves.push({
+  label: 'Older',
+  sets: older.map((list) => list.map((entry) => add(entry, { status: 'Finished', month: '' }))),
+});
 export const books = [...index.values()];
 export const bookPath = (book: Book) => '/library/' + book.slug + '/';
 export const latest = (book: Book) => book.events.at(-1)!;
@@ -156,5 +230,5 @@ export const latest = (book: Book) => book.events.at(-1)!;
 // The same collection as plain groups, for the pages of covers and titles.
 export const groups = [
   { label: 'Reading', books: reading },
-  ...shelves.map(({ year, books }) => ({ label: String(year), books })),
+  ...shelves.map(({ label, sets }) => ({ label, books: sets.flat() })),
 ].filter(({ books }) => books.length);

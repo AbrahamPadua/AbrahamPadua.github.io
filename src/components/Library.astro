@@ -18,7 +18,22 @@ import '../styles/library.css';
     <div class="hits"></div>
   </div>
   <h2 class="chapter" id="library-title">Library</h2>
-  <div class="night-foot"><a class="all-books" href="/library/">All books&nbsp;<Arrow /></a></div>
+  <div class="night-foot">
+    <!-- One paw for each bookcase along the wall. -->
+    <div class="night-pager" role="group" aria-label="Bookcases" hidden>
+      <button type="button" data-step="-1" aria-label="Previous bookcase"><Arrow direction="back" /></button>
+      <div class="paws"></div>
+      <button type="button" data-step="1" aria-label="Next bookcase"><Arrow direction="forward" /></button>
+      <template><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <ellipse cx="4.6" cy="11" rx="2.2" ry="3" transform="rotate(-24 4.6 11)" />
+        <ellipse cx="9" cy="6" rx="2.3" ry="3.3" transform="rotate(-8 9 6)" />
+        <ellipse cx="15" cy="6" rx="2.3" ry="3.3" transform="rotate(8 15 6)" />
+        <ellipse cx="19.4" cy="11" rx="2.2" ry="3" transform="rotate(24 19.4 11)" />
+        <path d="M12 11.4c3 0 6.2 3.4 6.2 6.2 0 2-1.5 3-3.2 3-1.2 0-2-.6-3-.6s-1.8.6-3 .6c-1.7 0-3.2-1-3.2-3 0-2.8 3.2-6.2 6.2-6.2z" />
+      </svg></template>
+    </div>
+    <a class="all-books" href="/library/">All books&nbsp;<Arrow /></a>
+  </div>
   <template><div class="library-door" inert aria-hidden="true"><LibraryHead copy /></div></template>
 </section>
 <div class="hem" aria-hidden="true"><svg><use href="#paper-edge" /></svg></div>

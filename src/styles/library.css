@@ -15,16 +15,33 @@
   font: 400 calc(var(--year,clamp(12px,.9vw,20px)) / var(--scale,1))/1 var(--mono);
 }
 .night-foot {
-  position: absolute; inset: auto 0 0; z-index: 2; display: flex; justify-content: flex-end; pointer-events: none;
-  padding: clamp(60px,6vw,110px) var(--edge) clamp(10px,1.2vw,28px);
-  background: linear-gradient(#0000,#000c 70%,#000); transition: opacity .35s;
+  position: absolute; inset: auto 0 0; z-index: 2; display: flex; align-items: center; pointer-events: none;
+  padding: clamp(34px,3.4vw,70px) var(--edge) clamp(8px,1vw,24px);
+  background: linear-gradient(#0000,#000c 60%,#000); transition: opacity .35s;
 }
-.all-books { pointer-events: auto; display: flex; align-items: center; min-height: 44px; font: 397 clamp(20px,1.9vw,42px)/1.1 var(--serif); }
+/* Sideways belongs to the bookcases, up and down to the page. */
+.library .night-view { touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
+.library .hits a { -webkit-touch-callout: none; }
+.night-pager:not([hidden]) { pointer-events: auto; display: flex; align-items: center; margin-left: -10px; }
+.night-pager button { display: grid; place-items: center; min-width: 44px; height: 44px; }
+.night-pager [data-step] { font-size: clamp(22px,1.9vw,38px); }
+.night-pager [data-step]:hover { color: var(--fire); }
+.night-pager [aria-disabled=true] { opacity: .32; pointer-events: none; }
+.paws { display: flex; margin-inline: 4px; }
+.paws button { flex: 0 1 34px; min-width: 24px; }
+.paws button:nth-child(even) svg { translate: 0 3px; }
+.paws button:nth-child(odd) svg { translate: 0 -3px; }
+.paws svg { width: clamp(21px,1.55vw,32px); rotate: 78deg; fill: #837a6b; transition: fill .2s .1s, scale .5s var(--ease); }
+.paws button:hover svg { fill: var(--paper); }
+.paws [aria-current] svg { fill: var(--fire); animation: paw .5s var(--ease); }
+@keyframes paw { 0% { scale: 1; } 35% { scale: .72; } 70% { scale: 1.22; } }
+.all-books { margin-left: auto; white-space: nowrap; pointer-events: auto; display: flex; align-items: center; min-height: 44px; font: 397 clamp(20px,1.9vw,42px)/1.1 var(--serif); }
 .all-books:hover { text-decoration: underline var(--fire) .07em; text-underline-offset: .22em; }
 .night-still { position: absolute; inset: 0; overflow: clip; }
 .night-still img { width: 100%; height: auto; }
 .library:not([data-stage]) .night-view, .library[data-stage=still] .night-view,
-.library[data-stage=dark] .night-still, .library[data-stage=ready] .night-still { display: none; }
+.library[data-stage=dark] .night-still, .library[data-stage=ready] .night-still,
+.library:not([data-stage=ready]) .night-pager { display: none; }
 .library .night-view { transition: opacity .7s; }
 .library[data-stage=dark] .night-view { opacity: 0; }
 
@@ -97,6 +114,12 @@ html:not([data-view]) .library-page :is(.book-views, .night-view, .room, .book-l
 [data-view=list] .library-page .night-view { visibility: hidden; }
 .library-page canvas { opacity: 0; transition: opacity .3s; }
 [data-ready] .library-page canvas, [data-arriving] .library-page canvas { opacity: 1; }
+@media (max-width: 560px) {
+  /* The paws are enough beside a swipe. */
+  .night-pager { flex: 0 1 auto; min-width: 0; }
+  .night-pager [data-step] { display: none; }
+  .paws { margin-inline: 0; }
+}
 @media (max-width: 760px) {
   .library-head { grid-template-columns: 1fr; }
   .library-head .chapter { font-size: clamp(47px,12.1vw,86px); }

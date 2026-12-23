@@ -910,7 +910,7 @@ test('the plain library has every book, both views, back and forward and linked 
   await p.waitForURL('**/library/');
   const shown=async sel=>[...new Set(await p.locator(sel).evaluateAll(links=>links.map(a=>a.href)))].sort();
   const books=await shown('.book-covers a');
-  assert.ok(books.length>=76);
+  assert.ok(books.length>=103);
   assert.ok(await p.locator('[data-show=spines]').isHidden());
   await p.locator('[data-show=list]').click();
   await visible(p,'.book-list');
@@ -920,9 +920,11 @@ test('the plain library has every book, both views, back and forward and linked 
   await visible(p,'.book-covers');
   await p.goForward();
   await visible(p,'.book-list');
-  // The years run from now to the first, after what is being read.
+  // The years run from now to the first, after what is being read and before
+  // the books from earlier.
   const [now,...years]=await p.locator('.book-list h2').allInnerTexts();
   assert.equal(now,'Reading');
+  assert.equal(years.pop(),'Older');
   assert.deepEqual(years,[...years].sort().reverse());
   for (const url of books) assert.ok((await p.request.get(url)).ok(),url);
   assert.deepEqual(await js3d(p),[]);
@@ -949,7 +951,7 @@ test('the lamp wakes, books answer the pointer and keys, and the case opens into
   await p.locator('[aria-label=Lamp][aria-pressed=true]').waitFor(staged);
   assert.equal(await p.locator('.library .hits > a[href^="/library/"][aria-label$="Reading now"]').count(),3);
   const shelf=p.locator('.library [role=group] a');
-  assert.ok(await shelf.count()>=76);
+  assert.ok(await shelf.count()>=103);
   // One stop for the keyboard. The arrows move it along and down.
   assert.equal(await p.locator('.library [role=group] a[tabindex="0"]').count(),1);
   const first=await shelf.first().boundingBox();
@@ -971,6 +973,122 @@ test('the lamp wakes, books answer the pointer and keys, and the case opens into
   await p.waitForURL('**/#library',{timeout:40000});
   await p.waitForFunction(y=>Math.abs(scrollY-y)<3,y);
   await p.locator('html:not([data-opening]) .library[data-stage=ready]').waitFor(staged);
+});
+
+// The bookcase in view, by its paw.
+const current=p=>p.locator('.paws button').evaluateAll(paws=>paws.findIndex(paw=>paw.hasAttribute('aria-current')));
+const inView=(p,slug)=>p.waitForFunction(slug=>{
+  const book=document.querySelector(`.hits a[data-book=${slug}]`)?.getBoundingClientRect();
+  return book && book.left>0 && book.right<innerWidth && book.top>0 && book.bottom<innerHeight;
+},slug,staged);
+
+// The first frames on a software renderer can hold up a click.
+const slow={timeout:20000};
+test('the bookcases move one at a time by button, paw, key and sideways scroll',async t=>{
+  const p=await tab(t,'/#library',motion);
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  const last=await p.locator('.paws button').count()-1, y=await p.evaluate(()=>scrollY);
+  assert.ok(last>=2);
+  assert.equal(await current(p),0);
+  assert.equal(await attr(p,'[data-step="-1"]','aria-disabled'),'true');
+  await inView(p,'the-minds-eye');
+  await p.locator('[data-step="1"]').click(slow);
+  assert.equal(await current(p),1);
+  await inView(p,'a-thousand-brains');
+  await p.locator('.paws button').last().click(slow);
+  assert.equal(await current(p),last);
+  assert.equal(await attr(p,'[data-step="1"]','aria-disabled'),'true');
+  await inView(p,'artemis-fowl');
+  // The view follows the keyboard from one case to another.
+  await p.locator('.library [role=group] a[tabindex="0"]').focus();
+  await p.keyboard.press('End');
+  assert.equal(await current(p),last);
+  await p.keyboard.press('Home');
+  assert.equal(await current(p),0);
+  await inView(p,'digital-minimalism');
+  // Short of the threshold it springs back. Past it one gesture moves one
+  // case, however long the momentum lasts.
+  const wheel=(...steps)=>p.locator('.library .night-view').evaluate((view,steps)=>{
+    for (const deltaX of steps) view.dispatchEvent(new WheelEvent('wheel',{deltaX,deltaY:1,bubbles:true,cancelable:true}));
+  },steps);
+  await wheel(20,30,20);
+  await p.waitForTimeout(900);
+  assert.equal(await current(p),0);
+  await inView(p,'digital-minimalism');
+  await wheel(...Array.from({length:40},(_,i)=>90*0.92**i));
+  assert.equal(await current(p),1);
+  await inView(p,'a-thousand-brains');
+  await p.waitForTimeout(300);
+  await wheel(-90,-90,-60);
+  assert.equal(await current(p),0);
+  assert.equal(await p.evaluate(()=>scrollY),y);
+  // Up and down still belong to the page.
+  await p.mouse.move(700,450);
+  await p.mouse.wheel(0,160);
+  await p.waitForFunction(y=>scrollY>y,y);
+});
+
+test('a swipe has a threshold, moves one bookcase and never opens the book under it',async t=>{
+  const p=await tab(t,'/#library',{...phone,...motion});
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+  const cdp=await p.context().newCDPSession(p), y=await p.evaluate(()=>scrollY);
+  const drag=async(...points)=>{
+    const [first,...rest]=points;
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[first]});
+    for (const point of rest) {
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point]});
+      await p.waitForTimeout(90);
+    }
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  };
+  const across=(...xs)=>drag(...xs.map(x=>({x,y:220})));
+  await across(300,288,276,264,258);
+  await p.waitForTimeout(900);
+  assert.equal(await current(p),0);
+  await across(330,310,280,240,190,120,60);
+  assert.equal(await current(p),1);
+  await p.waitForTimeout(1200);
+  await across(60,90,130,180,240);
+  assert.equal(await current(p),0);
+  assert.equal(await p.evaluate(()=>scrollY),y);
+  assert.equal(new URL(p.url()).pathname,'/');
+  await drag({x:200,y:620},{x:201,y:590},{x:202,y:520},{x:202,y:430});
+  await p.waitForFunction(y=>scrollY>y+40,y);
+  assert.equal(await current(p),0);
+});
+
+test('the library opens at the bookcase in view and Back returns to it',async t=>{
+  const p=await tab(t,'/#library',motion);
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  await p.locator('[data-step="1"]').click(slow);
+  await inView(p,'a-thousand-brains');
+  await p.locator('.all-books').evaluate(a=>a.click());
+  await p.waitForURL('**/library/',{timeout:40000});
+  await p.locator('html[data-ready]').waitFor(staged);
+  await inView(p,'a-thousand-brains');
+  await p.locator('.library-page .back').click();
+  await p.waitForURL('**/#library',{timeout:40000});
+  await p.locator('html:not([data-opening]) .library[data-stage=ready]').waitFor(staged);
+  assert.equal(await current(p),1);
+  await inView(p,'a-thousand-brains');
+});
+
+test('the cat follows along and can be teased',async t=>{
+  const p=await tab(t,'/#library',motion);
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  const cat=p.locator('.library .cat');
+  const inside=()=>p.waitForFunction(()=>{
+    const {left,right,top,bottom}=document.querySelector('.library .cat').getBoundingClientRect();
+    return left>=-4 && right<=innerWidth+4 && top>0 && bottom<innerHeight;
+  },undefined,staged);
+  await inside();
+  for (let k=1;k<await p.locator('.paws button').count();k++) {
+    await p.locator('[data-step="1"]').click(slow);
+    await p.waitForTimeout(1500);
+    await inside();
+    await cat.evaluate(button=>button.click());
+  }
 });
 
 test('Escape closes the case before the page changes',async t=>{
@@ -1250,7 +1368,7 @@ test('no script still exposes the work, book, courses, topics, menu and links',a
   await p.waitForURL('**/library/when-breath-becomes-air/');
   await visible(p,'.cover img');
   await p.goto(base+'/library/');
-  assert.ok(await p.locator('.book-covers a:visible').count()>=76);
+  assert.ok(await p.locator('.book-covers a:visible').count()>=103);
   assert.ok(await p.locator('.book-views').isHidden());
 });
 

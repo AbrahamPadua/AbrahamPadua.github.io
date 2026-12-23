@@ -23,15 +23,13 @@ jobs:
       - run: npm run check
 
   test:
-    runs-on: ubuntu-latest
+    # The rendering tests need a GPU to meet their time limits. Linux runners have none.
+    runs-on: macos-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         suite: [browser, paper, audit]
-    env:
-      # Hosted runners have Chrome but no GPU.
-      SOFTWARE_GL: 1
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

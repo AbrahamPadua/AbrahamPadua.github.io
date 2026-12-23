@@ -45,7 +45,8 @@ export async function receivePaper() {
     if (!ink.width || ink.top >= innerHeight || ink.top + ink.height <= 0) return;
     try {
       sessionStorage.setItem('paper-return', JSON.stringify({
-        url, at: Date.now(), index, print: ink, width: innerWidth, height: innerHeight,
+        url, from: event.activation?.from?.id, at: Date.now(), index, print: ink,
+        width: innerWidth, height: innerHeight,
       }));
     } catch { return; }
     print.style.viewTransitionName = 'returning-ink';
@@ -58,12 +59,12 @@ export async function receivePaper() {
   if (arrival) await showPaper(arrival, () => arrival.pose, () => measure(print), false);
 }
 
-// A new homepage may still be showing the responsive still. Measure its
-// crop directly. A restored homepage supplies the actual live camera.
+// The responsive links and camera share a crop. Use the former during a
+// cold return and the live camera when the browser restored its context.
 function restingPose(opening: HTMLElement, index: number): PaperPose {
   const area = opening.querySelector<HTMLElement>('.sculpture')!;
   const { left, top, width, height } = area.getBoundingClientRect();
-  const shift = (area.querySelector('picture')!.getBoundingClientRect().left - left) * 1586 / width;
+  const shift = (area.querySelector('.plate-links')!.getBoundingClientRect().left - left) * 1586 / width;
   return {
     index, box: [left, top, width, height],
     open: subjects.map(s => +(s.id === opening.dataset.subject)),
@@ -129,6 +130,7 @@ async function showPaper(
       await fade?.finished;
       if (signal.aborted) return;
       root.dataset.refolding = 'paper';
+      window.dispatchEvent(new Event('paper-binding'));
     } else root.dataset.unfolding = 'paper';
     clearTimeout(timeout);
     transition.skipTransition();

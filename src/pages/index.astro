@@ -10,8 +10,14 @@ import Contact from '../components/Contact.astro';
 ---
 <Page>
   <script is:inline slot="head">
+    // A network error can prevent the module from starting even with
+    // scripting enabled. Keep the static edition available in that case.
+    window.addEventListener('DOMContentLoaded', () => {
+      const area = document.querySelector('.opening:not([data-renderer]) .sculpture');
+      if (area) area.prepend(area.querySelector('template').content.cloneNode(true));
+    }, { once: true });
     // A native link and browser Back both land here. Consume only a
-    // matching, recent measurement, including on a history-cache restore.
+    // measurement from the same history entry, even after a slow swap.
     window.addEventListener('pagereveal', event => {
       const transition = event.viewTransition;
       if (!transition || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -20,7 +26,9 @@ import Contact from '../components/Contact.astro';
         const key = 'paper-return';
         const request = JSON.parse(sessionStorage.getItem(key) || 'null');
         sessionStorage.removeItem(key);
-        if (request?.url !== location.href || Date.now() - request.at > 5000 ||
+        const from = 'navigation' in window && window.navigation?.activation?.from?.id;
+        if (request?.url !== location.href ||
+            (from && request.from ? from !== request.from : Date.now() - request.at > 5000) ||
             request.width !== innerWidth || request.height !== innerHeight ||
             navigator.connection?.saveData || !window.WebGL2RenderingContext) return;
         const root = document.documentElement;
@@ -60,19 +68,25 @@ import Contact from '../components/Contact.astro';
       const timeout = setTimeout(() => {
         if (!document.querySelector('.opening[data-renderer]')) stop();
       }, 1650);
+      // Never strand the tip at the end of its 3.6 second travel while
+      // the graphics driver compiles the first frame. The links and
+      // settled still remain available if the driver takes longer.
+      const handoff = setTimeout(() => {
+        if (root.dataset.assembly === 'waiting') stop();
+      }, 3500);
       for (const event of ['keydown','pointerdown','wheel','touchstart','focusin','pagehide']) {
         window.addEventListener(event,stop,{capture:true,passive:true,signal:entry.signal});
       }
       window.addEventListener('scroll', () => { if (scrollY) stop(); }, {passive:true,signal:entry.signal});
       entry.signal.addEventListener('abort', () => {
         clearTimeout(timeout);
+        clearTimeout(handoff);
         delete root.dataset.assembly;
         delete window.paperEntry;
       }, {once:true});
     })();
   </script>
-  <Opening />
-  <Archive />
+  <Archive><Opening slot="before" /></Archive>
   <Library />
   <Curriculum />
   <Works />

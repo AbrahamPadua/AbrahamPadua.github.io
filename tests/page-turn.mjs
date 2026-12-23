@@ -20,6 +20,7 @@ export async function watchTurn(page) {
       const loc = lookups.get(program);
       const read = name => this.getUniform(program,loc[name]);
       const p = read('uUnroll'), white = read('uWhite');
+      const pixels = this.drawingBufferWidth * this.drawingBufferHeight;
       if (report.draws === 0) {
         report.cut = read('uCut');
         report.target = [...read('uTarget')];
@@ -27,8 +28,12 @@ export async function watchTurn(page) {
         report.viewport = [...read('uViewport')];
         report.first = p;
         report.count = args[1];
+        report.firstPixels = pixels;
+        report.minPixels = pixels;
         report.poses = !!loc.uPoses;
       }
+      report.minPixels = Math.min(report.minPixels, pixels);
+      if (p===1 && pixels!==report.firstPixels) report.errors.push('Low resolution print');
       if (p>0 && p<1) report.moving++;
       if (white>0 && white<1) report.whitening++;
       if (p<report.last || white<report.white) report.errors.push('Reversed motion');
@@ -99,7 +104,17 @@ export async function watchTurn(page) {
 }
 
 export async function checkTurn(page, motion = true) {
-  if (motion) await page.waitForFunction(() => window.paperReport?.stages.includes('done'), null, {timeout:10000});
+  if (motion) {
+    try {
+      await page.waitForFunction(() => window.paperReport?.stages.includes('done'), null, {timeout:10000});
+    } catch (cause) {
+      const state=await page.evaluate(()=>({
+        route:location.pathname, at:Math.round(performance.now()), report:window.paperReport,
+        status:document.documentElement.dataset.unfolding,
+      }));
+      throw new Error('Unfinished paper transition '+JSON.stringify(state), {cause});
+    }
+  }
   const { report, rect, alive, opacity } = await page.evaluate(() => ({
     report:window.paperReport, rect:document.querySelector('.bookmark-ink').getBoundingClientRect().toJSON(),
     alive: !!document.querySelector('.unfolding'), opacity:getComputedStyle(document.querySelector('main')).opacity,

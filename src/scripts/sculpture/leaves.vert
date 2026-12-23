@@ -1,106 +1,160 @@
 attribute vec4 page;
-varying vec2 vUv;
+attribute vec4 hull;
 varying vec4 vPage;
 varying vec3 vWorld;
 varying vec2 vShade;
-varying float vExposure;
+uniform sampler2D uInserts;
+uniform float uMarkers;
+varying vec4 vHull;
+varying vec3 vMaterial;
+varying float vFree;
+#ifdef HOME
+uniform bool uProbe;
+#endif
+
+// A small delay along the page carries the turn from the free corner
+// down to the seated end. Each key is a bend of the same material.
+float turnAt(int which,float t,float hold) {
+  float slot=which==0 ? uOpen.x*hold*2.+4.*uLift : uOpen[which]*hold*6.;
+  slot=max(slot,uMarkers*2.);
+  float lag=.47*clamp(t,0.,1.)*smoothstep(1.,2.,slot);
+  return clamp(slot-lag*sin(3.14159265*(slot<2. ? slot*.5 : (slot-2.)*.25)),0.,6.);
+}
+vec4 keyPoint(ivec2 texel,int columns,float f) {
+  return mix(texelFetch(uInserts,texel,0),
+             texelFetch(uInserts,texel+ivec2(columns,0),0),f);
+}
+
+// Project each curled edge toward the lower right of the neighbouring
+// cuts. The farther it lifts clear, the softer the cast shadow becomes.
+float shadeBelow(vec3 p,int which,float amount,inout float clearance) {
+  ivec2 size=textureSize(uInserts,0);
+  int rows=size.y/3, cols=size.x/7;
+  float lift=which==0 ? uLift : clamp((3.*amount-1.)*.5,0.,1.);
+  float top=which==0 ? 387. : which==1 ? 464. : 430.;
+  float span=which==0 ? 602. : which==1 ? 759. : 786.;
+  // The free side hangs lower than its hinge. Follow that turn back
+  // to the row of the sheet directly above this cut.
+  float hinge=which==0 ? -345. : which==1 ? -42. : 262.;
+  float over=clamp(which==0 ? hinge-p.x : p.x-hinge,0.,240.);
+  float v=(top-p.y+mix(10.,20.,lift)-mix(-.055,.164,lift)*over)/span;
+  if (v<-.105 || v>.72) return 0.;
+  float q=turnAt(which,v,1.);
+  int stage=min(5,int(q));
+  ivec2 texel=ivec2((stage+1)*cols-1,rows*which+int(.5+clamp(v,0.,1.)*float(rows-1)));
+  vec4 edge=keyPoint(texel,cols,q-float(stage));
+  // The edge of a neighbouring leaf must stay below the overhang.
+  // Dampen the ripple only along the occupied part of that cut.
+  float gap=max(edge.x-p.x,p.x-edge.y);
+  float seated=smoothstep(-.09,.0,v)*(1.-smoothstep(.51,.64,v));
+  clearance=min(clearance,1.-(1.-smoothstep(21.,43.,gap))*seated*smoothstep(.0,.13,amount));
+  float distance=max(0.,edge.z-p.z);
+  float blur=min(66.,8.+distance*.27);
+  float x=p.x-min(28.,distance*.14);
+  float across=max(edge.x-x,x-edge.y);
+  float shadow=1.-smoothstep(-blur,blur,across);
+  shadow*=smoothstep(-.052,.034,v)*(1.-smoothstep(.432,.67,v));
+  return shadow*amount*(1.-smoothstep(157.,413.,distance)*.71);
+}
 void main() {
-  vUv = uv;
-  vExposure = 0.;
+  vFree=0.;
+#ifdef HOME
+  vLeaf=vec3(0.);
+#endif
   vPage = page;
-  float i = page.x;
-  float t = page.y;
-  float s = page.z;
-  float leaf = page.w;
+  vMaterial=vec3(sheetUV,piece);
+#ifdef HOME
+  if (uProbe) vMaterial.xy=cutUV;
+#endif
+  vHull=vec4(mat3(modelMatrix)*hull.xyz,hull.w);
+  float i=page.x, t=page.y, s=page.z, leaf=page.w;
   vec3 p = position;
-#ifdef FOLDS
-  bool trimmed = leaf < .5 && s < -.25;
-  vec3 right = trimmed ? vec3(0.) : movePage(i, t);
-#else
-  vec3 right = movePage(i, t);
+  // An insert moves with the middle of the gap between its two neighbours.
+  vec3 offset=leaf>.5 ? movePage(i-.5,hull.w) : movePage(i,t);
+  float clearance=1.;
+  // Its neighbours close behind a bookmark in the hand. The bookmark keeps
+  // the bend it had, so undo the same factor that scene.ts applies.
+  float hold=1.;
+#ifdef HOME
+  if (leaf>.5 && piece==uPull.w) hold=1./(1.-.96*uPull.z);
 #endif
-  vec3 offset = right;
   if (leaf > .5) {
-    vec3 left = movePage(i - 1., t);
-    float amount = i == uChapters.x ? uOpen.x : (i == uChapters.y ? uOpen.y : uOpen.z);
-    float ripple = sin(s * 3.14159265);
-    float wide = step(40., i);
-    offset = mix(left, right, s);
-    float breadth = max(0., right.x - left.x);
-    float fly = leaf - 1.;
-    float deployed = smoothstep(.0,.24,amount) * (1.-smoothstep(.36,.91,t)) * wide;
-    float sweep = (1.-smoothstep(.0,.859,t))*(.91+.09*cos(9.*t));
-    float trim = i == uChapters.y ? 34. : 0.;
-    offset.z += ripple * (2. + breadth * .12);
-    // The unbound part of each leaf lifts clear of the corrugated block.
-    // A common swept surface keeps the leaves strictly in stack order.
-    float depth = 487. - fly * 26. + 23. * ripple - 23. * t;
-    offset.z = mix(offset.z, depth - p.z, deployed);
-    float height = 7. + wide * (20. - trim + 12. * sin(5.3 * s - 2.) + 4. * sin(17. * s));
-    offset.y += ripple * height * exp(-t * 7.) * amount;
-    offset.y += ripple * 7. * sin(t * 14.) * amount;
-    offset.x += ripple * 3. * sin(t * 23.) * amount;
-    if (wide > .5) {
-      // Round the free corner of each sheet. Its curled edge appears in
-      // the gap underneath the previous one, then tapers into the hinge.
-      float end = max(0.,1.-t/(.057+.014*fly));
-      float arc = sqrt(max(0.,1.-end*end));
-      float rolled = 32. * (1.-arc);
-      float splay = (1. + .092 * sin(t * 13. - fly * .41)) * sweep;
-      float room = (34. + 5.*sin(12.*t-1.)) * splay;
-      float extension = fly * room * (.23 + .77 * arc);
-      offset.x += amount * (s * (extension - rolled*s*s) - 6.2*deployed*(1.-s)*(1.-s));
-      offset.y -= amount * s * fly * (8. + 2.55 * fly) * sweep * (1.-smoothstep(.16,.61,t));
-      offset.y += amount * s * s * rolled * .22;
-      offset.z -= (1.-s) * 15. * deployed * step(.5,fly);
-      vExposure = amount*room / max(1.,breadth + amount*extension);
+    int which = i==uChapters.x ? 0 : i==uChapters.y ? 1 : 2;
+    ivec2 size=textureSize(uInserts,0);
+    int rows=size.y/3;
+    int cols=size.x/7;
+    float q=turnAt(which,t,hold);
+    int stage=min(5,int(q));
+    float free=q-float(stage);
+    ivec2 within=ivec2(sheetUV*vec2(cols-2,rows-1)+.5);
+    ivec2 tile=ivec2(stage*cols,which*rows);
+    ivec2 texel=within+tile;
+    vec4 fold=keyPoint(texel,cols,free);
+    p=fold.xyz;
+#ifdef HOME
+    // In the hand, the bound part waits at the mouth of the slot.
+    float mouth=keyPoint(ivec2((stage+1)*cols-1,texel.y),cols,free).w;
+    if (hold>1. && float(within.x)>mouth) {
+      ivec2 lip=ivec2(int(mouth),within.y)+tile;
+      vec3 seam=mix(keyPoint(lip,cols,free).xyz,keyPoint(lip+ivec2(1,0),cols,free).xyz,fract(mouth));
+      p.xy=mix(p.xy,seam.xy,smoothstep(0.,.04,uPull.z));
     }
-    vShade = vec2(amount, breadth);
+#endif
+    vShade=vec2(uOpen[which]*hold,fold.w);
+    ivec2 lo=max(ivec2(0),within-1)+tile;
+    ivec2 hi=min(ivec2(cols-2,rows-1),within+1)+tile;
+    vec3 du=keyPoint(ivec2(hi.x,texel.y),cols,free).xyz-keyPoint(ivec2(lo.x,texel.y),cols,free).xyz;
+    vec3 dv=keyPoint(ivec2(texel.x,hi.y),cols,free).xyz-keyPoint(ivec2(texel.x,lo.y),cols,free).xyz;
+    vHull=vec4(mat3(modelMatrix)*normalize(cross(dv,du)),1.);
+    offset*=fold.w*hold;
   } else {
-    // A turning sheet exposes its unprinted face and the neighbor beneath.
-    // Keep the rest of the block nearly edge-on to the viewer.
-#ifdef FOLDS
-    if (trimmed) offset = attachment(i,t,s);
-    else
-#endif
-    if (s > -.8) {
-      vec3 next = movePage(i + 1., t);
-      vec3 gap = next - right;
-      bool seam = isOpenSeam(i+1.);
-      bool cut = mod(i + 1.,18.) < .5;
-      float closed = seam ? 0. : (cut ? 1. - smoothstep(.0,.24,uScroll) : 1.);
-      float advance = mix(clamp(s * 11.,0.,1.),1.,closed);
-#ifdef UNFOLD
-      // The back of a white sheet belongs to the same side of a cut as
-      // its fore-edge. It must never bridge the open orange bookmark.
-      if (seam) advance = 0.;
-#endif
-      offset += gap * advance;
-      offset.x += sin(max(0.,s) * 3.14159) * 58. * uScroll;
-    }
     vec3 distances = abs(vec3(i+.5) - uChapters);
     float shadow = dot(exp(-distances * .46), uOpen);
-    float warm = dot(exp(-distances * .23), uOpen);
-    float fall = (1.-smoothstep(.28,.76,t));
-    vShade = vec2(shadow * fall, warm * fall);
+    float fall = (1.-smoothstep(.48,.95,t));
+    vShade = vec2(shadow * fall, 0.);
+    if(leaf>-.5 && uScroll<.3) {
+      float penumbra=0.;
+      for(int k=0;k<3;k++) {
+        if(uOpen[k]>.005 && distances[k]<30.) penumbra+=shadeBelow(p+offset,k,uOpen[k],clearance);
+      }
+#ifdef UNFOLD
+      penumbra*=1.-smoothstep(.0,.24,uUnroll);
+#endif
+      vShade.x+=1.55*penumbra*(1.-smoothstep(0.,.3,uScroll));
+    }
+    offset*=bendWeight(sheetUV.x,t,leaf);
+    float loosen=smoothstep(0.,.52,uScroll);
+    offset.x+=sin(sheetUV.x*3.14159265)*47.*loosen;
   }
-  // Keep the crown of the arch inside the camera during a high lift.
   offset.y -= max(0., offset.y) * smoothstep(383.,501.,p.y) * .54;
   p += offset;
+#ifdef HOME
+  if(leaf<.5) {
+    vShade.y=riffle(p,s,leaf,clearance);
+    vShade.x+=1.17*partNeighbors(p,leaf);
+  }
+#endif
   vWorld = (modelMatrix * vec4(p, 1.)).xyz;
 #ifdef ASSEMBLY
   vFlight=0.;
   if (uStage.w<1.) {
-    gl_Position = assemble(p, page, vWorld);
+    gl_Position = assemble(p, page, vWorld,vHull,vFree);
     return;
   }
 #endif
 #ifdef UNFOLD
   gl_Position = unfoldLeaf(page, p, vWorld);
 #else
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
-  // Keep the folded tip above the underlying relief, even at oblique
-  // angles. The stack gets one depth offset so its internal order holds.
-  if (leaf>.5 && i>40.) gl_Position.z -= .061 * gl_Position.w;
+  if (piece==uPull.w) {
+    vec3 face;
+    vec3 slot=vWorld;
+    if (leaf<.5) slot=(modelMatrix*vec4(slotEdge(sheetUV.y)+movePage(i,t)*bendWeight(0.,t,leaf),1.)).xyz;
+    vWorld=drawOut(vWorld,slot,face,vFree);
+    vHull.xyz=mix(vHull.xyz,face,vFree);
+  }
+#ifdef HOME
+  if (uCascade.x>0.) disperse(p,leaf>.5,vWorld,vHull,vFree);
+#endif
+  gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.);
 #endif
 }

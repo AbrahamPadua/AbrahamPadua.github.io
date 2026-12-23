@@ -1,14 +1,14 @@
 import { Vector4, type WebGLRenderer } from 'three';
 import { gsap } from 'gsap';
 import { bookmarks } from './geometry';
-import type { fitSheets } from './folds';
+import type { PaperStack } from './geometry';
 import { makeAssembly } from './assembly';
 
 export function createArrival(
   entry: AbortController,
   host: HTMLElement,
   canvas: HTMLCanvasElement,
-  geometry: ReturnType<typeof fitSheets>,
+  geometry: PaperStack,
   request: () => void,
   settle: () => void
 ) {
@@ -40,9 +40,19 @@ export function createArrival(
     .to(copy, { opacity: 1, stagger: 0.12, duration: 0.56, ease: 'sine.inOut' }, 'ink')
     .set(copy, { pointerEvents: 'auto', stagger: 0.12 }, 'ink+=.18');
 
+  // Keep the flight on local elapsed time. Global lag smoothing can
+  // otherwise turn a long software-rendered frame into a near pause.
+  let last = 0;
+  function advance() {
+    const now = performance.now();
+    timeline.totalTime(timeline.totalTime() + Math.min(220, now - last) / 1000);
+    last = now;
+  }
+
   entry.signal.addEventListener(
     'abort',
     () => {
+      gsap.ticker.remove(advance);
       timeline.kill();
       for (const el of copy) {
         el.style.removeProperty('opacity');
@@ -63,10 +73,13 @@ export function createArrival(
     },
     size(renderer: WebGLRenderer, box: DOMRect, compact: boolean) {
       const width = document.documentElement.clientWidth;
-      const height = host.offsetTop + host.offsetHeight;
+      // The hero is held in place while the page scrolls. Measure from its
+      // resting place under the header.
+      const header = host.parentElement!.offsetTop;
+      const height = header + host.offsetHeight;
       const scale = Math.min(width / (portrait.matches ? 1160 : 1690), height / 1180);
       stage.set(width, height, scale, clock.time);
-      landing.set(box.left, box.top + scrollY, box.width, box.height);
+      landing.set(box.left, box.top - host.getBoundingClientRect().top + header, box.width, box.height);
       const style = canvas.style;
       style.setProperty('--stage-x', -landing.x + 'px');
       style.setProperty('--stage-y', -landing.y + 'px');
@@ -92,7 +105,8 @@ export function createArrival(
     start() {
       root.dataset.assembly = 'flying';
       gsap.ticker.tick();
-      timeline.play(0);
+      last = performance.now();
+      gsap.ticker.add(advance);
     },
     stop: () => entry.abort(),
     dispose() {

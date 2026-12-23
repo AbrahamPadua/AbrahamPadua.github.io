@@ -106,14 +106,86 @@ async function firstDraw(page) {
 // turn, but the orange ink and the warm paper should keep their hue.
 async function stock(png) {
   const pixels=await sharp(png).removeAlpha().raw().toBuffer();
-  let orange=0, warmth=0, ink=0, paper=0;
+  // Closed bookmarks are a few pixels wide. The median ignores the edge
+  // pixels that blend with the white paper.
+  const orange=[];
+  let warmth=0, paper=0;
   for(let i=0;i<pixels.length;i+=3) {
     const r=pixels[i], g=pixels[i+1], b=pixels[i+2];
-    if (r>145 && r>1.65*g) { orange+=g/r; ink++; }
+    if (r>145 && r>1.65*g) orange.push(g/r);
     else if(r>180 && r<=225) { warmth+=r-b; paper++; }
   }
-  assert.ok(ink>150 && paper>500,'Missing orange bookmark or loose paper');
-  return {orange:orange/ink,warmth:warmth/paper};
+  assert.ok(orange.length>150 && paper>500,'Missing orange bookmark or loose paper');
+  return {orange:orange.sort((a,b)=>a-b)[orange.length>>1],warmth:warmth/paper};
+}
+// Compare tonal ranges in the same camera crop. The real cuts have
+// different outlines from the original study, so avoid aligning pixels.
+async function comparePaper(t, label, screen, clip, box) {
+  const file='assets/plates/brain'+(label==='phone'?'-small':'')+'.webp';
+  const {width,height}=await sharp(file).metadata();
+  const left=Math.max(0,Math.round((clip.x-box.x)*width/box.width));
+  const top=Math.max(0,Math.round((clip.y-box.y)*height/box.height));
+  const crop=(path)=>sharp(path).extract({
+    left,top,width:Math.min(width-left,Math.round(clip.width*width/box.width)),
+    height:Math.min(height-top,Math.round(clip.height*height/box.height)),
+  }).resize(clip.width,clip.height,{fit:'fill'}).png().toBuffer();
+  const reference=await crop(file);
+  const sample=async png=>{
+    const pixels=await sharp(png).removeAlpha().raw().toBuffer();
+    const bins=new Uint32Array(256);
+    let n=0, mid=0, warmth=0, clipped=0;
+    for(let i=0;i<pixels.length;i+=3) {
+      const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+      if(r<15 || r-b>48) continue; // Black backdrop and orange ink
+      bins[g]++; n++;
+      if(g>245) clipped++;
+      if(g>=110 && g<=190) {mid++; warmth+=r-b;}
+    }
+    assert.ok(mid>10000,'Missing midtones on the paper');
+    function quantile(f) {
+      let covered=0;
+      return bins.findIndex(count=>(covered+=count)>=n*f);
+    }
+    return {shadow:quantile(.10),middle:quantile(.50),highlight:quantile(.95),
+      warmth:Number((warmth/mid).toFixed(2)),clipped:Number((clipped/n).toFixed(5))};
+  };
+  const old=await sample(reference), now=await sample(screen);
+  t.diagnostic(label+' stock reference '+JSON.stringify(old)+' rendered '+JSON.stringify(now));
+  assert.ok(Math.abs(now.shadow-old.shadow)<16,'Shadow detail changed');
+  assert.ok(Math.abs(now.middle-old.middle)<18,'Paper midtones changed');
+  assert.ok(Math.abs(now.highlight-old.highlight)<12,'Paper highlight strength changed');
+  assert.ok(Math.abs(now.warmth-old.warmth)<5,'Paper became too cool or warm');
+  assert.ok(now.clipped<.005,'Highlights lost the paper texture');
+  if (label==='desktop') {
+    // A stack of straight cuts can match the histogram. Look between the
+    // individual sheets and the whole silhouette for the branching grooves.
+    // Use plate coordinates so the crop excludes the background and ink.
+    const scale=box.width/1586;
+    const band=async (png)=>{
+      const blur=sigma=>sharp(png).removeAlpha().extractChannel('green')
+        .blur(sigma*scale).raw().toBuffer();
+      const [near,far]=await Promise.all([blur(9),blur(40)]);
+      return i=>near[i]-far[i];
+    };
+    // The tonal reference above is the original photograph. The supplied
+    // two-hemisphere sculpture has a different arrangement of sulci.
+    // Keep an immutable copy of its pre-fit render outside the web assets.
+    const closed=await crop('assets/plates/whole-brain.webp');
+    const [picture,model]=await Promise.all([band(closed),band(screen)]);
+    let aa=0,ab=0,bb=0;
+    for(let y=150;y<570;y+=3) for(let x=520;x<1140;x+=3) {
+      const col=Math.round(box.x+x*scale-clip.x), row=Math.round(box.y+y*scale-clip.y);
+      assert.ok(col>=0 && row>=0 && col<clip.width && row<clip.height,'Crop missed the central bank');
+      const i=row*clip.width+col;
+      const a=picture(i), b=model(i);
+      aa+=a*a;
+      ab+=a*b;
+      bb+=b*b;
+    }
+    const similarity=ab/Math.sqrt(aa*bb);
+    t.diagnostic('Central groove similarity '+similarity.toFixed(3));
+    assert.ok(similarity>.88,'The folds moved away from the two-hemisphere model');
+  }
 }
 const gray = png => sharp(png).greyscale().resize(180).raw().toBuffer();
 function difference(a,b) {
@@ -181,12 +253,18 @@ for (const [label,config,clip] of [
     assert.equal(await p.locator('.masthead').evaluate(el=>getComputedStyle(el).opacity),'1');
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
     const final=await brain();
+    assert.equal(await p.locator('.sculpture img').count(),0,'A still was mounted over WebGL');
+    const posters = await p.evaluate(()=>performance.getEntriesByType('resource')
+      .filter(r=>/\/art\/(audiosweep(-small)?|attention|music|paper|brain(-small)?)\.webp/.test(r.name))
+      .map(r=>r.name));
+    assert.deepEqual(posters,[],'The live sculpture downloaded a full-brain image');
     assert.ok(difference(folding,await gray(await frame()))>10,'No transition to bound paper');
     // A bookmarked URL creates the original steady-state renderer directly.
     await p.goto(base+'/?subject=audiosweep');
     assert.equal(await phase(),null);
     await firstDraw(p);
     const direct=await brain();
+    await comparePaper(t,label,direct,clip,await p.locator('.sculpture').boundingBox());
     const bound=await stock(direct);
     for (const sample of [first,airborne]) {
       const loose=await stock(sample);
@@ -254,7 +332,7 @@ test('an active flight survives rotation and yields to touch, scroll or a lost c
   await p.reload();
   await firstDraw(p);
   assert.equal(await phase(),'flying');
-  await p.locator('canvas').evaluate(el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+  await p.locator('.sculpture canvas').evaluate(el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
   await visible(p,'[data-renderer=still] picture');
   assert.equal(await phase(),null);
   await selected(p,'audiosweep');
@@ -274,6 +352,41 @@ test('the resting brain leaves room for all three links at short screen heights'
     assert.ok(bounds.header<=bounds.crown,width+'px clips the crown behind the name');
     assert.ok(bounds.paper<=bounds.top,width+'px overlaps the subject index');
   }
+});
+
+test('a slow first draw leaves the moving tip in charge and never starts a late flight', async t=>{
+  const p=await tab(t,'/',motion,chrome,async page=>{
+    await pauseEntry(page);
+    await page.addInitScript(()=>{
+      const gl=WebGL2RenderingContext.prototype;
+      const check=gl.clientWaitSync;
+      window.holdFrame=true;
+      window.pendingDraws=0;
+      gl.clientWaitSync=function(...args) {
+        if (window.holdFrame) {
+          window.pendingDraws++;
+          return this.TIMEOUT_EXPIRED;
+        }
+        return check.apply(this,args);
+      };
+    });
+  });
+  for (let i=0;i<140 && !(await p.evaluate(()=>window.pendingDraws));i++) {
+    await p.clock.runFor(10);
+    await p.waitForTimeout(90);
+  }
+  assert.ok(await p.evaluate(()=>window.pendingDraws>0),'No fence before handoff');
+  assert.equal(await attr(p,'html','data-assembly'),'waiting');
+  await visible(p,'.arrival-tip');
+  assert.equal(await p.locator('.sculpture canvas').isVisible(),false);
+  await p.clock.runFor(3500);
+  assert.equal(await attr(p,'html','data-assembly'),null);
+  await visible(p,'[data-renderer=still] picture');
+  assert.equal(await p.locator('.introduction').evaluate(el=>getComputedStyle(el).opacity),'1');
+  await p.evaluate(()=>{window.holdFrame=false;});
+  await firstDraw(p);
+  assert.equal(await attr(p,'html','data-assembly'),null);
+  assert.equal(await p.locator('.sculpture picture').count(),0);
 });
 
 test('a slow geometry fetch keeps navigation available and yields to the still',async t=>{
@@ -341,10 +454,31 @@ test('paper assembly, stationary hover, parallax, release, scroll, idle, motion 
   assert.ok(await p.locator('.sculpture canvas').isHidden());
   await p.emulateMedia({reducedMotion:'no-preference'});
   await visible(p,'[data-renderer=three] canvas');
-  await p.locator('canvas').evaluate(el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+  await p.locator('.sculpture canvas').evaluate(el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
   await visible(p,'[data-renderer=still] picture');
   await p.locator('[data-id=attention] .subject-name').click();
   assert.equal(await attr(p,'.sculpture img','src'),'/art/attention.webp');
+});
+
+test('phone cut edges request smoothing within the device budget', async t=>{
+  for (const [cores,memory,expected] of [[8,8,true],[8,2,false],[2,8,false]]) {
+    const p=await tab(t,'/?subject=audiosweep',{...phone,...motion},chrome,async page=>{
+      await page.addInitScript(([cores,memory])=>{
+        Object.defineProperty(navigator,'deviceMemory',{value:memory});
+        Object.defineProperty(navigator,'hardwareConcurrency',{value:cores});
+        const original=HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext=function(type,options) {
+          if (type==='webgl2' && this.closest('.sculpture') && options) {
+            window.requestedSmoothing=options.antialias;
+          }
+          return original.call(this,type,options);
+        };
+      },[cores,memory]);
+    });
+    await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+    assert.equal(await p.evaluate(()=>window.requestedSmoothing),expected);
+    await p.close();
+  }
 });
 
 test('no WebGL keeps all three subjects and avoids the 3D chunks', async t => {
@@ -519,6 +653,65 @@ test('returning via the name respects input and motion preferences', async t=>{
   assert.deepEqual(await js3d(p),[]);
 });
 
+// Advance the browser clock between actual GPU draws. A framebuffer
+// readback on a busy machine can outlast the phase we want to inspect.
+async function sampleUnfold(p) {
+  await visible(p,'[data-unfolding=paper] .unfolding');
+  for (let i=0;i<43;i++) await p.clock.fastForward(50);
+  await p.clock.resume();
+}
+
+test('stalled frames retain the paper, colour change and full-resolution print', async t=>{
+  const p=await tab(t,'/?subject=attention',motion,chrome,async page=>{
+    await watchTurn(page);
+    await page.clock.install();
+  });
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()) + 500));
+  await p.locator('[data-id=attention] .subject-link').press('Enter');
+  await p.waitForURL('**/archive/visual-attention/');
+  await visible(p,'[data-unfolding=paper] .unfolding');
+  // Each wake is later than the whole fade. Jump straight to that
+  // tick so intermediate paints cannot sneak in between these samples.
+  for (let i=0;i<13;i++) await p.clock.fastForward(680);
+  const report=await p.evaluate(()=>window.paperReport);
+  assert.ok(report.minPixels<report.firstPixels,'Render cost did not adapt to stalled frames');
+  assert.ok(report.stages.includes('done'),'A stalled turn kept the article covered');
+  await p.clock.resume();
+  await checkTurn(p);
+});
+
+test('a slow document swap preserves the print and rejects a mismatched source', async t=>{
+  for (const delayed of [true,false]) {
+    const p=await tab(t,'/?subject=music',motion,chrome,async page=>{
+      await watchTurn(page);
+      if (delayed) await page.clock.install();
+      await page.addInitScript(delayed=>{
+        const save=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(key,value) {
+          if (key==='paper-arrival') {
+            const request=JSON.parse(value);
+            // Change only the measurement's age or source. Both tabs
+            // still use a real cross-document navigation and renderer.
+            if (delayed) request.at-=16000;
+            else request.from='different-entry';
+            value=JSON.stringify(request);
+          }
+          return save.call(this,key,value);
+        };
+      },delayed);
+    });
+    await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+    if (delayed) await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()) + 500));
+    await p.locator('[data-id=music] .subject-link').press('Enter');
+    await p.waitForURL('**/archive/brain-dj/');
+    if (delayed) await sampleUnfold(p);
+    await p.waitForFunction(()=>window.paperReport?.native);
+    await checkTurn(p,delayed);
+    if (!delayed) assert.deepEqual(await js3d(p),[]);
+  }
+});
+
 test('a bookmark works with blocked session storage and no extra renderer', async t=>{
   const p=await tab(t,'/?subject=music',motion,chrome,async page=>{
     await page.addInitScript(()=>{
@@ -538,16 +731,21 @@ test('a bookmark works with blocked session storage and no extra renderer', asyn
 });
 
 test('a phone tap turns pages then releases them, and vertical touch still scrolls', async t => {
-  const p = await tab(t,'/',{...phone,...motion},chrome,watchGL);
+  const p = await tab(t,'/',{...phone,...motion},chrome,async page=>{
+    await watchGL(page);
+    await page.clock.install();
+  });
   await p.locator('[data-renderer=three] canvas').waitFor({timeout:20000});
   await p.waitForFunction(()=>!document.documentElement.hasAttribute('data-assembly'));
   assert.ok(await draws(p)>3);
   await rest(p);
   const clip={x:40,y:265,width:340,height:310};
+  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()) + 500));
   const still = await p.screenshot({clip});
   await p.touchscreen.tap(201,380);
-  await p.waitForTimeout(450);
+  for (let i=0;i<9;i++) await p.clock.fastForward(50);
   assert.ok(!(await p.screenshot({clip})).equals(still));
+  await p.clock.resume();
   await rest(p);
   assert.ok((await p.screenshot({clip})).equals(still));
   await swipe(p,[197,568],[196,296]);
@@ -603,10 +801,7 @@ test('the four-frame portrait tablet print settles on the interactive page', asy
   await p.waitForURL('**/archive/visual-attention/');
   await visible(p,'[data-unfolding=paper] .unfolding');
   await p.evaluate(()=>window.dispatchEvent(new Event('resize')));
-  // Reading a high-DPI tablet framebuffer can consume the entire color
-  // change on a software renderer. Sample the turn in 50 ms intervals.
-  for (let i=0;i<43;i++) await p.clock.fastForward(50);
-  await p.clock.resume();
+  await sampleUnfold(p);
   await checkTurn(p);
 });
 
@@ -685,30 +880,31 @@ test('phone navigation, menu dismissal, footnote and chapter links',async t=>{
   assert.equal(await p.locator('.menu[open]').count(),0);
 });
 
-test('library views, back and forward, spine, real cover and linked coursework', async t=>{
+test('the plain library has every book, both views, back and forward and linked coursework', async t=>{
   const p=await tab(t,'/#library');
-  await p.locator('#show-spines').press('Enter');
-  await visible(p,'.spines');
-  const shelf=p.locator('.pull');
-  await shelf.first().press('End');
-  assert.ok(await shelf.last().evaluate(el=>el===document.activeElement));
-  const books=await shelf.evaluateAll(links=>links.map(a=>a.href).sort());
-  await p.locator('[data-view=timeline]').click();
-  const timeline=await p.locator('#books-timeline li').evaluateAll(items=>items.map(li=>({
-    href:li.querySelector('a').href, month:li.querySelector('time').dateTime,
-  })));
-  const dates=timeline.map(event=>event.month);
-  assert.deepEqual(dates,[...dates].sort().reverse());
-  assert.deepEqual([...new Set(timeline.map(event=>event.href))].sort(),books);
-  assert.ok(timeline.some(event=>event.href.endsWith('/when-breath-becomes-air/') && event.month==='2026-12'));
-  await p.locator('[data-view=list]').click();
-  await visible(p,'#books-list');
+  // Without motion the nightstand is a photograph and a link.
+  await p.locator('.night-still img').evaluate(img=>img.decode());
+  assert.deepEqual(await js3d(p),[]);
+  await p.locator('.all-books').click();
+  await p.waitForURL('**/library/');
+  const shown=async sel=>[...new Set(await p.locator(sel).evaluateAll(links=>links.map(a=>a.href)))].sort();
+  const books=await shown('.book-covers a');
+  assert.ok(books.length>=76);
+  assert.ok(await p.locator('[data-show=spines]').isHidden());
+  await p.locator('[data-show=list]').click();
+  await visible(p,'.book-list');
+  assert.ok(await p.locator('.book-covers').isHidden());
+  assert.deepEqual(await shown('.book-line a'),books);
   await p.goBack();
-  await visible(p,'#books-timeline');
+  await visible(p,'.book-covers');
   await p.goForward();
-  await visible(p,'#books-list');
-  const list=p.locator('.book-line a');
-  assert.deepEqual(await list.evaluateAll(links=>links.map(a=>a.href).sort()),books);
+  await visible(p,'.book-list');
+  // The years run from now to the first, after what is being read.
+  const [now,...years]=await p.locator('.book-list h2').allInnerTexts();
+  assert.equal(now,'Reading');
+  assert.deepEqual(years,[...years].sort().reverse());
+  for (const url of books) assert.ok((await p.request.get(url)).ok(),url);
+  assert.deepEqual(await js3d(p),[]);
   await p.locator('.book-line a[href="/library/when-breath-becomes-air/"]').click();
   await p.waitForURL('**/library/when-breath-becomes-air/');
   const cover=await p.locator('.cover img').evaluate(async img=>{
@@ -723,6 +919,145 @@ test('library views, back and forward, spine, real cover and linked coursework',
   await p.waitForURL('**/library/when-breath-becomes-air/');
   await p.goBack();
   await visible(p,'#course-cogs-107b[open]');
+});
+
+const staged={timeout:40000,state:'attached'};
+test('the lamp wakes, books answer the pointer and keys, and the case opens into the library',async t=>{
+  const p=await tab(t,'/#library',motion);
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  await p.locator('[aria-label=Lamp][aria-pressed=true]').waitFor(staged);
+  assert.equal(await p.locator('.library .hits > a[href^="/library/"][aria-label$="Reading now"]').count(),3);
+  const shelf=p.locator('.library [role=group] a');
+  assert.ok(await shelf.count()>=76);
+  // One stop for the keyboard. The arrows move it along and down.
+  assert.equal(await p.locator('.library [role=group] a[tabindex="0"]').count(),1);
+  const first=await shelf.first().boundingBox();
+  await shelf.first().focus();
+  await p.keyboard.press('ArrowDown');
+  const below=await p.evaluate(()=>{
+    const {top,left}=document.activeElement.getBoundingClientRect();
+    return {top,left,stops:document.querySelectorAll('.library [role=group] a[tabindex="0"]').length};
+  });
+  assert.ok(below.top>first.y+first.height && Math.abs(below.left-first.x)<90 && below.stops===1);
+  const y=await p.evaluate(()=>scrollY);
+  await p.locator('.all-books').evaluate(a=>a.click());
+  await p.locator('html[data-opening]').waitFor(staged);
+  await p.waitForURL('**/library/',{timeout:40000});
+  await p.locator('html[data-ready]').waitFor(staged);
+  assert.equal(await attr(p,'html','data-arriving'),null);
+  assert.equal(await attr(p,'html','data-view'),'spines');
+  await p.locator('.library-page .back').click();
+  await p.waitForURL('**/#library',{timeout:40000});
+  await p.waitForFunction(y=>Math.abs(scrollY-y)<3,y);
+  await p.locator('html:not([data-opening]) .library[data-stage=ready]').waitFor(staged);
+});
+
+test('Escape closes the case before the page changes',async t=>{
+  const p=await tab(t,'/#library',motion,chrome,page=>page.clock.install());
+  const run=async until=>{
+    for (let i=0;i<400 && !await p.evaluate(until);i++) {
+      await p.clock.runFor(50);
+      await new Promise(resolve=>setTimeout(resolve,20));
+    }
+    assert.ok(await p.evaluate(until),until);
+  };
+  await run('document.querySelector(".library").dataset.stage==="ready"');
+  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now())+4000));
+  await p.locator('.all-books').evaluate(a=>a.click());
+  await p.clock.runFor(700);
+  assert.equal(await attr(p,'html','data-opening'),'');
+  await p.keyboard.press('Escape');
+  await run('!("opening" in document.documentElement.dataset)');
+  await p.clock.runFor(2500);
+  assert.equal(new URL(p.url()).pathname,'/');
+  assert.equal(await p.locator('.library-door').count(),0);
+});
+
+test('spines, covers and the list share an address, and a book returns to its place',async t=>{
+  const p=await tab(t,'/library/',motion);
+  const ready=()=>p.locator('html[data-ready]').waitFor(staged);
+  await ready();
+  const height=()=>p.evaluate(()=>document.documentElement.scrollHeight);
+  const spines=await height();
+  await p.locator('[data-show=covers]').click();
+  await p.waitForURL('**/library/?view=covers');
+  await p.waitForFunction(h=>document.documentElement.scrollHeight>h*1.5,spines,staged);
+  await p.locator('[data-show=list]').click();
+  await visible(p,'.book-list');
+  await p.goBack();
+  await p.locator('html[data-view=covers]').waitFor(staged);
+  await p.goBack();
+  await p.waitForFunction(h=>document.documentElement.scrollHeight===h,spines,staged);
+  await p.evaluate(()=>scrollTo(0,900));
+  const book=p.locator('.hits a[data-book=deep-work]');
+  await book.hover();
+  const y=await p.evaluate(()=>scrollY);
+  await book.click();
+  await p.waitForURL('**/library/deep-work/');
+  assert.equal(await p.locator('.book-copy h1').innerText(),'Deep Work');
+  await p.locator('.back-shelf').click();
+  await p.waitForURL('**/library/');
+  await ready();
+  assert.ok(Math.abs(await p.evaluate(()=>scrollY)-y)<3,'The shelf lost its place');
+  // An address can point at one book.
+  for (const load of [()=>p.goto(base+'/library/#the-firm'), ()=>p.reload()]) {
+    await load();
+    await ready();
+    await p.waitForFunction(()=>{
+      const {top,bottom}=document.querySelector('.hits a[data-book=the-firm]').getBoundingClientRect();
+      return top>0 && bottom<innerHeight;
+    });
+  }
+});
+
+test('on a phone the first tap brings a book out and the second opens it',async t=>{
+  const p=await tab(t,'/library/',{...phone,...motion});
+  await p.locator('html[data-ready]').waitFor(staged);
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+  // A phone gets the small jackets, and no bed, which it never shows.
+  const files=await p.evaluate(()=>performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname));
+  assert.ok(files.includes('/covers/sheet-small.webp'));
+  assert.ok(!files.includes('/covers/sheet.webp') && !files.includes('/art/bed.bin'));
+  const book=p.locator('.hits a[data-book=homo-deus]');
+  await book.tap();
+  await p.waitForTimeout(400);
+  assert.equal(new URL(p.url()).pathname,'/library/');
+  await book.tap();
+  await p.waitForURL('**/library/homo-deus/');
+});
+
+test('the library follows a change of motion preference without a reload',async t=>{
+  const p=await tab(t,'/library/',motion);
+  await p.locator('html[data-ready]').waitFor(staged);
+  await p.evaluate(()=>{ window.same=true; });
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await visible(p,'.book-covers');
+  assert.ok(await p.locator('.library-page .night-view').isHidden());
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  await visible(p,'.library-page canvas');
+  assert.ok(await p.locator('.book-covers').isHidden());
+  await p.goto(base+'/#library');
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  await p.evaluate(()=>{ window.same=true; });
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await visible(p,'.night-still img');
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  assert.equal(await p.evaluate(()=>window.same),true);
+});
+
+test('no WebGL leaves the photograph, the covers and the list',async t=>{
+  const browser=await launch('--disable-webgl');
+  try {
+    const p=await tab(t,'/#library',motion,browser);
+    await p.locator('.library[data-stage=still]').waitFor({timeout:20000});
+    assert.ok(await p.locator('.night-still img').isVisible());
+    await p.goto(base+'/library/');
+    await visible(p,'.book-covers');
+    assert.ok(await p.locator('[data-show=spines]').isHidden());
+    await p.locator('[data-show=list]').click();
+    await visible(p,'.book-list');
+  } finally { await browser.close(); }
 });
 
 test('curriculum supports search, filters, clearing, publication status and anchors',async t=>{
@@ -878,7 +1213,8 @@ test('contact includes the PDF, responsive cat, email fallback, colophon and ret
 test('no script still exposes the work, book, courses, topics, menu and links',async t=>{
   const p=await tab(t,'/',{ ...phone,javaScriptEnabled:false });
   assert.ok(await p.locator('.sculpture canvas').isHidden());
-  assert.ok(await p.locator('.book-views').isHidden());
+  assert.ok(await p.locator('.night-still img').isVisible());
+  assert.ok(await p.locator('.night-view').isHidden());
   assert.ok(await p.locator('.course:visible').count()>40);
   await p.locator('.menu summary').click();
   await visible(p,'.menu[open] nav');
@@ -892,4 +1228,82 @@ test('no script still exposes the work, book, courses, topics, menu and links',a
   await p.locator('#course-cogs-107b .course-more a').click();
   await p.waitForURL('**/library/when-breath-becomes-air/');
   await visible(p,'.cover img');
+  await p.goto(base+'/library/');
+  assert.ok(await p.locator('.book-covers a:visible').count()>=76);
+  assert.ok(await p.locator('.book-views').isHidden());
+});
+
+// Record the state of the sheet with the time of each change.
+const watchLeaf = page => page.addInitScript(() => {
+  window.leafLog = [];
+  new MutationObserver(list => list.forEach(({target}) => window.leafLog.push([target.dataset.leaf, performance.now()])))
+    .observe(document, {subtree:true, attributes:true, attributeFilter:['data-leaf']});
+});
+const leafStates = p => p.evaluate(() => window.leafLog.map(([state]) => state));
+
+test('the sheets leave once past the threshold, one lands within two seconds and scrolling stays free', async t => {
+  for (const options of [{}, phone]) {
+    const p = await tab(t, '/?subject=audiosweep', {...options, ...motion}, chrome, async page => {
+      await watchGL(page);
+      await watchLeaf(page);
+    });
+    await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+    await p.locator('.turn[data-leaf=waiting]').waitFor({state:'attached'});
+    const size = await p.evaluate(() => [innerWidth, document.documentElement.scrollHeight]);
+    await p.evaluate(() => scrollTo(0, innerHeight * .3));
+    await p.waitForTimeout(400);
+    assert.equal(await attr(p,'.turn','data-leaf'),'waiting','The scroll-driven fan comes first');
+    await p.evaluate(() => scrollTo(0, innerHeight * .5));
+    await p.locator('.turn[data-leaf=falling]').waitFor({state:'attached'});
+    // Native scrolling keeps working and the page keeps its size.
+    const goal = await p.evaluate(() => { scrollTo(0, innerHeight * .62); return innerHeight * .62; });
+    assert.ok(Math.abs(await p.evaluate(() => scrollY) - goal) < 2);
+    assert.deepEqual(await p.evaluate(() => [innerWidth, document.documentElement.scrollHeight]), size);
+    await p.locator('.turn[data-leaf=landed]').waitFor({state:'attached'});
+    const log = await p.evaluate(() => window.leafLog);
+    const time = name => log.find(([state]) => state === name)[1];
+    // A software-rendered frame can straddle the end of the fall.
+    assert.ok(time('landed') - time('falling') < 2000 + 450, 'fall took ' + (time('landed') - time('falling')));
+    await p.waitForFunction(() => !document.querySelector('.falling-leaf,.leaf-shade,[data-cascade]'));
+    assert.equal(await p.locator('.leaf').evaluate(el => getComputedStyle(el).opacity),'1');
+    await rest(p);
+    // Small steps back and forth gather the brain but never replay the fall.
+    for (const y of [.35,.6,.4,.7]) {
+      await p.evaluate(y => scrollTo(0, innerHeight * y), y);
+      await p.waitForTimeout(500);
+    }
+    await p.waitForFunction(() => !document.querySelector('[data-cascade]'));
+    assert.deepEqual(await leafStates(p),['waiting','falling','landed']);
+    await rest(p);
+  }
+});
+
+test('anchors, a restored scroll and still editions show the sheet at rest', async t => {
+  const p = await tab(t, '/?subject=audiosweep', motion, chrome, watchLeaf);
+  await p.locator('.turn[data-leaf=waiting]').waitFor({state:'attached', timeout:22000});
+  await p.evaluate(() => { location.hash = 'archive'; });
+  await p.locator('.turn[data-leaf=landed]').waitFor({state:'attached'});
+  assert.deepEqual(await leafStates(p),['waiting','landed']);
+  assert.equal(await p.locator('.falling-leaf').count(),0);
+  // Tabbing back to a link under the page brings the introduction into view.
+  await p.locator('.index-list a').first().focus();
+  await p.keyboard.press('Shift+Tab');
+  assert.ok(await p.locator('.opening :focus').count());
+  await p.waitForFunction(() => scrollY === 0);
+  await p.evaluate(() => scrollTo(0, innerHeight * 1.05));
+  await p.reload();
+  await p.waitForFunction(() => scrollY > innerHeight);
+  assert.equal(await p.locator('.leaf').evaluate(el => getComputedStyle(el).opacity),'1');
+  for (const options of [{}, {javaScriptEnabled:false}]) {
+    const still = options.javaScriptEnabled === false
+      ? await (await chrome.newContext({...desktop, ...options})).newPage() : await tab(t, '/', options);
+    if (options.javaScriptEnabled === false) { await still.goto(base); t.after(() => still.context().close()); }
+    const leaf = still.locator('.leaf');
+    await leaf.scrollIntoViewIfNeeded();
+    assert.ok(await leaf.isVisible());
+    assert.equal(await leaf.count(),1);
+    assert.match(await leaf.innerText(),/Utak\s*\/\s*Brain/);
+    assert.equal(await still.locator('.turn').getAttribute('data-leaf'),null);
+    assert.equal(await still.locator('.falling-leaf').count(),0);
+  }
 });

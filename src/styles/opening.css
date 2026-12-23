@@ -5,6 +5,14 @@
   height: calc(var(--opening-height) - var(--header));
   --outer: calc(100% + var(--header));
 }
+/* Hold the sculpture in place while the archive slides over it. Native
+   scrolling moves the page. A hero taller than the window scrolls to its
+   last line first. Without scripting everything stays in the normal flow. */
+@media (prefers-reduced-motion: no-preference) {
+  .opening[data-renderer] {
+    position: sticky; top: calc(var(--header) + 100svh - var(--opening-height));
+  }
+}
 
 /* Ordinary returns keep the browser's scroll destination. For a visible
    bookmark, hold just its ink while the surrounding article recedes. */
@@ -36,18 +44,19 @@
   --lens: 1690;
   --unit: min(100vw / var(--lens), 100svh / 1180);
   display: block; pointer-events: none; position: absolute;
-  top: calc(-1 * var(--header)); left: calc(50% + 168 * var(--unit));
-  width: calc(132 * var(--unit)); height: calc(410 * var(--unit));
+  top: calc(-1 * var(--header)); left: calc(50% + 105 * var(--unit));
+  width: calc(172 * var(--unit)); height: calc(410 * var(--unit));
   background: url('./arrival-tip.webp?inline') center/100% 100% no-repeat;
   animation: lead-in 3.6s cubic-bezier(.08,.4,.28,.72) both;
 }
 @media (orientation: portrait) { [data-assembly=waiting] .arrival-tip { --lens: 1160; } }
-@keyframes lead-in { from { transform: translate3d(0,-100%,0); } to { transform: translate3d(0,0,0); } }
+/* Keep even a fractional device pixel of antialiasing above the first frame. */
+@keyframes lead-in { from { transform: translate3d(0,calc(-100% - 2px),0); } to { transform: translate3d(0,0,0); } }
 [data-assembly] .masthead { background: transparent; }
 [data-assembly] :is(.masthead,.introduction,.subjects) { opacity: 0; pointer-events: none; }
 [data-assembly] .sculpture picture { visibility: hidden; }
 [data-assembly] .plate-links a { pointer-events: none; }
-[data-assembly] .sculpture canvas {
+[data-assembly] .sculpture canvas, .opening:is([data-pulling],[data-cascade]) .sculpture canvas {
   left: var(--stage-x); top: var(--stage-y);
   width: var(--stage-w); height: var(--stage-h); max-width: none;
 }
@@ -72,6 +81,22 @@
 }
 .sculpture picture, .sculpture img { display: block; width: 100%; height: 100%; }
 .sculpture canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.opening[data-renderer=three]:not([data-departed]) { touch-action: pan-y pinch-zoom; }
+.opening[data-over-sheet] { cursor: grab; }
+.opening[data-grip] { cursor: grabbing; user-select: none; }
+.opening[data-pulling] { overflow: visible; z-index: 6; }
+.opening[data-cascade] { overflow: visible; }
+/* Pages pass behind the introduction. Print it dark on paper, light on black. */
+.opening[data-cascade] .introduction { mix-blend-mode: difference; }
+body:has(.opening[data-pulling]) { overflow-x: clip; }
+.opening[data-pulling] .sculpture { z-index: 3; }
+.opening[data-pulling] .plate-links a { pointer-events: none; }
+.pull-paper {
+  position: absolute; left: 48%; top: 43%; z-index: 4;
+  transform: translateX(-50%); color: var(--paper); background: #000;
+  font-size: 16px; padding: 12px 18px; pointer-events: none;
+}
+.pull-paper:not(:focus-visible) { clip-path: inset(50%); }
 .subjects {
   display: grid; grid-template-columns: 32.3% 20.6% 18.4% 1fr;
   position: absolute; inset: auto var(--edge) clamp(25px, 2.5vw, 48px);
@@ -120,7 +145,7 @@
   .subjects { grid-template-columns: 28% 25% 18% 1fr; }
 }
 @media (max-width: 760px) {
-  .opening { height: calc(max(100svh, 650px) - var(--header)); min-height: 580px; }
+  .opening { --opening-height: max(100svh, 650px); }
   .introduction { top: 0; }
   .role { font-size: clamp(15px, 3.82vw, 20px); line-height: 1.3; letter-spacing: .01em; }
   .interests { margin-top: clamp(26px, 7.1svh, 82px); font-size: clamp(22px, 6.17vw, 35px); line-height: 1.1; }
@@ -153,7 +178,7 @@
 /* Page centres in the unstretched plate. The renderer reads these same
    percentages so its close crop and the links follow the still image. */
 @media (max-width: 760px) and (aspect-ratio < 2/3) {
-  .sculpture { --music-center: 48.74%; --attention-center: 66.96%; }
+  .sculpture { --music-center: 53%; --attention-center: 73%; }
   .opening[data-subject=music] .sculpture { --center: var(--music-center); }
   .opening[data-subject=attention] .sculpture { --center: var(--attention-center); }
   .opening:is([data-subject=music],[data-subject=attention]) :is(picture,.plate-links) {
@@ -169,7 +194,7 @@
   .interests { font-size: 6.2vw; }
 }
 @media (max-width: 760px) and (max-height: 649px) and (orientation: portrait) {
-  .opening { height: calc(max(100svh, 568px) - var(--header)); min-height: 0; }
+  .opening { --opening-height: max(100svh, 568px); }
   .sculpture { width: min(194vw, max(478px, 84svh)); }
   .subjects { bottom: 15px; }
   .follow { margin-bottom: 14px; }
@@ -178,7 +203,6 @@
 @media (min-width: 620px) and (max-height: 569px) and (min-aspect-ratio: 3/2) {
   .opening {
     --opening-height: max(100svh, 350px);
-    height: calc(var(--opening-height) - var(--header)); min-height: 0;
   }
   .introduction { top: 3%; }
   .role, .follow { font-size: clamp(15px, 1.65vw, 19px); }
@@ -203,30 +227,31 @@
 .plate-links, .plate-links a { position: absolute; inset: 0; }
 .plate-links a { pointer-events: auto; }
 .plate-links a:focus-visible { outline: none; }
-[data-plate=audiosweep] { clip-path: polygon(28% 10%,32.7% 10%,33% 17%,29.6% 29%,27% 42%,26.5% 48%,28% 61%,27.4% 70%,26% 70%,22.3% 48%,23.2% 34%,26.4% 21%); }
-[data-plate=music] { clip-path: polygon(44% 7%,49.5% 6%,51% 17%,49% 31%,48% 45%,43% 49%,44% 26%); }
-[data-plate=attention] { clip-path: polygon(62% 6%,68% 7%,70% 15%,69% 25%,66% 37%,66% 48%,61% 50%,62% 28%); }
-/* Follow the measured orange silhouettes from crown to tip. The open
-   page must also contain its folded target under a stationary pointer. */
+[data-plate=audiosweep] {
+  clip-path: polygon(26% 8%,33.4% 8%,33.4% 17%,30.5% 29%,27.1% 37%,25.7% 46%,
+    26% 57%,24% 57%,22% 46%,22.2% 33%,23.2% 26%,25.5% 17%);
+}
+[data-plate=music] {
+  clip-path: polygon(44% 6%,49.5% 6%,50% 17%,49% 31%,48% 43%,46.5% 57%,43.8% 57%,
+    43% 44%,43.5% 26%);
+}
+[data-plate=attention] {
+  clip-path: polygon(62% 6%,68% 7%,70% 15%,69% 25%,67% 37%,66% 45%,64.5% 58%,
+    61.8% 58%,61% 45%,62% 28%);
+}
+/* The opening starts at the seam. Include that grip as the
+   free edge turns left for Audiosweep and right for the other two. */
 [data-subject=audiosweep][data-expanded] [data-plate=audiosweep] {
-  clip-path: polygon(26% 8%,37% 8%,38.3% 15%,34.5% 25%,31.5% 38%,30% 46%,28.5% 54%,
-    28.7% 62%,28% 71%,25.5% 71%,24% 61%,21.8% 53%,18.6% 47%,18.5% 37%,20.6% 32%,
-    20.1% 27%,23% 18%,22.2% 12%);
+  clip-path: polygon(19.6% 7%,33.4% 7%,33.4% 17%,30.5% 29%,27.1% 37%,25.7% 46%,
+    26.2% 58%,28% 70%,25% 70%,23.8% 58%,21% 49%,14.1% 37%,14% 24%,16.8% 16%);
 }
 [data-subject=music] [data-plate=music] {
-  clip-path: polygon(42% 3.5%,52% 1%,56.7% 3%,57.5% 25%,54% 37%,51.5% 46%,48% 58%,
-    46.9% 67%,44.7% 67%,43.4% 52%,42.5% 49%,42.5% 33%,40.2% 22%,40.5% 10%);
+  clip-path: polygon(46% 0,52% 0,61% 4%,61% 30%,58% 38%,52.5% 44%,48.5% 49%,
+    46.5% 53%,46% 65%,43.6% 65%,43% 46%,43.5% 22%,43.5% 6%);
 }
 [data-subject=attention] [data-plate=attention] {
-  clip-path: polygon(61.5% 4.5%,70% 1%,75% 2%,77.9% 5%,79% 21%,78.4% 29%,75% 37%,
-    72.3% 49%,67.4% 59%,65.5% 65%,65.1% 72.6%,62.8% 72.6%,62.2% 59%,
-    60.5% 50%,60.6% 36%,60% 19%);
-}
-[data-subject=music] [data-plate=attention] {
-  clip-path: polygon(64% 7%,72% 8%,74% 21%,72% 36%,70% 47%,63% 46%,64% 29%);
-}
-[data-subject=attention] [data-plate=music] {
-  clip-path: polygon(42% 6%,49% 6%,49.5% 25%,48% 45%,43% 43%,42% 25%);
+  clip-path: polygon(62% 6%,68% 3.5%,74% 4%,81.4% 8%,81% 34%,78% 41%,
+    73.5% 47%,69% 52.5%,65.5% 57%,63.6% 66%,61.6% 66%,61.8% 56%,63% 48%,61% 40%,62% 27%);
 }
 .opening[data-departed] .plate-links { display:none; }
 /* Keep type out of the camera move into the sculpture. */

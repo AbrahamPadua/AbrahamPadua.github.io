@@ -42,7 +42,8 @@ try {
   let original = await settled('arrival');
   const issues=[];
   const fanShift = {audiosweep:0,music:44,attention:63}[subject];
-  const positions=[['fan',1200+fanShift,712],['above',1180+fanShift,532],['stem',915,816],['fold',582,383]];
+  // Centre the fourth press between the two bright edges of the new bank.
+  const positions=[['fan',1200+fanShift,707],['above',1200+fanShift,515],['stem',915,816],['fold',569,383]];
   // Two close presses on opposite sides of the overhanging fold. Its
   // neighboring stack is inside the brush radius but must stay still.
   // Retest the inner fan after Music opens and the fan moves sideways.
@@ -68,8 +69,8 @@ try {
     await page.screenshot({path:folder+tag+'-'+name+'-off.png',clip});
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:cx,y:cy}]});
     await page.waitForTimeout(840);
-    await page.screenshot({path:folder+tag+'-'+name+'-on.png',clip});
     const now=await settled(name+' press');
+    await page.screenshot({path:folder+tag+'-'+name+'-on.png',clip});
     let peak=0, changed=0, far=0, distance=0, near=0, leaked=0;
     for(let i=0;i<now.length;i++){
       const diff=Math.abs(now[i]-original[i]);

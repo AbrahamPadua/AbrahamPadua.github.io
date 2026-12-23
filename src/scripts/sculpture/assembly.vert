@@ -1,65 +1,50 @@
-// One row per physical cut. Matrices transform the original bound points
-// in 3D. The front, side and folded tip share one pose and one bend.
-uniform float uSegments;
 #ifdef ASSEMBLY
-attribute float piece;
 uniform sampler2D uSheets;
 uniform vec4 uStage;
 uniform vec4 uLanding;
 varying float vFlight;
-#endif
 
-// A cut through a triangle has the same barycentric displacement as that
-// triangle. Interpolate the two edges and two rows of the original binding.
-vec3 attachment(float i, float t, float s) {
-  float row=min(floor(t*uSegments),uSegments-1.);
-  float v=t*uSegments-row;
-  float u=2.*(s+1.);
-  float next=isOpenSeam(i+1.)?i:i+1.;
-  float loose=mod(i+1.,18.)<.5 ? smoothstep(.0,.24,uScroll) : 0.;
-  float a=row/uSegments, b=(row+1.)/uSegments;
-  vec3 top=movePage(i,a), bottom=movePage(next,b);
-  vec3 other=v>u ? movePage(i,b) : movePage(next,a);
-  vec3 at=top*(1.-max(u,v))+bottom*min(u,v)+other*abs(u-v);
-  if (loose>0.) at=mix(at,mix(top,movePage(i,b),v),loose);
-  return at;
-}
-
-#ifdef ASSEMBLY
-vec4 assemble(vec3 bound, vec4 sheet, inout vec3 world) {
+vec4 assemble(vec3 bound, vec4 sheet, inout vec3 world, inout vec4 hull, inout float loose) {
   int id=int(piece);
   vec4 body=texelFetch(uSheets,ivec2(4,id),0);
   vec4 state=texelFetch(uSheets,ivec2(5,id),0);
   float f=state.x, free=state.y;
-  float t=sheet.y, s=sheet.z;
   vFlight=f;
   if (f>0.) {
     mat4 pose=mat4(texelFetch(uSheets,ivec2(0,id),0),texelFetch(uSheets,ivec2(1,id),0),
                    texelFetch(uSheets,ivec2(2,id),0),texelFetch(uSheets,ivec2(3,id),0));
-    vec3 paper=bound;
-    vec2 delta=(paper.xy-body.xy)/body.z;
-    float along=mix(delta.y,delta.x,state.w);
-    float angle=along*4.6+body.w+f*5.7;
-    float flex=min(body.z*.058,26.)*state.z;
-    // The fine cuts in the cerebellar fan turn across the grain.
-    paper.xy+=mix(vec2(1.,.12),vec2(.12,1.),state.w)*flex*sin(angle);
-    paper.z+=flex*(1.6*cos(angle*.8)+.75*sin(6.28*along));
-    if (sheet.w<-.5) {
-      float width=-sheet.w-1.;
-      // The air bends the unsupported back while the cut stays visible.
-      float curl=sin(width*3.14159265);
-      vec2 across=mix(vec2(1.,0.),vec2(0.,1.),state.w);
-      vec2 drift=across*(6.*curl+width*9.*cos(angle*.77));
-      vec2 flatten=delta*body.z*mix(vec2(.29,.093),vec2(.08,.35),state.w);
-      float taper=smoothstep(0.,.44,1.-4.*along*along);
-      paper.xy+=free*taper*(drift-width*flatten);
-      paper.z+=curl*flex*.46*taper;
+    bool fan=state.w<0.;
+    bool orange=sheet.w>.5 && sheet.x==uChapters.x;
+    float phase=body.w;
+    float gust=phase+7.5*f;
+    float swing=sin(gust);
+    float clear=smoothstep(.0,.49,f);
+    vec2 size=vec2(abs(state.w),body.z);
+    // The banks enter edge first and flex in a passing breeze. A
+    // shorter gust catches the opposite corner on the approach.
+    vec4 curve=vec4(.43*cos(gust*.66),.17*sin(gust*.96),
+                    -1.38+1.03*swing,1.76*cos(gust+.57));
+    float wind=(.57+.35*cos(phase*.58)+.23*swing)*free;
+    float angle=fan ? -1.34+wind : -1.766-wind;
+    float across=1.18*sin(gust+.86)*free;
+    vec3 normal;
+    if(orange) {
+      // The leading tip is already moving when the renderer starts.
+      // Peel the trailing corners apart as they clear the top edge.
+      clear=smoothstep(.015,.42,f)*(1.-smoothstep(.5,.985,f));
+      angle=-.46-.37*cos(5.2*f);
+      across=-1.27;
+      curve=vec4(.34,-.15,-1.6,1.35);
+      // Both sides are exposed to the key light from the first frame.
+      // The trailing corner has no neighbours casting a binding shadow
+      // until the paper is almost seated.
+      loose=max(clear,smoothstep(.18,.5,f));
     }
-    if (sheet.w>.5 && sheet.x!=uChapters.x) {
-      // Only the edges of the other two folded inserts are exposed.
-      paper.z-=s*free*243.;
-      paper.x+=s*free*(13.+11.*cos(4.*t));
-    }
+    vec3 leaf=flexPaper(cutUV,size,curve,vec2(angle,across),normal);
+    if(fan) { leaf.xy=vec2(-leaf.y,leaf.x); normal.xy=vec2(-normal.y,normal.x); }
+    vec3 paper=mix(bound,vec3(body.xy,orange?374.:131.)+leaf,clear);
+    hull.xyz=mix(hull.xyz,mat3(modelMatrix)*mat3(pose)*normal,clear);
+    if(sheet.w>.5 && !orange) loose=clear;
     world=(modelMatrix*pose*vec4(paper,1.)).xyz;
   }
   vec2 xy=world.xy*vec2(1.,-1.);
@@ -69,7 +54,9 @@ vec4 assemble(vec3 bound, vec4 sheet, inout vec3 world) {
   // projection becomes the orthographic one used by the resting camera.
   const float focalLength=31928.;
   const float cameraZ=35360.;
-  vec2 start=uStage.xy*.5+focus*uStage.z*(1.+.41*close)*focalLength/(cameraZ-world.z*state.y);
+  float nearLens=focalLength/(cameraZ-world.z*state.y);
+  float path=mix(nearLens, .904/(1.-world.z/11200.),smoothstep(.0,2600.,-world.z));
+  vec2 start=uStage.xy*.5+focus*uStage.z*(1.+.41*close)*path;
   vec2 rest=uLanding.xy+(.5+xy/vec2(1586.,992.))*uLanding.zw;
   float portrait=1.-smoothstep(.62,1.25,uStage.x/uStage.y);
   float approach=smoothstep(mix(.12,.29,portrait),.985,uStage.w);

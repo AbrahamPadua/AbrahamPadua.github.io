@@ -1,13 +1,21 @@
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat } from 'three';
-import { bookmarks, count } from './geometry';
+import { bookmarks, count } from './geometry.ts';
+import { turns } from './insert.ts';
 
 const rows = 97;
 const columns = count + 1;
-const spans = [51,219,249];
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+
+// Pressure is concentrated near the selected cut. It dies out as the
+// fore-edges meet the crown and the lower binding. There is no lateral
+// translation of the far bank.
+function pressure(t: number, layer: number) {
+  const fall = 1 - smooth(0.23, 0.85, t);
+  return (0.92 + 0.08 * Math.cos(10 * t + layer)) * fall;
+}
 
 // A bookmark opens along a measured binding, not along a screen column.
 // Both the CPU picker and the vertex shaders read the same displacements.
@@ -16,27 +24,24 @@ export function makeSpreads() {
   const values = new Float32Array(columns * rows * bookmarks.length * 4);
   for (const [layer, mark] of bookmarks.entries()) {
     for (let i=0; i<columns; i++) {
-      const side = +(i >= mark);
-      const distance = Math.abs(i - mark + .5) - .5;
-      const edge = 1 - smooth(0,9,distance);
-      for (let row=0; row<rows; row++) {
+      const under = turns[layer] < 0 ? i < mark : i >= mark;
+      const distance = Math.abs(i - mark + 0.5) - 0.5;
+      const contact = Math.exp(-distance * 0.108) * (1 - smooth(16, 32, distance));
+      for (let row = 0; row < rows; row++) {
         const t = row / (rows - 1);
-        let pull, bend;
-        if (layer===0) {
-          bend = (1-smooth(.66,.99,t)) * (.92+.14*Math.sin(13.2*t+.7)+.13*Math.sin(34*t));
-          pull = (side-.5) * Math.exp(-distance*.034);
-        } else {
-          bend = (1-smooth(.16,.86,t)) * (.94+.095*Math.sin(t*17-2)+.023*Math.sin(t*49));
-          const curved = .13+.87*Math.exp(-distance*.035);
-          pull = (side-.24)*curved + side*curved*(.021*Math.sin(23*t)+.12*Math.sin(6*t)*t);
-          if (side) bend += (.72-bend)*smooth(8,36,distance);
-        }
-        const movement = spans[layer] * bend;
-        const index = 4*((layer*rows+row)*columns+i);
-        values[index] = movement*pull;
-        values[index+1] = movement*(side*.045-edge*(layer===1 ? .082 : .01));
-        values[index+2] = movement*edge*.135;
-        values[index+3] = layer===0 ? 2.65*(1-smooth(.25,.9,t)) : 0;
+        const bend = pressure(t, layer) * contact;
+        const index = 4 * ((layer * rows + row) * columns + i);
+        const load = (layer === 0 ? 11 : 30) * bend;
+        // The turned sheet presses the near bank aside and back. The
+        // first pages behind it follow the pull and overhang the gutter.
+        // The pages lean to the right, so only a pull that way can take them
+        // along. Behind Audiosweep they would close on the sheet instead.
+        const rim =
+          under || layer === 0 ? 0 : Math.exp(-distance * 0.53) * (0.9 + 0.1 * Math.sin(12 * t));
+        values[index] = turns[layer] * (under ? 1 : layer === 0 ? 0.1 : 0.42 + 0.25 * rim) * load;
+        values[index + 1] = (-0.25 + 0.29 * rim) * load;
+        values[index + 2] = (under ? -0.87 : -0.09 + 0.915 * rim) * load;
+        values[index + 3] = layer === 0 ? 1.65 : 0;
       }
     }
   }

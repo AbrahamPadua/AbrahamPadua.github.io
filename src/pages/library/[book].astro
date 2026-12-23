@@ -1,30 +1,35 @@
 ---
-import { books, latest, type Book as Record } from '../../content/books';
+import { books, latest, type Book } from '../../content/books';
+import { covers } from '../../content/covers';
 import { monthName } from '../../content/current';
 import Page from '../../layouts/Page.astro';
-import Book from '../../components/Book.astro';
+import Jacket from '../../components/Jacket.astro';
 import Arrow from '../../components/Arrow.astro';
 import '../../styles/books.css';
 export function getStaticPaths() {
   return books.map(book => ({ params: { book: book.slug }, props: { book } }));
 }
-interface Props { book: Record }
+interface Props { book: Book }
 const { book } = Astro.props;
-const { title, author, publisher, subject, links, notes } = book;
-const { status, month, format } = latest(book);
+const { title, author, links, notes, events, slug } = book;
+const { status, month } = latest(book);
+const { width, height } = covers[slug] ?? { width: 328, height: 500 };
 ---
-<Page title={title} description={`${title} by ${author}. ${status} · ${monthName(month)}. Abraham Padua’s library.`}>
+<Page title={title} description={`${title} by ${author}. ${status} ${monthName(month)}. Abraham Padua’s library.`}>
   <article class="book-detail">
-    <div class="jacket"><Book book={book} eager /></div>
+    <div class="jacket">
+      <div class="bound" style={`--proportion:${width / height};--natural:${height};--name:book-${slug}`}>
+        <div class="cover"><Jacket book={book} eager /></div>
+      </div>
+    </div>
     <div class="book-copy">
-      <a href="/#library" class="back-shelf"><Arrow direction="back" /> Library</a>
+      <a href={'/library/#' + slug} class="back-shelf"><Arrow direction="back" /> Library</a>
       <h1>{title}</h1>
       <p class="writer">{author}</p>
       <dl>
-        <div><dt>Status</dt><dd>{[status,format].filter(Boolean).join(' · ')}</dd></div>
-        <div><dt>As of</dt><dd><time datetime={month}>{monthName(month)}</time></dd></div>
-        <div><dt>Subject</dt><dd>{subject}</dd></div>
-        <div><dt>Cover</dt><dd><a href={publisher.url}>{publisher.name}&nbsp;<Arrow /></a></dd></div>
+        {events.toReversed().map(event =>
+          <div><dt>{event.status}</dt><dd><time datetime={event.month}>{monthName(event.month)}</time></dd></div>
+        )}
       </dl>
       {notes?.length && <section><h2>My notes</h2>{notes.map(note => <p>{note}</p>)}</section>}
       {links?.length && <nav aria-label="Related entries">
@@ -33,3 +38,7 @@ const { status, month, format } = latest(book);
     </div>
   </article>
 </Page>
+<script>
+  import { returnTo } from '../../scripts/library/history';
+  returnTo(document.querySelector('.back-shelf')!, '/library/');
+</script>

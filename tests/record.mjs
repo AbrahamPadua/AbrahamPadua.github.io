@@ -11,10 +11,19 @@ const detail = process.argv.includes('--detail');
 const phone = process.argv.includes('--phone');
 const arrival = process.argv.includes('--arrival');
 const returning = process.argv.includes('--return');
+const pulling = process.argv.includes('--pull');
+const selected = process.argv.find(arg=>arg.startsWith('--bookmark='))?.split('=')[1];
+const sheets = {
+  audiosweep:[418,343,'honors-thesis'],
+  music:[731,260,'brain-dj'],
+  attention:[1048,282,'visual-attention'],
+};
+if (selected && !sheets[selected]) throw Error('Unknown bookmark');
 const fps = 30;
 const [width,height] = phone ? [390,844] : detail ? [1586,992] : [1440,900];
 const clip = detail ? {x:688,y:368,width:720,height:480} : undefined;
-const name = returning ? 'paper-return' : arrival ? (phone ? 'paper-assembly-phone' : 'paper-assembly') :
+const name = selected ? 'paper-'+selected : pulling ? 'paper-pull' :
+  returning ? 'paper-return' : arrival ? (phone ? 'paper-assembly-phone' : 'paper-assembly') :
   phone ? 'paper-phone' : detail ? 'paper-detail' : 'paper-motion';
 const review = '.impeccable/review/';
 await mkdir(review,{recursive:true});
@@ -82,7 +91,14 @@ try {
   }
   // Cross the margins, settle into the fan, leave two previews on plain
   // paper, then follow the contact print and drag the lower film into sync.
-  const sequence = detail ? [
+  const sequence = pulling ? [
+    [0,1350,510],[.42,801,385],[.57,801,385],[1.03,1150,328],
+    [1.28,1172,369],[1.63,1146,404],[1.76,1146,404],
+    [2.4,1077,626],[2.66,1077,626],[3.07,1198,747],
+    [3.24,1227,735],[3.46,1227,735],[4.16,980,263],
+    [4.98,1011,263],[5.45,758,383],[5.83,713,356],
+    [6.1,713,356],[6.86,607,548],[7.46,607,548],
+  ] : detail ? [
     [0.28,1414,734],[1.25,1186,685],[2.5,1170,590],[3.65,1202,672],
     [4.14,1200,674],[5.22,1088,521],[6.23,1132,516],[7.17,971,719],
     [8.33,929,721],[9.06,878,853],
@@ -111,7 +127,30 @@ try {
     '-c:v','libx264','-threads','3','-preset','medium','-crf','16','-movflags','+faststart',review+name+'.mp4'],
     {stdio:['pipe','ignore','inherit'], windowsHide:true});
   const done = once(encoder,'exit');
-  const frames = Number(process.argv.slice(2).find(arg=>/^\d+$/.test(arg)) || (returning ? 3 : arrival ? 4 : phone ? 7 : detail ? 10 : 22)*fps);
+  const duration=selected ? 4.1 : pulling ? 7.45 : returning ? 3 : arrival ? 4 : phone ? 7 : detail ? 10 : 22;
+  const frames = Number(process.argv.slice(2).find(arg=>/^\d+$/.test(arg)) || Math.round(duration*fps));
+  const plate = selected && await page.locator('.sculpture').boundingBox();
+  async function bookmark(i) {
+    const [u,v,slug]=sheets[selected];
+    if (i===4) await page.mouse.move(plate.x+plate.width*u/1586,plate.y+plate.height*v/992);
+    if (i!==32) return;
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForURL('**/archive/'+slug+'/');
+    await page.evaluate(()=>document.fonts.ready);
+    await page.locator('[data-unfolding=paper]').waitFor({timeout:15000});
+  }
+  async function pull(i) {
+    const pos=position(i/fps);
+    if(pos) await page.mouse.move(...pos);
+    if([17,80,149].includes(i)) await page.mouse.down();
+    if([49,98,180].includes(i)) {
+      const id=await page.locator('.opening').getAttribute('data-pulling');
+      if(!id || (i===180 && id!=='183')) throw Error('Unexpected grab on frame '+i+': '+id);
+      console.log('Lifted leaf',id);
+      await page.mouse.up();
+    }
+  }
   const click = (phone ? 2 : 17)*fps, drag = click + Math.round(2.3*fps);
   async function interact(i) {
     const time=i/fps, mouse=!phone && position(time);
@@ -163,10 +202,12 @@ try {
       }, (i-returnAt)*1000/fps);
       if (i===foldAt) await page.locator('[data-refolding=paper]').waitFor();
     }
-    if (!arrival && !returning) await interact(i);
+    if (pulling) await pull(i);
+    else if (selected) await bookmark(i);
+    else if (!arrival && !returning) await interact(i);
     const tick = returning ? i-foldAt : arrival ? i-leadFrames.length : i+1;
     if (tick>0) await page.clock.runFor(Math.round(1000*tick/fps)-Math.round(1000*(tick-1)/fps));
-    const stem = arrival || returning ? name+'-' : phone ? 'phone-' : detail ? 'detail-' : 'frame-';
+    const stem = arrival || returning || pulling || selected ? name+'-' : phone ? 'phone-' : detail ? 'detail-' : 'frame-';
     const sample=i%15===0 || (!arrival && !detail && i>click && i<drag && i%3===0);
     const still = returning && i<returnAt ? article : leadFrames[i];
     const png = still ?? await page.screenshot({clip,timeout:60000,path:sample ? review+stem+i+'.png' : undefined});

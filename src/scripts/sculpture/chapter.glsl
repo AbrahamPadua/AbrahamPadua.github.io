@@ -10,6 +10,11 @@ bool isOpenSeam(float i) {
       || (i == uChapters.y && uOpen.y > .005)
       || (i == uChapters.z && uOpen.z > .005);
 }
+// The rear is held in the binding. Only the outer part flexes under
+// the pressure from an insert, leaving the surrounding cuts together.
+float bendWeight(float u,float t,float leaf) {
+  return (leaf<-.5 ? smoothstep(.55,1.,t) : 1.) * (1.-smoothstep(.012,.51,u));
+}
 // The columns are the 127 sheet boundaries. Sample each of the three
 // openings along the curve from the crown to the binding.
 uniform sampler2D uSpreads;

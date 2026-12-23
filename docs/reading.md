@@ -1,6 +1,6 @@
 # A private reading timeline
 
-The public [book index](../src/content/books.ts) contains only entries Abraham has reviewed. One book can have multiple dates and formats. The page for [When Breath Becomes Air](https://www.penguinrandomhouse.com/books/258507/when-breath-becomes-air-by-paul-kalanithi/9780812988406/) uses the official US jacket. The jacket identifies the reference edition. Abraham has not specified whether he is reading a print or digital copy.
+The public [book index](../src/content/books.ts) contains only entries Abraham has reviewed. One book can have several dates. The page for [When Breath Becomes Air](https://www.penguinrandomhouse.com/books/258507/when-breath-becomes-air-by-paul-kalanithi/9780812988406/) uses the official US jacket. The jacket identifies the reference edition. Abraham has not specified whether he is reading a print or digital copy.
 
 ## Collect just the reading records
 
@@ -25,7 +25,8 @@ The importer never extracts archive members or contacts a server. It reads known
 
 - Mark books to include. Remove test plays, samples that slipped through, personal documents and any titles you want kept private.
 - Check title, author, edition, first reading, finish dates, rereads, and any gaps. An activity month can support a Reading or Listening event. Only Abraham can confirm a finish or an annotation.
-- Transfer the reviewed entries to `src/content/books.ts`. Keep dates chronological with year or year and month precision. Add the actual edition cover under `public/covers/` and record the width and height. Keep links to the specific edition and hand-picked related courses or projects.
-- The shelf, list, timeline and book pages all read that file. No private export or review draft belongs in Git or in the build.
+- Transfer the reviewed entries to `src/content/books.ts`. A finished book is one line under its year, with a rough page count for the thickness of the spine. A book in progress goes on the nightstand with the month. A reread gets a line in each year. Name a particular edition by ISBN under `details`, along with notes and hand-picked related courses or projects.
+- Run `npm run covers` and check that each jacket is the right edition.
+- The nightstand, bookcase, covers, list and book pages all read that file. No private export or review draft belongs in Git or in the build.
 
 Run `python -B tests/reading_history.py` for the synthetic ZIP, CSV, date and privacy checks.

@@ -11,14 +11,21 @@ import '../styles/opening.css';
     <p class="note" id="aside-text"><span aria-hidden="true">*</span> <em>{person.footnote}</em></p>
   </div>
   <div class="sculpture">
-    <picture>
-      <source media="(max-width:540px) and (max-resolution:1.6dppx)" srcset="/art/audiosweep-small.webp" />
-      <img src="/art/audiosweep.webp" width="1586" height="992" fetchpriority="high" alt="" />
-    </picture>
+    <!-- Keep the photographic fallback inert. A working 3D scene never
+         needs to fetch a picture of the sculpture. -->
+    <template>
+      <picture>
+        <source media="(max-width:540px) and (max-resolution:1.6dppx)" srcset="/art/audiosweep-small.webp" />
+        <img src="/art/audiosweep.webp" width="1586" height="992" alt="" />
+      </picture>
+    </template>
+    <noscript><img src="/art/audiosweep.webp" width="1586" height="992" alt="" /></noscript>
     <canvas hidden aria-hidden="true"></canvas>
+    <button hidden class="pull-paper" type="button" aria-pressed="false" aria-describedby="paper-keys">Pull a sheet</button>
+    <span id="paper-keys" class="sr-only">Use arrow keys to choose another sheet. Escape returns it.</span>
     <div class="plate-links">
       {subjects.map(({id,slug,name,label}) =>
-        <a data-plate={id} tabindex="-1" href={entryPath(slug)} aria-label={name + ' · ' + label}></a>
+        <a draggable="false" data-plate={id} tabindex="-1" href={entryPath(slug)} aria-label={name + ' · ' + label}></a>
       )}
     </div>
   </div>

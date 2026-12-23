@@ -1045,9 +1045,16 @@ test('a book opens its own page, which leads back to its bookcase',async t=>{
   await ready();
   await p.locator('[data-step="1"]').click(slow);
   await inView(p,'a-thousand-brains');
-  await p.locator('.hits a[data-book=a-thousand-brains]').hover(slow);
-  // The hover can scroll the page. A press where the pointer is does not.
+  // Wait for the slide to end, then press by hand. A Playwright click can
+  // scroll the book to the very edge of the window first.
+  const place=await p.waitForFunction(()=>{
+    const {left,top,width,height}=document.querySelector('.hits a[data-book=a-thousand-brains]').getBoundingClientRect();
+    const settled=window.lastLeft===left;
+    window.lastLeft=left;
+    return settled && [left+width/2,top+height/2];
+  },undefined,{...staged,polling:500});
   const y=await p.evaluate(()=>scrollY);
+  await p.mouse.move(...await place.jsonValue());
   await p.mouse.down();
   await p.mouse.up();
   await p.waitForURL('**/library/a-thousand-brains/',staged);

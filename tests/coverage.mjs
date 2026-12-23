@@ -10,6 +10,8 @@ try {
   const width = 1440, height = 900;
   const page = await browser.newPage({viewport: {width, height}});
   await page.addInitScript(() => {
+    // The limits below are for the full mesh with smoothing, which the site skips on few cores.
+    Object.defineProperty(navigator, 'hardwareConcurrency', { value: 8 });
     const gl = WebGL2RenderingContext.prototype;
     const draw = gl.drawElements;
     gl.drawElements = function (...args) {

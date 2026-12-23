@@ -11,6 +11,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "check": "astro check",
+    "library": "npm run covers && npm run build && node scripts/library-stills.mjs",
     "covers": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/covers.mjs",
     "test": "npm run build && npm run test:browser && npm run test:paper && npm run test:audit",
     "test:browser": "node --test tests/browser.mjs",

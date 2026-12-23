@@ -4,11 +4,11 @@
 import { bookPath } from '../../content/books';
 import { capable, cover, createDrive, ease, element, linear, still } from './drive';
 import { returnTo } from './history';
-import { roomHeight, rowScroll } from './layout';
+import { CAT, catSize, roomHeight, rowScroll } from './layout';
 import type { Mover } from './stage';
 
 type View = 'spines' | 'covers' | 'list';
-interface Door { release: () => void }
+interface Door { release: () => void; scroll?: number }
 
 export function setupLibrary(page: HTMLElement) {
   const root = document.documentElement;
@@ -31,14 +31,13 @@ export function setupLibrary(page: HTMLElement) {
     extras(overlay) {
       // The nightstand is out of view here, and so are its links.
       overlay.querySelectorAll(':scope > a').forEach((a) => a.remove());
-      const { gap, rowY } = drive.stage!.plan;
+      const { gap, rowY, inner } = drive.stage!.plan, size = catSize(inner);
       if (!gap) return;
-      leap = cover(element('button', { type: 'button', 'aria-label': 'Make the cat jump' }), [0, 0, 3.2, 1.5]);
+      leap = cover(element('button', { type: 'button', 'aria-label': 'Make the cat jump' }), [0, rowY[gap.row] + size * 0.36, size * CAT.long, size * 0.36]);
       leap.addEventListener('click', jump);
       leap.addEventListener('focus', () => {
         if (leap!.matches(':focus-visible')) reveal(gap.row, true);
       });
-      leap.style.top = -(rowY[gap.row] + 1.5) * 100 + 'px';
       follow();
       overlay.append(leap);
     },
@@ -47,23 +46,20 @@ export function setupLibrary(page: HTMLElement) {
   const reveal = (row: number, smooth: boolean) =>
     scrollTo({ top: rowScroll(drive.lens, drive.stage!.plan, row, top()), behavior: smooth ? 'smooth' : 'instant' });
 
-  /* One year has no list yet. The cat has the shelf to itself. */
+  /* The cat has the emptiest shelf, wherever that is. */
   function follow() {
-    const { gap } = drive.stage!.plan;
-    if (leap && gap) leap.style.left = ((landed ? gap.to : gap.x) - 1.7) * 100 + 'px';
+    const { gap, inner } = drive.stage!.plan;
+    if (leap && gap) leap.style.left = ((landed ? gap.to : gap.x) - catSize(inner) * CAT.long * 0.52) * 100 + 'px';
   }
   async function jump() {
     if (leaping || !drive.stage) return;
     const { state } = drive.stage;
     if (landed) {
       landed = false;
-      state.hop = state.frame = 0;
+      state.hop = 0;
     } else {
       leaping = true;
-      await drive.tween('cat', 1, 760, () => 0, (v) => {
-        state.hop = v;
-        state.frame = Math.min(7, Math.floor(v * 8));
-      }, linear);
+      await drive.tween('cat', 1, 820, () => 0, (v) => { state.hop = v; }, linear);
       leaping = false;
       landed = true;
     }
@@ -154,7 +150,9 @@ export function setupLibrary(page: HTMLElement) {
       state.house = door() ? 1 : 0;
       length();
       const book = named();
+      const at = door()?.scroll;
       if (book && !returning) reveal(book.row, false);
+      else if (at && !returning) scrollTo({ top: at, behavior: 'instant' });
       drive.draw();
       requestAnimationFrame(() => requestAnimationFrame(() => {
         root.dataset.ready = '';

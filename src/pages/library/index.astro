@@ -46,7 +46,7 @@ const anchor = (slug: string) => (seen.has(slug) ? undefined : (seen.add(slug), 
           transition.skipTransition();
         };
         const timeout = setTimeout(release, 4000);
-        window.libraryDoor = { release };
+        window.libraryDoor = { release, scroll: door.scroll };
       }, { once: true });
     })();
   </script>

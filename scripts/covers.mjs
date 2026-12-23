@@ -23,6 +23,17 @@ const get = async url => {
     return response.ok ? response : null;
   } catch { return null; }
 };
+async function blank(data) {
+  // A "cover coming soon" card is nearly all white and has no color. No real jacket here is both.
+  const dots = await sharp(data).removeAlpha().toColorspace('srgb').resize(60, 90, { fit: 'fill' }).raw().toBuffer();
+  let white = 0, color = 0;
+  for (let i = 0; i < dots.length; i += 3) {
+    const dot = dots.subarray(i, i + 3), low = Math.min(...dot), range = Math.max(...dot) - low;
+    if (low > 215 && range < 12) white++;
+    color = Math.max(color, range);
+  }
+  return white > 60 * 90 * .88 && color < 40;
+}
 async function picture(url) {
   // Refuse thumbnails, "no image" cards and anything not shaped like a book.
   const response = await get(url);
@@ -30,11 +41,18 @@ async function picture(url) {
   const data = Buffer.from(await response.arrayBuffer());
   const info = await sharp(data).metadata().catch(() => null);
   const shape = info ? info.width / info.height : 0;
-  return info?.width >= 180 && ((shape > .55 && shape < .86) || (shape > .95 && shape < 1.1)) ? data : null;
+  const book = info?.width >= 180 && ((shape > .55 && shape < .86) || (shape > .95 && shape < 1.1));
+  return book && !await blank(data) ? data : null;
 }
 async function find(book) {
   const library = 'https://covers.openlibrary.org/b/';
   if (book.isbn) {
+    // Make sure the number belongs to this book before taking its jacket.
+    const edition = await (await get('https://openlibrary.org/isbn/' + book.isbn + '.json'))?.json();
+    if (edition?.title && share(book.title, edition.title + ' ' + (edition.subtitle ?? '')) < .5) {
+      console.log('check    ' + book.isbn + ' is ' + edition.title + ', not ' + book.title);
+      return null;
+    }
     const jacket = await picture('https://images.penguinrandomhouse.com/cover/' + book.isbn)
       ?? await picture(library + 'isbn/' + book.isbn + '-L.jpg?default=false');
     if (jacket) return jacket;

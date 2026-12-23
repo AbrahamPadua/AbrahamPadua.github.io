@@ -40,20 +40,15 @@ jobs:
       - run: npm run build
       - run: npm run test:${{ matrix.suite }}
 
-  deploy:
+  # Upload while the tests run. GitHub can take a while to list a new artifact,
+  # and a failed deploy can be rerun without uploading twice.
+  build:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-    needs: [check, test]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    concurrency:
-      group: pages
+      pages: read
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -69,5 +64,19 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
+
+  deploy:
+    needs: [check, test, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5

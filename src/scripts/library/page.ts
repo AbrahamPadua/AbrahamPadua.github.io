@@ -17,7 +17,8 @@ export function setupLibrary(page: HTMLElement) {
   const room = page.querySelector<HTMLElement>('.room')!;
   const buttons = [...page.querySelectorAll<HTMLButtonElement>('[data-show]')];
   // The homepage may be holding its last frame until this page has drawn it.
-  const door = (window as Window & { libraryDoor?: Door }).libraryDoor;
+  // This script can run before the browser reveals the page and sets the door.
+  const door = () => (window as Window & { libraryDoor?: Door }).libraryDoor;
   const [visit] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
   const returning = visit?.type === 'back_forward';
   let current: View = 'spines', leap: HTMLButtonElement | undefined, leaping = false, landed = false, starting = false, failed = false;
@@ -135,7 +136,7 @@ export function setupLibrary(page: HTMLElement) {
 
   function fallback() {
     root.dataset.stage = 'off';
-    door?.release();
+    door()?.release();
     void show(wanted());
   }
   async function start() {
@@ -150,15 +151,15 @@ export function setupLibrary(page: HTMLElement) {
     try {
       const { state } = await drive.start();
       state.open = state.lamp = state.rise = 1;
-      state.house = door ? 1 : 0;
+      state.house = door() ? 1 : 0;
       length();
       const book = named();
       if (book && !returning) reveal(book.row, false);
       drive.draw();
       requestAnimationFrame(() => requestAnimationFrame(() => {
         root.dataset.ready = '';
-        door?.release();
-        if (!door) void house(1, 800);
+        door()?.release();
+        if (!door()) void house(1, 800);
         if (book) present(book);
       }));
     } catch (error) {

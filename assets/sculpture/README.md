@@ -25,7 +25,11 @@ Use F12 for the lit front view, which matches the homepage. The Three quarters, 
 
 The browser computes the reflected light, tooth and ink in [leaves.frag](../../src/scripts/sculpture/leaves.frag). Blender material changes stay in the studio file. When changing the finish, compare the open face, the narrow cut and the shadow below it against the [reference](../plates/brain.webp) at desktop width and in the phone crop. Regenerate the stills below after a web material change.
 
-In `leaves.frag` the white paper is lit at three scales. `bank` is the lamp, above and to the left, so the upper bank of a gyrus is bright and the lower bank turns away. `well` comes from the visible sky that `shelter` stores in [sculpt-paper.mjs](../../scripts/sculpt-paper.mjs) and takes the light out of a sulcus. Keep that reach short. A wide band of shade around every sulcus makes the gyri look thin and the brain look shrunken. `slot` darkens the gap between two pages, and `cut` draws the edge of the stock as a thin bright line. The sum is in linear light and becomes a tone at `pow(light,.4545)`. Adjust the lighting before that line or the grooves turn grey.
+The light on the bound pages is traced once in Blender by [light-paper.mjs](../../scripts/light-paper.mjs), which follows it as it bounces between two sheets and shines through them. The result is `public/art/light.webp`, and `leaves.frag` looks it up in `tracedLight`. The picture holds two layers, the main lamp with the sky above and the side lamp below, so the shader can shift the balance as the brain tilts. Each layer has 17 tiles with one column per sheet: 16 depths from the cut to the middle of the page, then the cut edge.
+
+The trace describes the closed stack at rest. When the sheets spread, `parted` reads it from nearer the cut, because light then runs further in. A sheet that has left the stack is lit on its own. `develop` turns the light into a tone and a colour, and `public/art/fibre.webp` is the texture of the stock.
+
+Change exposure or warmth in `develop`. To change the lamps, edit `KEY_SHARE`, `SIDE_SHARE` and `SKY_SHARE` in [light_paper.py](../../scripts/light_paper.py), run `node scripts/light-paper.mjs` and copy the `LAMPS` value it prints into `leaves.frag`. Any change to the shape of a page needs a new trace too, or the shadows stay where the old folds were.
 
 ## Change a contour
 
@@ -36,6 +40,7 @@ In `leaves.frag` the white paper is lit at three scales. `bank` is the lamp, abo
 ```sh
 blender --background --factory-startup --disable-autoexec assets/sculpture/Paper-Brain.blend --python-exit-code 1 --python scripts/paper_studio.py -- --export
 node scripts/sculpt-paper.mjs --from-blender
+node scripts/light-paper.mjs
 npm run build
 node scripts/render-stills.mjs
 node scripts/render-tip.mjs
@@ -77,6 +82,7 @@ To change the design itself, edit those lists and run:
 ```sh
 python scripts/solid_brain.py
 node scripts/sculpt-paper.mjs --base
+node scripts/light-paper.mjs
 ```
 
 This replaces the web data. Rebuild the Blender file from it with the two commands above. Contours edited by hand in Blender are not kept by this route.

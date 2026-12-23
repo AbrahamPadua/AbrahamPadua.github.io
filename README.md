@@ -1,6 +1,6 @@
 # Abraham Padua
 
-[abrahampadua.github.io](https://abrahampadua.github.io/)
+[abrahampadua.me](https://abrahampadua.me/)
 
 A personal archive about the brain, perception and consciousness. The paper brain unfolds at one of three illustrated bookmarks. Audiosweep, Music and Visual attention lead to individual entries. Four short reading paths connect the work to courses and research.
 

@@ -1,0 +1,17 @@
+---
+import Arrow from './Arrow.astro';
+// The homepage shows a copy of this while the case opens, so the two pages
+// meet on the same frame.
+interface Props { copy?: boolean }
+const Title = Astro.props.copy ? 'p' : 'h1';
+const views = [['spines', 'Spines'], ['covers', 'Covers'], ['list', 'List']];
+---
+<header class="library-head">
+  <a class="back" href="/#library"><Arrow direction="back" /> Nightstand</a>
+  <Title class="chapter">Library</Title>
+  <div class="book-views" role="group" aria-label="Library view">
+    {views.map(([id, label]) =>
+      <button type="button" data-show={id} aria-pressed={id === 'spines' ? 'true' : 'false'}>{label}</button>
+    )}
+  </div>
+</header>

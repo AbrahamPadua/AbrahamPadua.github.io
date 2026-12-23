@@ -1,0 +1,16 @@
+---
+import type { Book } from '../content/books';
+import { covers } from '../content/covers';
+import { colors } from '../scripts/library/paper';
+import '../styles/jacket.css';
+interface Props { book: Book; eager?: boolean; alt?: string }
+const { book, eager = false, alt = '' } = Astro.props;
+const cover = covers[book.slug];
+const [paper, ink] = colors(book);
+---
+{cover ?
+  <img src={cover.src} width={cover.width} height={cover.height} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async" /> :
+  <span class="wrapper" style={`--cover:${paper};--ink-on:${ink}`} role={alt ? 'img' : undefined} aria-label={alt || undefined} aria-hidden={alt ? undefined : 'true'}>
+    <b>{book.spine}</b><span>{book.author.split(/, | and /)[0]}</span>
+  </span>
+}

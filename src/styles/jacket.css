@@ -1,0 +1,7 @@
+/* The paper wrapper of a book whose jacket is not on file. */
+.wrapper {
+  display: flex; flex-direction: column; justify-content: space-between; container-type: inline-size;
+  padding: 10%; background: var(--cover); color: var(--ink-on); text-align: left;
+}
+.wrapper b { font: 430 17cqi/.98 var(--serif); letter-spacing: -.02em; }
+.wrapper span { font: 450 6.2cqi/1.3 var(--sans); }

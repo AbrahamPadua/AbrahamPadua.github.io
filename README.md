@@ -22,12 +22,14 @@ Open the local address Astro prints. The default is [localhost on port 4321](htt
 | Name, role, affiliation, links, footnote and three subject destinations | [profile.ts](src/content/profile.ts) |
 | Date and contents of Currently | [current.ts](src/content/current.ts) |
 | Course dates, providers, status, featured selection and links | [courses.ts](src/content/courses.ts) |
-| Books, edition jackets, personal notes and reading events | [books.ts](src/content/books.ts) |
+| Books, the years they were finished, editions and personal notes | [books.ts](src/content/books.ts) |
 | Article text, project credits, dates and “See also” links | [entries.ts](src/content/entries.ts) |
 | Order of each “Follow a thought” path | [trails.ts](src/content/trails.ts) |
 | Research appointments, interests and toolbox | [experience.ts](src/content/experience.ts) |
 
 Keep existing slugs stable. Each related entry is an explicit choice. Add the return link to the second entry if the connection should work both ways. Selected project order lives in [Works.astro](src/components/Works.astro). Changes to research text and credentials should come from Abraham’s materials.
+
+After adding a book, run `npm run covers`. It looks for the jacket of each new book at the publisher and Open Library, saves it to `public/covers`, and packs all of them for the bookcase. Look at the edition it chose. To use another, replace that file and run it again. A book without a jacket gets a plain paper wrapper. When the books by the lamp change, run `npm run build` and `node scripts/library-stills.mjs` to photograph the nightstand again.
 
 The [reading guide](docs/reading.md) explains how to review private Audible and Kindle activity locally. Add reviewed dates and editions to the book index. Never copy raw exports into the site.
 

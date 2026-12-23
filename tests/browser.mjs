@@ -106,14 +106,17 @@ async function firstDraw(page) {
 // turn, but the orange ink and the warm paper should keep their hue.
 async function stock(png) {
   const pixels=await sharp(png).removeAlpha().raw().toBuffer();
-  let orange=0, warmth=0, ink=0, paper=0;
+  // Closed bookmarks are a few pixels wide. The median ignores the edge
+  // pixels that blend with the white paper.
+  const orange=[];
+  let warmth=0, paper=0;
   for(let i=0;i<pixels.length;i+=3) {
     const r=pixels[i], g=pixels[i+1], b=pixels[i+2];
-    if (r>145 && r>1.65*g) { orange+=g/r; ink++; }
+    if (r>145 && r>1.65*g) orange.push(g/r);
     else if(r>180 && r<=225) { warmth+=r-b; paper++; }
   }
-  assert.ok(ink>150 && paper>500,'Missing orange bookmark or loose paper');
-  return {orange:orange/ink,warmth:warmth/paper};
+  assert.ok(orange.length>150 && paper>500,'Missing orange bookmark or loose paper');
+  return {orange:orange.sort((a,b)=>a-b)[orange.length>>1],warmth:warmth/paper};
 }
 // Compare tonal ranges in the same camera crop. The real cuts have
 // different outlines from the original study, so avoid aligning pixels.
@@ -329,7 +332,7 @@ test('an active flight survives rotation and yields to touch, scroll or a lost c
   await p.reload();
   await firstDraw(p);
   assert.equal(await phase(),'flying');
-  await p.locator('canvas').evaluate(el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+  await p.locator('.sculpture canvas').evaluate(el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
   await visible(p,'[data-renderer=still] picture');
   assert.equal(await phase(),null);
   await selected(p,'audiosweep');
@@ -451,7 +454,7 @@ test('paper assembly, stationary hover, parallax, release, scroll, idle, motion 
   assert.ok(await p.locator('.sculpture canvas').isHidden());
   await p.emulateMedia({reducedMotion:'no-preference'});
   await visible(p,'[data-renderer=three] canvas');
-  await p.locator('canvas').evaluate(el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+  await p.locator('.sculpture canvas').evaluate(el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
   await visible(p,'[data-renderer=still] picture');
   await p.locator('[data-id=attention] .subject-name').click();
   assert.equal(await attr(p,'.sculpture img','src'),'/art/attention.webp');
@@ -1084,4 +1087,79 @@ test('no script still exposes the work, book, courses, topics, menu and links',a
   await p.locator('#course-cogs-107b .course-more a').click();
   await p.waitForURL('**/library/when-breath-becomes-air/');
   await visible(p,'.cover img');
+});
+
+// Record the state of the sheet with the time of each change.
+const watchLeaf = page => page.addInitScript(() => {
+  window.leafLog = [];
+  new MutationObserver(list => list.forEach(({target}) => window.leafLog.push([target.dataset.leaf, performance.now()])))
+    .observe(document, {subtree:true, attributes:true, attributeFilter:['data-leaf']});
+});
+const leafStates = p => p.evaluate(() => window.leafLog.map(([state]) => state));
+
+test('the sheets leave once past the threshold, one lands within two seconds and scrolling stays free', async t => {
+  for (const options of [{}, phone]) {
+    const p = await tab(t, '/?subject=audiosweep', {...options, ...motion}, chrome, async page => {
+      await watchGL(page);
+      await watchLeaf(page);
+    });
+    await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+    await p.locator('.turn[data-leaf=waiting]').waitFor({state:'attached'});
+    const size = await p.evaluate(() => [innerWidth, document.documentElement.scrollHeight]);
+    await p.evaluate(() => scrollTo(0, innerHeight * .3));
+    await p.waitForTimeout(400);
+    assert.equal(await attr(p,'.turn','data-leaf'),'waiting','The scroll-driven fan comes first');
+    await p.evaluate(() => scrollTo(0, innerHeight * .5));
+    await p.locator('.turn[data-leaf=falling]').waitFor({state:'attached'});
+    // Native scrolling keeps working and the page keeps its size.
+    const goal = await p.evaluate(() => { scrollTo(0, innerHeight * .62); return innerHeight * .62; });
+    assert.ok(Math.abs(await p.evaluate(() => scrollY) - goal) < 2);
+    assert.deepEqual(await p.evaluate(() => [innerWidth, document.documentElement.scrollHeight]), size);
+    await p.locator('.turn[data-leaf=landed]').waitFor({state:'attached'});
+    const log = await p.evaluate(() => window.leafLog);
+    const time = name => log.find(([state]) => state === name)[1];
+    // A software-rendered frame can straddle the end of the fall.
+    assert.ok(time('landed') - time('falling') < 2000 + 450, 'fall took ' + (time('landed') - time('falling')));
+    await p.waitForFunction(() => !document.querySelector('.falling-leaf,.leaf-shade,[data-cascade]'));
+    assert.equal(await p.locator('.leaf').evaluate(el => getComputedStyle(el).opacity),'1');
+    await rest(p);
+    // Small steps back and forth gather the brain but never replay the fall.
+    for (const y of [.35,.6,.4,.7]) {
+      await p.evaluate(y => scrollTo(0, innerHeight * y), y);
+      await p.waitForTimeout(500);
+    }
+    await p.waitForFunction(() => !document.querySelector('[data-cascade]'));
+    assert.deepEqual(await leafStates(p),['waiting','falling','landed']);
+    await rest(p);
+  }
+});
+
+test('anchors, a restored scroll and still editions show the sheet at rest', async t => {
+  const p = await tab(t, '/?subject=audiosweep', motion, chrome, watchLeaf);
+  await p.locator('.turn[data-leaf=waiting]').waitFor({state:'attached', timeout:22000});
+  await p.evaluate(() => { location.hash = 'archive'; });
+  await p.locator('.turn[data-leaf=landed]').waitFor({state:'attached'});
+  assert.deepEqual(await leafStates(p),['waiting','landed']);
+  assert.equal(await p.locator('.falling-leaf').count(),0);
+  // Tabbing back to a link under the page brings the introduction into view.
+  await p.locator('.index-list a').first().focus();
+  await p.keyboard.press('Shift+Tab');
+  assert.ok(await p.locator('.opening :focus').count());
+  await p.waitForFunction(() => scrollY === 0);
+  await p.evaluate(() => scrollTo(0, innerHeight * 1.05));
+  await p.reload();
+  await p.waitForFunction(() => scrollY > innerHeight);
+  assert.equal(await p.locator('.leaf').evaluate(el => getComputedStyle(el).opacity),'1');
+  for (const options of [{}, {javaScriptEnabled:false}]) {
+    const still = options.javaScriptEnabled === false
+      ? await (await chrome.newContext({...desktop, ...options})).newPage() : await tab(t, '/', options);
+    if (options.javaScriptEnabled === false) { await still.goto(base); t.after(() => still.context().close()); }
+    const leaf = still.locator('.leaf');
+    await leaf.scrollIntoViewIfNeeded();
+    assert.ok(await leaf.isVisible());
+    assert.equal(await leaf.count(),1);
+    assert.match(await leaf.innerText(),/Utak\s*\/\s*Brain/);
+    assert.equal(await still.locator('.turn').getAttribute('data-leaf'),null);
+    assert.equal(await still.locator('.falling-leaf').count(),0);
+  }
 });

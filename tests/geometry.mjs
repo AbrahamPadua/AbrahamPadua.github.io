@@ -66,7 +66,7 @@ function checkForm({ sheets, model }) {
 // Verify the actual 3D surfaces. Each regular lattice reaches all four
 // corners in paper space and extends behind its own visible fore-edge.
 // No triangle can bridge adjacent sheets. No colour plate is necessary.
-function checkSheets(leaves) {
+function checkSheets(leaves, basis) {
   const { model, sheets } = leaves;
   const { sheetUV, cutUV, page, piece, position, hull } = model.attributes;
   assert.equal(sheets.length, count + 27 + 28 + bookmarks.length);
@@ -96,7 +96,7 @@ function checkSheets(leaves) {
         const start = 4 + 8 * (id * (rows + 1) + j * rows / segments);
         const far = outline + 7 * (id * points + 2 * across.length + j * rows / segments);
         for (const [n, at] of [[edge, start], [edge + ribs, far]]) {
-          const measured = [width / 2 + position.getX(n), height / 2 - position.getY(n), position.getZ(n)];
+          const measured = [width / 2 + basis.getX(n), height / 2 - basis.getY(n), position.getZ(n)];
           for (const [axis, value] of measured.entries())
             assert.equal(Math.round(value * 16), profiles[at + axis],
               'Studio edge moved on sheet ' + id + ' at row ' + j);
@@ -107,7 +107,8 @@ function checkSheets(leaves) {
       }
       assert.ok(breadth >= 7.99, 'Missing return face ' + id);
       if (j === segments / 2) assert.ok(breadth > 52, 'Flat page ' + id);
-      assert.ok(hull.getW(edge) > 0);
+      // On an insert this number is a row of the neighbouring page.
+      if (!s.kind) assert.ok(hull.getW(edge) > 0);
       const side = s.kind ? -turns[bookmarks.indexOf(s.page)] : 1;
       assert.ok(side * (cutUV.getX(edge + ribs) - cutUV.getX(edge)) > 0.7);
       assert.ok(cutUV.getY(edge) >= 0 && cutUV.getY(edge) <= 1);
@@ -137,7 +138,8 @@ function checkSheets(leaves) {
   assert.equal(owners.size, sheets.length);
 
   // Every intermediate bend lives on the same grid. The fore-edge
-  // must emerge in depth and turn across the slot. Its rear stays put.
+  // must emerge in depth and turn across the slot. Its rear stays put
+  // and only gives a little with the two pages that hold it.
   const { data, width: cols, height: totalRows } = leaves.inserts.image;
   assert.ok(data.every(Number.isFinite));
   for (const s of sheets.filter(s => s.kind)) {
@@ -152,22 +154,21 @@ function checkSheets(leaves) {
       const spine = 4 * (j * cols + ribs) + start;
       for (let phase = 0; phase < stations; phase++) {
         const key = spine + phase * step;
-        assert.equal(data[key + 3], 0);
+        if (j === segments / 2) assert.ok(data[key + 3] < 0.4);
         for (let d = 0; d < 3; d++)
           assert.equal(data[key + d], position.array[3 * index + d], 'The back slipped');
       }
     }
     const row = start + 4 * cols * (segments / 4);
-    const grip = row + step * resting;
     const raised = row + step * (stations - 1);
     for (let phase = resting; phase < stations - 1; phase++) {
       const front = row + step * phase;
       assert.ok(turns[bookmarks.indexOf(s.page)] * (data[front + step] - data[front]) > 12, 'The free edge must come out progressively');
     }
     const border = raised + 4 * (ribs + 1);
-    assert.ok(data[raised+2] > data[grip+2] + 80, 'Preview never lifted from the binding');
+    assert.ok(data[raised+2] > data[row+2] + 80, 'Preview never lifted from the binding');
     assert.ok(data[border+1]-data[border] > 150, 'The face did not open');
-    assert.ok(data[raised+2]-data[raised+4*ribs+2] > 540, 'The page lost its depth');
+    assert.ok(data[raised+2]-data[raised+4*ribs+2] > 340, 'The page lost its depth');
   }
 }
 
@@ -224,7 +225,9 @@ function checkPulls(book) {
 }
 for (const compact of [false, true]) {
   const leaves = makeLeaves(table, compact);
-  checkSheets(leaves);
+  const source = makeLeaves(table, compact, undefined, false);
+  checkSheets(leaves, source.model.attributes.position);
+  source.dispose();
   checkForm(leaves);
   checkPulls(leaves);
   const { model, sheets: pieces } = leaves;

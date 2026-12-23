@@ -41,14 +41,26 @@ try {
       }
       let holes = 0;
       for (let i=3; i<pixels.length; i+=4) if (pixels[i]===0) holes++;
-      window.sample = { w, h, holes, outside: end, paper: w*h-end-holes };
+      // A gap open to the frame is not a hole, but at the front of the brain
+      // it turns the first pages into a comb. Count what shows between them.
+      const clear = (x, y) => pixels[4*(y*w+x)+3] < 2;
+      const rows = [];
+      for (let y=0; y<h; y++) {
+        let x = 0;
+        while (x<w && clear(x, y)) x++;
+        if (x<w) rows.push([x, y]);
+      }
+      let comb = 0;
+      for (const [x, y] of rows.slice(.4*rows.length|0, .8*rows.length|0))
+        for (let i=x; i<x+.08*w; i++) if (clear(i, y)) comb++;
+      window.sample = { w, h, holes, comb, outside: end, paper: w*h-end-holes };
       window.goal = null;
       return result;
     };
   });
   await page.goto(server.base + '/?subject=audiosweep');
   await page.locator('[data-renderer=three] canvas').waitFor({ timeout: 30000 });
-  const samples = [];
+  const samples = [], combs = [];
   for (const x of [2, width-2]) {
     for (const y of [height/2, 2, height-6]) {
       await page.evaluate(([x,y]) => {
@@ -58,15 +70,17 @@ try {
       await page.mouse.move(x,y);
       await page.waitForFunction(() => !!window.sample, null, { timeout: 10000 });
       const result = await page.evaluate(() => window.sample);
-      const { w, h, holes, paper, outside } = result;
+      const { w, h, holes, comb, paper, outside } = result;
       assert.ok(paper > w*h*.33 && outside > w*h*.1, 'Expected alpha outside the paper');
       samples.push(holes);
-      console.log('Camera at', x, y, 'on', w, h, 'interior clear pixels', holes);
+      combs.push(comb);
+      console.log('Camera at', x, y, 'on', w, h, 'interior clear pixels', holes, 'between front pages', comb);
     }
   }
   // Allow subpixel corner coverage along thin cuts. On the old stack
   // the fully leftward pose revealed thousands of pixels of backdrop.
   assert.ok(Math.max(...samples) < 8, 'Through-holes in the binding');
+  assert.ok(Math.max(...combs) < 40, 'The front pages stand apart');
 } finally {
   await browser.close();
   server.close();

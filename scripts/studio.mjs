@@ -10,10 +10,13 @@ await mkdir(path, { recursive: true });
 const raw = await readFile('public/art/relief.bin');
 const table = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
 const stack = makeLeaves(table, false);
-const { position, sheetUV, cutUV, page } = stack.model.attributes;
+const source = makeLeaves(table, false, undefined, false);
+const basis = source.model.attributes.position;
+const { position, sheetUV, cutUV, page, hull } = stack.model.attributes;
 const { measure } = makeSpreads();
 const { data: folds, width: columns } = stack.inserts.image;
 const right = new Float32Array(10);
+const left = new Float32Array(10);
 const packing = new Float32Array(position.count * 13);
 const smooth = (a, b, x) => {
   const u = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -34,7 +37,12 @@ const meta = stack.sheets.map(
       const row = base + j * (ribs + 1);
       const t = page.getY(row),
         i = page.getX(row);
-      measure(right, 0, i, t);
+      // An insert follows the middle of the gap between its neighbours.
+      measure(right, 0, i, kind ? hull.getW(row) : t);
+      if (kind) {
+        measure(left, 0, i - 1, hull.getW(row));
+        for (let c = 0; c < 3; c++) right[c] = (right[c] + left[c]) / 2;
+      }
       for (let k = 0; k <= ribs; k++) {
         const n = row + k;
         const u = sheetUV.getX(n),
@@ -51,18 +59,18 @@ const meta = stack.sheets.map(
           const start = 4 * ((chapter * (segments + 1) + j) * columns + k);
           const grip = start + (chapter === 0 ? resting : 0) * step;
           const key = start + (stations - 1) * step;
-          const tucked = 96 * (t > 0.5 ? 1 - 2 * t : (1 - 2 * t) ** 5);
           // The web shader samples these exact material points too.
           px = folds[key];
-          py = folds[key+1] - tucked * (1 - folds[key+3]);
+          py = folds[key+1];
           pz = folds[key+2];
-          const seated = 1 - folds[grip+3];
-          dx = folds[grip] - x + dx * seated;
-          dy = folds[grip+1] - y + (dy - (chapter ? 96 * (1 - 2 * t) : tucked)) * seated;
-          dz = folds[grip+2] - z + dz * seated;
+          const seated = folds[grip+3];
+          dx = folds[grip] - x + right[0] * seated;
+          dy = folds[grip+1] - y + right[1] * seated;
+          dz = folds[grip+2] - z + right[2] * seated;
         }
         if (!kind) dy -= Math.max(0, dy) * smooth(383, 501, y) * 0.54;
-        packing.set([x, y, z, u, v, dx, dy, dz, cutUV.getX(n), cutUV.getY(n), px, py, pz], 13 * n);
+        const bx = basis.getX(n), by = basis.getY(n);
+        packing.set([bx, by, z, u, v, dx + (x - bx), dy + (y - by), dz, cutUV.getX(n), cutUV.getY(n), px, py, pz], 13 * n);
       }
     }
     return { id, base, stack, order, segments, ribs, span, breadth, name, kind, page: index };
@@ -72,3 +80,4 @@ await writeFile(path + 'paper.f32', new Uint8Array(packing.buffer));
 await writeFile(path + 'paper.json', JSON.stringify(meta));
 console.log(meta.length, 'numbered meshes,', position.count, 'material points');
 stack.dispose();
+source.dispose();

@@ -86,8 +86,7 @@ import Contact from '../components/Contact.astro';
       }, {once:true});
     })();
   </script>
-  <Opening />
-  <Archive />
+  <Archive><Opening slot="before" /></Archive>
   <Library />
   <Curriculum />
   <Works />

@@ -1,3 +1,4 @@
+import { fitCuts } from './seating.ts';
 import { makeInserts, turns } from './insert.ts';
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Matrix4 } from 'three';
 
@@ -37,7 +38,7 @@ const lean = (z: number, slope: number, pleat: number) => {
 };
 const crease = (order: number) => 36 * smooth(6, 24, order) * smooth(count, count - 24, order);
 const vee = (order: number) =>
-  (0.2 + 0.13 * smooth(38, 20, order)) * (0.08 + 0.92 * smooth(-2, 20, order));
+  0.2 + 0.13 * smooth(38, 20, order) + 0.11 * smooth(18, 4, order);
 // The rim of a page turns forward out of the stack over this depth.
 // It fades towards the poles, where the pages change size quickly.
 const skin = 70;
@@ -49,14 +50,15 @@ const turn = (order: number) =>
   0.24 * skin * smooth(2, 30, order) * smooth(count, count - 14, order);
 const mix = (a: number, b: number, t: number) => a * (1 - t) + b * t;
 
-export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
+export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number, fitted = true) {
   const records = new Int16Array(table);
   const [version, rows, stems, fans] = records;
   const inserts = count + stems + fans;
   const end = 4 + 8 * (rows + 1) * (inserts + bookmarks.length);
   // Seven numbers for each point of the crown, the base and the far side.
   const points = 2 * across.length + rows + 1;
-  if (version !== 4 || records.length !== end + 7 * points * inserts) {
+  const profileEnd = end + 7 * points * inserts;
+  if (version === 4 ? records.length !== profileEnd : version !== 5 || records.length <= profileEnd + 4) {
     throw Error('Invalid paper sections');
   }
   const defs: {
@@ -95,7 +97,6 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
   const keys = makeInserts(
     defs[inserts].ribs,
     defs[inserts].segments,
-    records,
     bookmarks,
     defs[0].ribs
   );
@@ -131,8 +132,21 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
     crownX = new Float64Array(across.length),
     footX = new Float64Array(across.length);
 
+  const banks: { folded: Uint32Array }[] = [];
   const sheets = defs.map((def, id) => {
+    // Fit the closed sections before the orange paper reads either wall.
+    if (id === inserts && version === 5 && fitted)
+      fitCuts(table, profileEnd * 2, compact, defs, xyz, uv);
     const { start, page, kind, stack, order, segments, ribs, base, stations, closed } = def;
+    const beside = kind
+      ? keys.seat(
+          id - inserts,
+          base,
+          xyz,
+          banks,
+          Array.from({ length: segments + 1 }, (_, j) => height / 2 - records[start + (8 * rows * j) / segments + 1] / 16)
+        )
+      : [];
     const fan = stack === 'fan',
       small = stack !== 'main';
     const faces = new Uint32Array(6 * segments * ribs);
@@ -193,36 +207,32 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
     for (let j = 0; j <= segments; j++) {
       const v = j / segments;
       const a = start + 8 * rows * v;
-      const x = records[a] / 16 - width / 2,
-        y = height / 2 - records[a + 1] / 16;
-      const z = records[a + 2] / 16,
-        length = records[a + 3] / 16;
+      const row = base + j * stride;
+      const x = kind ? xyz[row * 3] : records[a] / 16 - width / 2,
+        y = kind ? xyz[row * 3 + 1] : height / 2 - records[a + 1] / 16;
       const t = kind ? v : 0.5 - 0.5 * Math.cos(Math.PI * v);
       const hinge = small ? Math.min(125, Math.max(0, Math.round((x + 630) / 10))) : page;
-      const row = base + j * stride;
       left = Math.min(left, x);
       right = Math.max(right, x);
       top = Math.max(top, y);
       bottom = Math.min(bottom, y);
       if (kind) {
-        depth = Math.max(depth, z);
-        back = Math.min(back, z - length);
-        const tip = page === bookmarks[0] ? 17 * Math.exp(-v * 29) : 0;
         for (let k = 0; k <= ribs; k++) {
-          const u = k / ribs;
           const n = row + k;
-          const arc = Math.sin(u * Math.PI);
-          const wave = arc * (4.1 * Math.sin(t * 6.28 + page * 0.3) - x * 0.004);
-          xyz[n * 3] = x + arc * 3.6 + u * wave;
-          xyz[n * 3 + 1] = y - tip * u * u + (4 - y) * u * u * 0.054 + arc * (t - 0.5) * 4;
-          xyz[n * 3 + 2] = z - length * u;
-          uv[n * 2] = plane[n * 4 + 2] = u;
-          for (let c = 0; c < 4; c++) hull[n * 4 + c] = clamp16(records[a + 4 + c] * 16);
+          uv[n * 2] = plane[n * 4 + 2] = k / ribs;
+          // The shader works out the light on an insert from its pose.
+          // Its last number is the row of the white pages at this height.
+          hull[n * 4 + 2] = 32767;
+          hull[n * 4 + 3] = clamp16(32767 * beside[j]);
         }
-        keys.bind(id - inserts, j, x, y, z, xyz, row);
       } else {
         point(near, a, true);
         point(far, extra + 7 * (2 * across.length + rows * v), false);
+        // The crest and the base only pull on the rows close to them. A row
+        // that tilts further in would cross the notch of a groove. A deep
+        // cleft has to spread its dip, or the rows would close it again.
+        const ease = (t: number, pull: number, dips: boolean) =>
+          t ** (small ? 1 : dips ? Math.min(7, Math.max(1, (0.8 * tall) / (Math.abs(pull) + 1))) : 7);
         const nearX = upright(near),
           farX = upright(far);
         for (let k = 0; k <= ribs; k++) {
@@ -232,10 +242,11 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
           const cap = crown[at],
             low = foot[at];
           // Fill the page between its four cuts. Each corner is shared.
-          const fill = (c: number) =>
-            mix(near[c], far[c], u) +
-            (1 - t) * (cap[c] - mix(crown[0][c], crown[last][c], u)) +
-            t * (low[c] - mix(foot[0][c], foot[last][c], u));
+          const fill = (c: number) => {
+            const rise = cap[c] - mix(crown[0][c], crown[last][c], u);
+            const drop = low[c] - mix(foot[0][c], foot[last][c], u);
+            return mix(near[c], far[c], u) + rise * ease(1 - t, rise, rise < 0) + drop * ease(t, drop, drop > 0);
+          };
           const edge = !k ? near : k === ribs ? far : !j ? cap : j === segments ? low : undefined;
           const py = edge ? edge[1] : fill(1);
           // The stations are evenly placed between the two sides at any height.
@@ -280,7 +291,6 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
         plane[n * 4 + 1] = t;
         plane[n * 4 + 3] = kind || (fan ? -2 : small ? -1 : 0);
         if (j && k) connect(faces, 6 * ((k - 1) * segments + (j - 1)), n, n - 1, stride);
-        if (kind) continue;
         depth = Math.max(depth, xyz[n * 3 + 2]);
         back = Math.min(back, xyz[n * 3 + 2]);
       }
@@ -306,6 +316,7 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
       cutUV[2 * n] = Math.round(Math.min(1, Math.max(0, edge)) * 65535);
       cutUV[2 * n + 1] = Math.round(Math.min(1, Math.max(0, along)) * 65535);
     }
+    banks.push({ folded });
     const geometry = new BufferGeometry();
     for (const [name, attribute] of Object.entries(model.attributes))
       geometry.setAttribute(name, attribute);
@@ -324,6 +335,7 @@ export function makeLeaves(table: ArrayBuffer, compact: boolean, cut?: number) {
       depth,
       span,
       breadth: Math.max(44, span * (fan ? 0.64 : 0.722) + Math.min(14, span * 0.08)),
+      closed,
       folded,
       airborne,
       geometry,

@@ -34,8 +34,11 @@ export function makeSpreads() {
         const load = (layer === 0 ? 11 : 30) * bend;
         // The turned sheet presses the near bank aside and back. The
         // first pages behind it follow the pull and overhang the gutter.
-        const rim = under ? 0 : Math.exp(-distance * 0.53) * (0.9 + 0.1 * Math.sin(12 * t));
-        values[index] = turns[layer] * (under ? 1 : 0.42 + 0.25 * rim) * load;
+        // The pages lean to the right, so only a pull that way can take them
+        // along. Behind Audiosweep they would close on the sheet instead.
+        const rim =
+          under || layer === 0 ? 0 : Math.exp(-distance * 0.53) * (0.9 + 0.1 * Math.sin(12 * t));
+        values[index] = turns[layer] * (under ? 1 : layer === 0 ? 0.1 : 0.42 + 0.25 * rim) * load;
         values[index + 1] = (-0.25 + 0.29 * rim) * load;
         values[index + 2] = (under ? -0.87 : -0.09 + 0.915 * rim) * load;
         values[index + 3] = layer === 0 ? 1.65 : 0;

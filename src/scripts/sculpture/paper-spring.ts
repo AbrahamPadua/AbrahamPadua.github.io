@@ -25,6 +25,7 @@ export function paperUniforms() {
     uCurl: { value: new Vector4() },
     uHeading: { value: 0 },
     uSize: { value: new Vector3() },
+    uRim: { value: new Float32Array(65 * 3) },
     uProbe: { value: false },
   };
 }
@@ -65,6 +66,23 @@ export function takeSheet(pin: Pin, uniforms: ReturnType<typeof paperUniforms>, 
     curl = uniforms.uCurl.value;
   grip.set(x, y, u, v);
   pull.set(0, 0, 0, id);
+  // The fore-edge the bound part waits behind.
+  const { base, segments, ribs, geometry } = sheet;
+  const rim = new Vector3(),
+    next = new Vector3();
+  for (let j = 0; j < 65; j++) {
+    const row = (j * segments) / 64,
+      from = Math.min(segments - 1, Math.floor(row));
+    rim.fromBufferAttribute(geometry.attributes.position, base + from * (ribs + 1));
+    next.fromBufferAttribute(geometry.attributes.position, base + (from + 1) * (ribs + 1));
+    rim.lerp(next, row - from).toArray(uniforms.uRim.value, 3 * j);
+  }
+  // In front of the stack the cut is a smooth curve without its notches.
+  const edge = uniforms.uRim.value;
+  for (let pass = 0; pass < 20; pass++) {
+    const before = edge.slice();
+    for (let i = 3; i < 192; i++) edge[i] = (before[i - 3] + 2 * before[i] + before[i + 3]) / 4;
+  }
   uniforms.uSize.value.set(breadth, span, sheet.kind || (fan ? -2 : sheet.stack === 'stem' ? -1 : 0));
   const pinX = new Mode(),
     pinY = new Mode(),

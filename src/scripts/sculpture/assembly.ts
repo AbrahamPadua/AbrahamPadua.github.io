@@ -215,7 +215,7 @@ export function makeAssembly(leaves: PaperStack, bookmark: number) {
         const side = bank * (halfX * 1.12 + 455) + 125;
         // Convert the first tip's screen distance to the long lens at its
         // depth. The leading sheet accelerates as it clears the margin.
-        const top = (halfY - lead) * 0.768 + 197.2;
+        const top = (halfY - lead) * 0.768 + 277;
         x = bank
           ? initialX * sweep - initialY * 0.31 * gust + (side - initialX) * depart
           : initialX * sweep + 230 * smooth(0.18, 1, f);

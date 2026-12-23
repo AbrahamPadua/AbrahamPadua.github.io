@@ -6,7 +6,8 @@
 // Both write public/art/relief.bin. The outlines are copied unchanged. This
 // step adds the normals of the folded surface, the light that reaches each
 // groove and the depth of the three inserts among their neighbours.
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 
 const inStudio = process.argv.includes('--from-blender');
 if (!inStudio && !process.argv.includes('--base')) throw Error('Supply --from-blender or --base');
@@ -116,6 +117,66 @@ horizon('far', 0, (p) => p[1], (p) => -p[2]);
 horizon('crown', 0, (p) => p[2] + 600, (p) => -p[1]);
 horizon('base', 0, (p) => p[2] + 600, (p) => p[1]);
 
+// The cortex turns through every direction, so look out along the surface
+// itself. A groove on the forehead then counts as deep from the front, and
+// one on the crown from above.
+function shelter(sheets) {
+  const all = sheets.flatMap((cut) => Object.values(cut).flat());
+  // A short reach. Shade gathers in the crease and leaves the banks clear.
+  const reach = 64,
+    size = 32,
+    slices = 20;
+  const bins = new Map();
+  const key = (x, y, z) => Math.floor(x / size) * 4096 + Math.floor(y / size) * 64 + Math.floor((z + 1000) / size);
+  for (const p of all) {
+    const cell = key(p[0], p[1], p[2]);
+    if (!bins.has(cell)) bins.set(cell, []);
+    bins.get(cell).push(p);
+  }
+  const around = (p, visit) => {
+    for (let i = -2; i <= 2; i++)
+      for (let j = -2; j <= 2; j++)
+        for (let k = -2; k <= 2; k++)
+          for (const q of bins.get(key(p[0] + i * size, p[1] + j * size, p[2] + k * size)) ?? []) visit(q);
+  };
+  const sky = new Float64Array(slices);
+  const values = all.map((p) => {
+    // The broad direction of the surface, without its folds.
+    const n = [0, 0, 0];
+    around(p, (q) => {
+      const d2 = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2;
+      if (d2 > reach * reach || q[3] * p[3] + q[4] * p[4] + q[5] * p[5] < -0.2) return;
+      const w = 1 - d2 / (reach * reach);
+      n[0] += w * q[3];
+      n[1] -= w * q[4];
+      n[2] += w * q[5];
+    });
+    const l = Math.hypot(...n) || 1;
+    for (let c = 0; c < 3; c++) n[c] /= l;
+    // Two axes across it, to sort what rises around the point.
+    const flat = Math.hypot(n[1], n[2]);
+    const u = flat > 0.3 ? [0, n[2] / flat, -n[1] / flat] : [n[1], -n[0], 0].map((c) => c / Math.hypot(n[0], n[1]));
+    const v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+    sky.fill(0);
+    around(p, (q) => {
+      const x = q[0] - p[0],
+        y = q[1] - p[1],
+        z = q[2] - p[2];
+      const rise = x * n[0] + y * n[1] + z * n[2];
+      if (rise < 1) return;
+      const d2 = x * x + y * y + z * z - rise * rise;
+      if (d2 > reach * reach) return;
+      const cast = ((rise * rise) / (d2 + rise * rise + 30)) * (1 - d2 / (reach * reach));
+      const angle = Math.atan2(x * v[0] + y * v[1] + z * v[2], x * u[0] + y * u[1] + z * u[2]);
+      const k = (slices + Math.round((angle * slices) / (2 * PI))) % slices;
+      if (cast > sky[k]) sky[k] = cast;
+    });
+    return sky.reduce((a, b) => a + b) / slices;
+  });
+  for (const [n, p] of all.entries()) p[6] = clamp(1 - 1.7 * values[n], 0.1, 1);
+}
+shelter(cuts.slice(0, count));
+
 // The orange inserts slide between two sheets and follow the gap down, so
 // they move with any change to their neighbours. Only the height is drawn.
 // Their lower ends stay up inside the cortex.
@@ -186,5 +247,8 @@ for (const cut of cuts)
   for (const edge of ['crown', 'base', 'far'])
     for (const p of cut[edge]) for (let c = 0; c < 7; c++) put(p[c], c < 3 ? 16 : 2048);
 if (k !== data.length) throw Error('Missing measurements');
-await writeFile('public/art/relief.bin', new Uint8Array(data.buffer));
+execFileSync(process.execPath, ['--experimental-strip-types', 'scripts/fit-sections.mjs'], {
+  input: new Uint8Array(data.buffer),
+  stdio: ['pipe', 'inherit', 'inherit'],
+});
 console.log(sheets, 'closed sheets and', inserts.length, 'inserts,', data.byteLength, 'bytes');

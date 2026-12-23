@@ -142,7 +142,7 @@ export function setupOpening(opening: HTMLElement) {
       else if ('requestIdleCallback' in window) requestIdleCallback(enhance, { timeout: 1600 });
       else setTimeout(enhance, 200);
     }
-  }).observe(opening);
+  }).observe(opening.parentElement?.querySelector('.opening-range') ?? opening);
   reduced.addEventListener('change', () => (reduced.matches ? fallback() : enhance()));
   window.addEventListener('pagehide', (e) => {
     if (!e.persisted) sculpture?.destroy();
@@ -292,6 +292,13 @@ export function setupOpening(opening: HTMLElement) {
     active = ready;
     opening.toggleAttribute('data-departed', !ready);
   }
+  // The page slides over the introduction, so a link can have the focus
+  // underneath it. The browser takes it for visible. Bring it back up.
+  const page = opening.parentElement?.querySelector('.archive-intro');
+  opening.addEventListener('focusin', ({ target }) => {
+    if (!page || !(target instanceof HTMLElement) || !target.matches(':focus-visible')) return;
+    if (scrollY && target.getBoundingClientRect().bottom > page.getBoundingClientRect().top) scrollTo(0, 0);
+  });
   window.addEventListener('scroll', updateArea, { passive: true });
   updateArea();
   names.forEach((name, i) => {

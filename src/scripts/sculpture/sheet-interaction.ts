@@ -76,10 +76,11 @@ function contactShadow(data: ReturnType<typeof paperUniforms>) {
       void main(){
         vec3 n;
         float a;
-        vec3 p=drawOut((modelMatrix*vec4(position,1.)).xyz,n,a);
+        vec3 slot=(modelMatrix*vec4(slotEdge(sheetUV.y),1.)).xyz;
+        vec3 p=drawOut((modelMatrix*vec4(position,1.)).xyz,slot,n,a);
         edge=sheetUV;
         p.xy+=vec2(27.,-39.)*a+(sheetUV-.5)*vec2(41.,-46.)*a;
-        p.z=478.;
+        p.z=500.;
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }
     `,

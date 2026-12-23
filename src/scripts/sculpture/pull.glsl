@@ -6,6 +6,7 @@ uniform vec4 uBend;       // grain, inflection line, curvature at either end
 uniform vec4 uCurl;       // yaw, transverse curl, rotation, fan
 uniform float uHeading;   // projected angle of the bound fore-edge
 uniform vec3 uSize;       // width, height and stack
+uniform vec3 uRim[65];    // the bound fore-edge, from end to end
 
 mat2 paperRotation(float angle) {
   return mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
@@ -20,23 +21,35 @@ vec3 fromGrip(vec2 here, out vec3 normal) {
   return vec3(heading*local.xy,local.z);
 }
 
-vec3 drawOut(vec3 joined, out vec3 normal, out float clear) {
+// The fore-edge at one height, read when the sheet is taken.
+vec3 slotEdge(float v) {
+  float row=clamp(v,0.,1.)*64.;
+  int j=min(63,int(row));
+  return mix(uRim[j],uRim[j+1],row-float(j));
+}
+
+// Draw the sheet out through its own slot. Paper that is still bound waits
+// behind the fore-edge, where it covers nothing. It comes in front of the
+// stack before it moves aside, so it never passes through another page.
+vec3 drawOut(vec3 joined, vec3 slot, out vec3 normal, out float free) {
   vec3 leaf=fromGrip(cutUV,normal);
   float travel=length((cutUV-uGrip.zw)*vec2(.62,1.));
+  float lift=uPull.z;
+  // The paper around the pin follows the hand at once, the rest in turn.
+  float near=exp(-6.*travel*travel);
   float delay=min(.28,.24*travel);
-  clear=smoothstep(delay,delay+.72,uPull.z);
-  float rise=smoothstep(.0,.48+.26*travel,uPull.z);
-  // Turn both the still-curled and the open portions about the same
-  // material point. Delay the corners slightly without moving that pin.
-  float trail=min(.85,travel);
-  float drag=min(.10*uSize.y,length(uPull.xy))*smoothstep(.0,.38,uPull.z);
-  vec2 lag=uPull.xy/max(1.,length(uPull.xy))*drag*trail;
-  vec2 bound=joined.xy-uGrip.xy-lag;
-  mat2 turn=paperRotation(uCurl.z*(1.-.13*trail*(1.-clear)));
+  float clear=smoothstep(delay,delay+.72,lift);
+  float rise=smoothstep(0.,mix(.34,.08,near),lift);
+  // Then the cut itself lets go of its folds. Only the pin stays put.
+  float buried=mix(smoothstep(.01,.06,sheetUV.x),1.,smoothstep(.5,1.,rise))*(1.-pow(near,60.));
+  joined.xy=mix(joined.xy,slot.xy,buried*smoothstep(0.,.5,rise));
+  mat2 turn=paperRotation(uCurl.z);
   normal.xy=turn*normal.xy;
-  vec2 p=uGrip.xy+uPull.xy+turn*mix(bound,leaf.xy,clear);
-  float z=mix(joined.z,812.+leaf.z*.57,rise);
-  return vec3(p,z);
+  vec2 p=mix(joined.xy+uPull.xy*near*rise,uGrip.xy+uPull.xy+turn*leaf.xy,clear);
+  // An open bookmark ends below 490 and the shadow falls on a plane at 500.
+  float front=mix(580.+.2*joined.z,812.+leaf.z*.57,clear);
+  free=max(clear,near*rise);
+  return vec3(p,mix(joined.z,front,smoothstep(.4,1.,rise)));
 }
 
 // The first few neighboring edges spring apart around the pull. The

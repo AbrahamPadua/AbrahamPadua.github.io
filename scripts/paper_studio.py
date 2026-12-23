@@ -110,9 +110,6 @@ def paper(meta, packet, group, material):
     wall.offset = 0
     wall.use_even_offset = False
     wall.show_viewport = False
-    if meta["kind"] and meta["name"] != "Audiosweep":
-        obj.hide_render = True
-        obj.hide_set(True)
     return obj
 
 
@@ -228,9 +225,8 @@ def build(dest):
         "Each number identifies the same leaf in the browser. Select one under Cortex, "
         "Brainstem or Cerebellum, then raise Pull out in Mesh Data > Shape Keys. "
         "Restore it to zero to return the page. Homepage sets the opening for Audiosweep. "
-        "To inspect an insert, unhide it and raise Open bookmark with Pull out at zero.\n\n"
-        "The Music and Visual attention inserts and their endpapers are tucked away. "
-        "Unhide them in the Outliner to inspect their surfaces. The live site prints the "
+        "To inspect an insert, raise Open bookmark with Pull out at zero.\n\n"
+        "The Music and Visual attention inserts are closed between their neighbours. The live site prints the "
         "rings, record and contact strip in its shader.\n\n"
         "Every sheet is a whole section through both hemispheres. The web exporter reads Bound "
         "and the four cuts: Fore-edge, Far edge, Crown and Base. Select the Bound key before "

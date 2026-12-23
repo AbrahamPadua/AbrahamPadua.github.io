@@ -25,6 +25,9 @@ import { paperUniforms } from './paper-spring';
 import { sheetInteraction } from './sheet-interaction';
 import { createArrival } from './arrival';
 import assembly from './assembly.vert?raw';
+import cascadeShader from './cascade.glsl?raw';
+import cascadePrint from './cascade-print.glsl?raw';
+import { cascadeUniforms, createCascade } from './cascade';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -107,11 +110,12 @@ export async function mount(
   let queue: WebGLSync | null = null;
   let primed = false;
   const data = paperUniforms();
+  const flights = cascadeUniforms(sheets.sheets);
   const material = new ShaderMaterial({
-    uniforms: { ...uniforms, ...pages.uniforms, ...data, ...arrival?.uniforms, uInserts: { value: sheets.inserts } },
+    uniforms: { ...uniforms, ...pages.uniforms, ...data, ...flights, ...arrival?.uniforms, uInserts: { value: sheets.inserts } },
     defines: arrival ? { HOME: 1, ASSEMBLY: 1 } : { HOME: 1 },
-    vertexShader: [chapter, paper, pull, riffle, assembly, vertexShader].join('\n'),
-    fragmentShader,
+    vertexShader: [chapter, paper, pull, riffle, assembly, cascadeShader, vertexShader].join('\n'),
+    fragmentShader: [cascadePrint, fragmentShader].join('\n'),
     side: DoubleSide,
   });
   const volume = new Mesh(geometry, material);
@@ -150,6 +154,19 @@ export async function mount(
       paperPoint = undefined;
       resize();
     },
+  });
+  const cascade = createCascade({
+    host,
+    area,
+    book: sheets,
+    renderer,
+    camera,
+    scene,
+    volume,
+    data: flights,
+    request,
+    redraw: settle,
+    sleep: () => (active = false),
   });
   renderer.debug.onShaderError = (gl, _program, vert, frag) => {
     failed = true;
@@ -193,6 +210,12 @@ export async function mount(
     volume.rotation.set(motion.y * 0.047 + motion.scroll * 0.08, motion.x * 0.088, 0);
     volume.position.x = shiftMusic * motion.music + shiftAttention * motion.attention + motion.x * 28.5;
     volume.position.y = -12 * motion.y - motion.scroll * 18;
+    volume.updateMatrixWorld();
+    // The last step of a flight fits the canvas and draws again by itself.
+    const step = cascade.state;
+    cascade.update(performance.now());
+    if (step !== cascade.state) return;
+    cascade.paint();
     renderer.render(scene, camera);
     if (!canvas.hidden) queue = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (failed) {
@@ -265,16 +288,17 @@ export async function mount(
     // Align the original drawing buffer to whole device pixels so the
     // bound pages do not jump when the surface leaves the crop.
     const bounds = host.getBoundingClientRect();
-    const left = hand.active ? Math.ceil(((box.left - bounds.left) * w) / box.width) : 0;
-    const top = hand.active ? Math.ceil((box.top * h) / box.height) : 0;
-    const nx = hand.active ? Math.ceil((bounds.width * w) / box.width) : w;
-    const ny = hand.active ? Math.ceil((bounds.bottom * h) / box.height) : h;
+    const wide = hand.active || cascade.active;
+    const left = wide ? Math.ceil(((box.left - bounds.left) * w) / box.width) : 0;
+    const top = wide ? Math.ceil((box.top * h) / box.height) : 0;
+    const nx = wide ? Math.ceil((bounds.width * w) / box.width) : w;
+    const ny = wide ? Math.ceil((bounds.bottom * h) / box.height) : h;
     camera.left = -width * (0.5 + left / w);
     camera.right = camera.left + (width * nx) / w;
     camera.top = height * (0.5 + top / h);
     camera.bottom = camera.top - (height * ny) / h;
     camera.updateProjectionMatrix();
-    if (hand.active) {
+    if (wide) {
       canvas.style.setProperty('--stage-x', (-left * box.width) / w + 'px');
       canvas.style.setProperty('--stage-y', (-top * box.height) / h + 'px');
       canvas.style.setProperty('--stage-w', (nx * box.width) / w + 'px');
@@ -308,7 +332,8 @@ export async function mount(
 
   const trigger = ScrollTrigger.create({
     trigger: host,
-    start: () => 'top top+=' + host.offsetTop,
+    // The hero is held in place, so measure from the top of the page.
+    start: 0,
     end: () => '+=' + host.offsetHeight * 0.88,
     invalidateOnRefresh: true,
     onRefresh: (e) => {
@@ -322,9 +347,11 @@ export async function mount(
         paperPoint = undefined;
         pages.close();
       }
+      cascade.follow(motion.scroll);
       request();
     },
   });
+  cascade.follow(motion.scroll);
   const moveX = gsap.quickTo(motion, 'x', { duration: 0.62, ease: 'power3.out', onUpdate: request });
   const moveY = gsap.quickTo(motion, 'y', { duration: 0.62, ease: 'power3.out', onUpdate: request });
   let lastX = 0,
@@ -418,6 +445,7 @@ export async function mount(
         hand.reset();
         pages.stop();
         arrival?.stop();
+        cascade.finish();
       } else request();
     },
     { signal }
@@ -461,6 +489,8 @@ export async function mount(
       };
     },
     visible(value) {
+      // A sheet that is already in the air over the page lands first.
+      if (cascade.cover(!value)) return;
       if (active && !value) {
         hand.reset();
         pages.stop();
@@ -479,6 +509,7 @@ export async function mount(
       trigger.kill();
       arrival?.dispose();
       hand.dispose();
+      cascade.dispose();
       pages.dispose();
       gsap.killTweensOf(motion);
       sheets.dispose();

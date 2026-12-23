@@ -73,10 +73,13 @@ export function createArrival(
     },
     size(renderer: WebGLRenderer, box: DOMRect, compact: boolean) {
       const width = document.documentElement.clientWidth;
-      const height = host.offsetTop + host.offsetHeight;
+      // The hero is held in place while the page scrolls. Measure from its
+      // resting place under the header.
+      const header = host.parentElement!.offsetTop;
+      const height = header + host.offsetHeight;
       const scale = Math.min(width / (portrait.matches ? 1160 : 1690), height / 1180);
       stage.set(width, height, scale, clock.time);
-      landing.set(box.left, box.top + scrollY, box.width, box.height);
+      landing.set(box.left, box.top - host.getBoundingClientRect().top + header, box.width, box.height);
       const style = canvas.style;
       style.setProperty('--stage-x', -landing.x + 'px');
       style.setProperty('--stage-y', -landing.y + 'px');

@@ -9,7 +9,7 @@ Needs Python 3 with NumPy (Blender's own Python works too). Run from the
 repository root:
 
     python scripts/solid_brain.py
-    node scripts/sculpt-paper.mjs --from-blender
+    node scripts/sculpt-paper.mjs --base
 
 Distances are plate units: x runs front to back, y runs down from the crown
 and w is the distance from the midline. One unit is a millimetre in Blender.
@@ -29,6 +29,7 @@ PITCH, SKIN = 0.24, 70.0 # how far its rim turns, and how deep that turn goes
 HALF = [0, .0008, .007, .022, .05, .095, .155, .23, .32, .42, .465, .488]
 ACROSS = np.array(HALF + [.5] + [1 - u for u in HALF[::-1]])
 OUT = Path('.impeccable/build')
+WIDE, CROWN, PLUMP = 46.0, 42.0, 1.75   # reach, height of an average gyrus, and relief
 
 
 def smooth(a, b, x):
@@ -77,12 +78,12 @@ crown = curve([
     [1334, 320], [1370, 391], [1396, 452], [1410, 497], [1416, 532]])
 lower = curve([
     [161, 516], [166, 556], [182, 598], [212, 638], [251, 668], [300, 688], [350, 696], [400, 700],
-    [440, 706], [475, 722], [510, 746], [556, 768], [606, 776], [655, 768], [700, 750], [750, 733],
+    [440, 692], [474, 702], [506, 738], [556, 768], [606, 776], [655, 768], [700, 750], [750, 733],
     [810, 723], [870, 717], [930, 706], [990, 682], [1050, 646], [1110, 606], [1165, 584],
     [1215, 580], [1262, 599], [1306, 628], [1346, 652], [1378, 634], [1402, 594], [1416, 536]])
 # Seen from above: narrow forehead, widest at the parietal lobes.
 half_width = curve([
-    [161, 0], [164, 44], [171, 86], [184, 131], [205, 179], [235, 226], [280, 274], [340, 316],
+    [161, 0], [164, 34], [174, 66], [193, 107], [218, 154], [248, 208], [288, 264], [343, 312],
     [410, 348], [500, 379], [600, 408], [710, 432], [820, 447], [920, 450], [1010, 440],
     [1100, 414], [1180, 374], [1250, 322], [1310, 258], [1355, 193], [1386, 131], [1404, 84],
     [1413, 42], [1416, 0]])
@@ -126,53 +127,83 @@ def hull(x, s):
 
 
 # --------------------------------------------------------------- the sulci
-# Depth, half width of the bank, then points on the plate (front view of the
-# left side). These are the grooves of the homepage sculpture.
+# How firmly each sulcus holds the surface down, how much deeper its floor is
+# cut, then points on the plate (front view of the left side). The map follows
+# standard lateral anatomy, so the major gyri can be named. Leave 80 to 110
+# units between neighbours. Healthy gyri are broad and press against each
+# other. Crowding or widening the grooves makes the brain look shrunken.
 SIDE = [
-    (190, 36, [504,755],[507,664],[527,597],[567,549],[634,505],[712,450],[808,388],[873,356],[936,338],[968,316],[1003,266],[1047,249],[1087,248],[1128,204]),
-    (98, 24, [416,532],[452,486],[477,436],[511,383],[538,336],[565,314],[623,319],[653,304],[687,265],[734,240],[781,244],[804,257],[815,215],[843,172],[853,118]),
-    (98, 26, [569,782],[615,697],[655,657],[697,586],[733,554],[796,541],[817,510],[838,478],[896,469],[946,483],[972,431],[1018,391],[1060,357],[1113,334],[1164,345],[1200,393]),
-    (103, 23, [652,775],[683,721],[729,680],[807,651],[861,616],[916,588],[995,570],[1065,537],[1131,489],[1199,476],[1231,493],[1277,530],[1340,612],[1375,655]),
-    (72, 23, [318,401],[355,324],[410,240],[457,211],[507,194],[558,194],[600,181],[638,152],[695,126],[751,97],[783,77]),
-    (67, 18, [820,683],[886,652],[923,598],[976,558],[1016,539]),
-    (62, 21, [176,556],[218,543],[268,515],[295,482],[314,425],[365,386],[398,350]),
-    (74, 17, [176,587],[222,558],[267,535],[304,558],[353,589],[396,601],[447,661]),
-    (99, 24, [873,278],[906,235],[965,201],[1013,194],[1043,222],[1030,247],[1009,262]),
-    (72, 21, [864,129],[925,89],[968,109],[1011,136],[1070,129],[1131,144],[1198,180],[1277,237]),
-    (88, 23, [1118,346],[1143,302],[1180,275],[1220,279],[1249,326],[1298,370],[1363,428],[1416,513]),
-    (82, 19, [1182,345],[1217,398],[1266,426],[1328,463],[1378,532],[1408,588]),
-    (53, 15, [214,447],[254,386],[292,367],[329,346],[372,282],[405,225]),
-    (59, 19, [383,200],[432,172],[495,153],[567,115],[628,83],[703,49]),
+    # lateral sulcus
+    (4, 8, [512,716],[522,650],[548,592],[612,560],[690,528],[770,486],[850,452],[930,424],[985,384],[1010,338],[1002,296]),
+    # lateral sulcus: anterior horizontal ramus
+    (.8, 4, [548,592],[506,566],[462,548],[420,546]),
+    # lateral sulcus: anterior ascending ramus
+    (.8, 4, [560,586],[546,536],[524,492],[520,446]),
+    # central sulcus
+    (6, 18, [899,30],[870,86],[836,130],[830,180],[822,238],[782,280],[752,326],[744,374],[716,420],[700,462]),
+    # precentral sulcus, superior part
+    (5, 16, [786,72],[766,112],[754,154],[744,204]),
+    # precentral sulcus, inferior part
+    (1.6, 8, [706,250],[668,296],[640,344],[628,396],[606,440],[604,490]),
+    # postcentral sulcus
+    (1.8, 8, [984,58],[948,106],[932,158],[934,210],[906,262],[868,306],[842,354],[828,402],[806,440]),
+    # superior frontal sulcus
+    (2.4, 10, [744,204],[690,172],[625,188],[560,206],[495,221],[440,245],[392,284],[350,304]),
+    # a branch along the superior frontal gyrus
+    (.7, 3, [486,162],[528,146],[572,140]),
+    (.8, 3, [628,122],[672,118],[714,104]),
+    # middle frontal sulcus, in two pieces
+    (.35, 0, [622,250],[566,262],[516,286]),
+    (.45, 0, [446,314],[396,350],[352,384],[312,424]),
+    # inferior frontal sulcus
+    (2.4, 10, [646,336],[592,326],[536,352],[482,368],[438,412],[392,440],[352,486]),
+    # frontopolar
+    (.7, 3, [212,424],[258,392],[304,346]),
+    (.5, 2, [198,498],[246,484],[290,446]),
+    # frontomarginal sulcus
+    (1, 5, [194,566],[244,574],[296,556],[348,550]),
+    # lateral orbital sulcus
+    (.35, 1, [268,640],[322,628],[374,634],[432,616]),
+    # superior temporal sulcus
+    (3, 6, [672,630],[755,590],[835,553],[915,520],[990,490],[1052,452],[1094,406],[1118,360],[1128,314]),
+    # inferior temporal sulcus
+    (1.2, 5, [812,652],[860,634],[905,608],[955,582],[1000,570],[1045,560]),
+    # intraparietal sulcus
+    (3, 12, [934,210],[986,200],[1042,214],[1098,224],[1150,258],[1194,304],[1234,352],[1232,398]),
+    # lateral occipital sulcus
+    (1.8, 6, [1318,446],[1268,440],[1210,434],[1164,452]),
+    # superior parietal
+    (1.4, 6, [1006,138],[1058,150],[1110,146],[1160,176],[1206,224]),
+    # parieto-occipital, then superior occipital
+    (.5, 2, [1286,282],[1282,322],[1300,358]),
+    (1, 5, [1358,392],[1314,398],[1276,382]),
+    # inferior occipital
+    (1.6, 6, [1112,536],[1160,516],[1214,515],[1272,536],[1322,566],[1360,592]),
 ]
-# The faces the camera never saw. (x, w) looking down, (w, y) looking at the
-# forehead or the back of the head, (x, w) again along the base.
+# The faces the camera never saw. ABOVE and BELOW give (x, distance from the
+# midline). AHEAD and BEHIND give (distance from the midline, y) on a pole.
 ABOVE = [
     # superior frontal, precentral, central, postcentral, intraparietal, parieto-occipital
-    (80, 22, [232,92],[300,118],[378,132],[462,140],[545,150],[625,152]),
-    (72, 20, [672,118],[660,176],[641,238]),
-    (100, 24, [800,16],[778,72],[760,130],[748,196],[738,262]),
-    (84, 22, [898,60],[874,120],[862,186]),
-    (92, 24, [930,176],[1000,160],[1072,158],[1146,150],[1214,138]),
-    (88, 22, [1168,14],[1150,56],[1160,96]),
-    (60, 18, [1000,18],[1012,62],[1010,104]),
-    (52, 16, [430,20],[446,64]),
-    (52, 16, [588,18],[600,70]),
+    (5, 18, [902,14],[896,52],[884,96]),
+    (1, 5, [824,30],[806,86]),
+    (1.2, 6, [1000,40],[988,96]),
+    (.6, 3, [1252,34],[1246,64],[1240,96]),
+    (.3, 0, [1092,46],[1100,90]),
 ]
 AHEAD = [
-    (96, 24, [112,250],[124,312],[112,372],[124,430]),            # superior frontal
-    (88, 22, [218,380],[206,440],[224,500],[206,560]),            # inferior frontal
-    (62, 22, [60,604],[112,612],[168,604]),                       # frontomarginal
+    (.7, 3, [112,252],[134,312],[146,366],[142,424],[122,480]),  # superior frontal
+    (1, 5, [58,566],[104,588],[152,578],[196,590]),               # frontomarginal
 ]
 BEHIND = [
-    (104, 24, [36,430],[84,452],[138,428],[196,446]),             # transverse occipital
-    (92, 22, [40,546],[92,536],[146,560],[198,548]),
+    (1, 5, [36,430],[84,452],[138,428],[196,446]),                # transverse occipital
+    (.8, 4, [40,546],[92,536],[146,560],[198,548]),
 ]
 BELOW = [
-    (70, 20, [250,70],[320,78],[400,72]),
-    (60, 18, [300,150],[352,190],[410,172]),
-    (56, 22, [560,214],[650,226],[750,222],[850,214],[960,196],[1070,176],[1180,150]),
-    (64, 18, [640,318],[740,330],[840,326]),
-    (58, 18, [1230,92],[1290,84],[1340,60]),
+    (.5, 2, [250,70],[320,78],[400,72]),
+    (.4, 2, [300,150],[352,190],[410,172]),
+    (.4, 2, [560,214],[650,226],[750,222],[850,214],[960,196],[1070,176],[1180,150]),
+    (.4, 2, [640,318],[740,330],[840,326]),
+    (.4, 2, [1230,92],[1290,84],[1340,60]),
 ]
 
 
@@ -184,9 +215,24 @@ def trace(points, step=6.0):
     return np.stack([curve(np.c_[at, p[:, k]])(q) for k in range(p.shape[1])], -1)
 
 
+def meander(p, phase):
+    """A drawn line is too straight for a sulcus. Let it wander a few units
+    between its two ends, which stay where the map puts them."""
+    way = np.gradient(p, axis=0)
+    way /= np.maximum(1e-6, np.linalg.norm(way, axis=1, keepdims=True))
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+    hold = smooth(0, 45, np.minimum(s, s[-1] - s))
+    off = hold * (9 * np.sin(s / 34 + phase) + 2.5 * np.sin(s / 17 + 2.1 * phase))
+    return p + off[:, None] * np.stack([-way[:, 1], way[:, 0]], -1)
+
+
 def on_side(p):
     x, y = p.T
     x = np.clip(x, FRONT + 3, REAR - 3)
+    t = np.clip((y - crown(x)) / (lower(x) - crown(x)), 0, 1)
+    # The floor of a groove sits inside the hull, so from the side it looks
+    # closer to mid-height than its line. Start that much further out.
+    y = y - 17 * (1 - 2 * t) * smooth(0, .06, np.minimum(t, 1 - t))
     t = np.clip((y - crown(x)) / (lower(x) - crown(x)), 0, 1)
     return hull(x, np.arccos(1 - 2 * t) / np.pi)
 
@@ -210,6 +256,43 @@ def on_pole(p, rear):
     return np.array(out)
 
 
+def spurs(lines, seed):
+    """Short side branches. They pinch the long gyri into the soft knuckles of
+    a real cortex, first on one side of a sulcus and then on the other."""
+    rng = np.random.default_rng(seed)
+    out = []
+    for i, (strength, _, line) in enumerate(lines):
+        if strength < 1:
+            continue
+        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
+        at, sign = 40 + 26 * rng.random(), 1 if i % 2 else -1
+        while at < s[-1] - 34:
+            j = int(np.searchsorted(s, at))
+            way = line[min(j + 2, len(line) - 1)] - line[max(j - 2, 0)]
+            way /= np.linalg.norm(way)
+            turn = sign * (1.12 + .3 * rng.random())
+            reach = 32 + 22 * rng.random()
+            t = np.linspace(0, 1, 9)[:, None]
+            bend = turn - sign * .5 * t
+            step = np.concatenate([way[0] * np.cos(bend) - way[1] * np.sin(bend),
+                                   way[0] * np.sin(bend) + way[1] * np.cos(bend)], 1)
+            q = line[j, :2] + np.cumsum(step, 0) * reach / 9
+            # Leave room before the next sulcus.
+            free = min((nearest(on_hull(q[-3:]), other[2])[0].min() for k, other in enumerate(lines) if k != i), default=99)
+            if free > 44:
+                out.append((.3, 0, on_hull(np.r_[line[j:j + 1, :2], q])))
+                sign = -sign
+            at += 62 + 40 * rng.random()
+    return out
+
+
+def on_hull(p):
+    """The point of the near side straight under (x, y)."""
+    x = np.clip(p[:, 0], FRONT + 3, REAR - 3)
+    t = np.clip((p[:, 1] - crown(x)) / (lower(x) - crown(x)), 0, 1)
+    return hull(x, np.arccos(1 - 2 * t) / np.pi)
+
+
 def grow(lines, seed):
     """Fill the open cortex with short secondary sulci. Each one starts at the
     point farthest from every groove and wanders along the middle of its gap."""
@@ -223,11 +306,16 @@ def grow(lines, seed):
         far = np.minimum(far, nearest(pts, line[2])[0])
     # The pole tips, the cleft and the hidden middle of the base stay plain.
     allowed = (pts[:, 2] > 26)
+    # The temporal pole and the margin over the cerebellum stay smooth and full.
+    edge = (s[None] > .66) & (s[None] < 1.35)
+    allowed &= ~(edge & (((x > 420) & (x < 770)) | ((x > 1010) & (x < 1350)))[:, None]).ravel()
+    # The side is drawn by hand. Over the crest the gyri fill in by themselves.
+    room = (84 - 26 * smooth(.12, .02, s)[None] * (smooth(1120, 1040, x) * smooth(380, 470, x))[:, None]).ravel()
     made = []
     for _ in range(90):
-        score = np.where(allowed, far, 0)
+        score = np.where(allowed, far / room, 0)
         i = int(np.argmax(score))
-        if score[i] < 84:
+        if score[i] < 1:
             break
         path = [pts[i]]
         for way in (1, -1):
@@ -254,7 +342,7 @@ def grow(lines, seed):
                         break
                     ring, ahead = ring[keep], ahead[keep]
                     best = ring[np.argmax(far[ring] + 12 * ahead + rng.uniform(0, 5, len(ring)))]
-                if far[best] < 52:
+                if far[best] < .7 * room[best]:
                     break
                 head = (pts[best] - at) / np.linalg.norm(pts[best] - at)
                 at = pts[best]
@@ -265,7 +353,7 @@ def grow(lines, seed):
             continue
         p = np.array(path)
         p[1:-1] = .5 * p[1:-1] + .25 * (p[2:] + p[:-2])
-        line = (44 + 3 * min(len(p), 7), 18, trace(p))
+        line = (.8 if room[i] < 70 else .25, 2, trace(p))
         made.append(line)
         far = np.minimum(far, nearest(pts, line[2])[0])
     return made
@@ -296,7 +384,8 @@ def network(side):
         q[:, 0] += amount * (np.sin(p[:, 1] / 71 + 1.3) + .6 * np.sin(p[:, 0] / 97))
         q[:, 1] += .62 * amount * np.sin(p[:, 0] / 83 + .4)
         return q
-    lines = [(d, r, on_side(vary(trace(p), 15))) for d, r, *p in SIDE]
+    lines = [(d, r, on_side(vary(meander(trace(p), 1.7 * i), 13))) for i, (d, r, *p) in enumerate(SIDE)]
+    lines += spurs(lines, 21 if side > 0 else 34)
     lines += [(d, r, on_top(vary(trace(p), 9))) for d, r, *p in ABOVE]
     lines += [(d, r, on_top(vary(trace(p), 7), True)) for d, r, *p in BELOW]
     lines += [(d, r, on_pole(trace(p), False)) for d, r, *p in AHEAD]
@@ -304,26 +393,106 @@ def network(side):
     return lines + grow(lines, 4 if side > 0 else 11)
 
 
-def folds(pts, lines):
-    """Height of the cortex over the hull. A quarter round runs from the
-    floor of each groove up to the crown, so every gyrus reads as a cushion."""
-    total = np.zeros(len(pts))
-    for depth, radius, line in lines:
+def inflate(lines):
+    """Blow the cortex up between its sulci, like a quilt between seams.
+
+    Solves  u / WIDE**2 - laplacian(u) = 1  over the hull with u held down
+    along every sulcus. For a gyrus of half width r the height sqrt(2 u) is a
+    half circle of radius r, so neighbours meet in a narrow crease and no
+    flat ground is left between them. Broad gyri level off near WIDE."""
+    x = FRONT + (REAR - FRONT) * (.5 - .5 * np.cos(np.linspace(.02, np.pi - .02, 440)))
+    s = np.r_[np.linspace(-1, 0, 56)[:-1], np.linspace(0, 1, 230), np.linspace(1, 2, 96)[1:]]
+    p = hull(x[:, None], s[None])
+    pin = np.zeros(p.shape[:2])
+    crease = np.zeros(p.shape[:2])
+    flat = p.reshape(-1, 3)
+    for strength, notch, line in lines:
         length = np.linalg.norm(np.diff(line, axis=0), axis=1).sum()
-        d, at = nearest(pts, line)
-        reach = 40 + 1.35 * radius
-        t = np.clip(np.sqrt(d * d + 9) / reach, 0, 1)
-        end = np.minimum(at, 1 - at) * length
-        ease = .25 + .75 * smooth(0, min(64, .4 * length), end)
-        drop = 1.08 * depth * ease * (1 - np.sqrt(1 - (1 - t) ** 2.1))
-        total += drop ** 3
-    return 6 - 132 * np.tanh(np.cbrt(total) / 132)
+        d, at = nearest(flat, line)
+        end = smooth(0, min(46, .4 * length), np.minimum(at, 1 - at) * length)
+        seam = np.exp(-(d / 4.6) ** 2).reshape(pin.shape)
+        end = end.reshape(pin.shape)
+        pin = np.maximum(pin, strength * (.04 + .96 * end ** 2) * seam)
+        crease = np.maximum(crease, notch * end * np.exp(-(d / 11) ** 2).reshape(pin.shape))
+
+    # Cotangent weights on the two triangles of every cell.
+    a, b, c, d = p[:-1, :-1], p[1:, :-1], p[1:, 1:], p[:-1, 1:]
+
+    def cot(o, m, n):
+        u, v = m - o, n - o
+        return (u * v).sum(-1) / np.maximum(1e-3, np.linalg.norm(np.cross(u, v), axis=-1))
+    along = np.zeros((p.shape[0] - 1, p.shape[1]))
+    around = np.zeros((p.shape[0], p.shape[1] - 1))
+    along[:, :-1] += cot(c, a, b) / 2
+    around[1:] += cot(a, b, c) / 2
+    along[:, 1:] += cot(a, c, d) / 2
+    around[:-1] += cot(c, d, a) / 2
+    slant = (cot(b, c, a) + cot(d, a, c)) / 2
+    along, around, slant = (np.clip(w, 1e-4, 40) for w in (along, around, slant))
+    cell = (np.linalg.norm(np.cross(b - a, c - a), axis=-1) + np.linalg.norm(np.cross(c - a, d - a), axis=-1)) / 2
+    mass = np.full(p.shape[:2], 1e-3)
+    for m, n in ((0, 0), (0, 1), (1, 0), (1, 1)):
+        mass[m:len(mass) - 1 + m, n:mass.shape[1] - 1 + n] += cell / 4
+    hold = mass * (pin + WIDE ** -2)
+    diagonal = hold.copy()
+    diagonal[:-1] += along; diagonal[1:] += along
+    diagonal[:, :-1] += around; diagonal[:, 1:] += around
+    diagonal[:-1, :-1] += slant; diagonal[1:, 1:] += slant
+
+    def apply(u):
+        out = hold * u
+        for w, one, two in ((along, np.s_[:-1], np.s_[1:]), (around, np.s_[:, :-1], np.s_[:, 1:]),
+                            (slant, np.s_[:-1, :-1], np.s_[1:, 1:])):
+            f = w * (u[one] - u[two])
+            out[one] += f
+            out[two] -= f
+        return out
+    u = np.zeros_like(mass)
+    r = mass - apply(u)
+    z = r / diagonal
+    q, e = z.copy(), (r * z).sum()
+    for _ in range(1500):
+        g = apply(q)
+        k = e / (q * g).sum()
+        u += k * q
+        r -= k * g
+        if np.abs(r / diagonal).max() < 1e-2:
+            break
+        z = r / diagonal
+        e, old = (r * z).sum(), e
+        q = z + e / old * q
+    # Paper cannot follow a sharp seam, so the foot of each roll is eased.
+    height = np.sqrt(2 * np.maximum(u, 0) + 49) - 7
+    relief = PLUMP * (height - CROWN) - crease
+    # A bank steeper than this would push one page through the next.
+    for axis, limit in ((0, 1.9), (1, 2.6)):
+        h = np.moveaxis(relief, axis, 0)
+        gap = np.moveaxis(np.linalg.norm(np.diff(p, axis=axis), axis=-1), axis, 0) * limit
+        for i in range(1, len(h)):
+            h[i] = np.minimum(h[i], h[i - 1] + gap[i - 1])
+        for i in range(len(h) - 2, -1, -1):
+            h[i] = np.minimum(h[i], h[i + 1] + gap[i])
+    return x, s, blur(blur(relief, .8, 0), .8, 1)
+
+
+def folds(x, stations, lines):
+    """Height of the cortex over the hull at every sample of the sheets."""
+    gx, gs, relief = inflate(lines)
+    i = np.clip(np.searchsorted(gx, x) - 1, 0, len(gx) - 2)
+    j = np.clip(np.searchsorted(gs, stations) - 1, 0, len(gs) - 2)
+    f = np.clip((x - gx[i]) / (gx[i + 1] - gx[i]), 0, 1)[:, None]
+    g = np.clip((stations - gs[j]) / (gs[j + 1] - gs[j]), 0, 1)[None]
+
+    def at(a):
+        return ((a[i][:, j] * (1 - g) + a[i][:, j + 1] * g) * (1 - f)
+                + (a[i + 1][:, j] * (1 - g) + a[i + 1][:, j + 1] * g) * f)
+    return 8 + at(relief)
 
 
 # -------------------------------------------------------------- the sheets
 MARKS = [27, 57, 86]
 GUIDES = [curve([[y, x] for x, y in g]) for g in [
-    [[500,109],[489,138],[483,172],[485,202],[458,232],[432,265],[420,302],[422,338],[417,363],[399,387],[393,420],[389,452],[386,480],[397,509],[400,539],[409,573],[421,602],[432,631],[433,661],[431,686],[430,711]],
+    [[500,109],[489,138],[489,172],[500,202],[481,232],[455,265],[440,302],[434,338],[417,363],[399,387],[393,420],[389,452],[386,480],[397,509],[400,539],[409,573],[421,602],[432,631],[433,661],[431,686],[430,711]],
     [[741,32],[737,71],[729,110],[723,148],[723,186],[728,222],[736,259],[742,297],[743,335],[739,373],[735,410],[732,447],[731,484],[730,521],[728,558],[726,596],[727,633],[732,672],[739,713],[744,753],[743,791]],
     [[1062,66],[1052,101],[1043,136],[1039,175],[1040,216],[1042,257],[1043,298],[1042,338],[1040,378],[1040,418],[1040,459],[1037,498],[1030,534],[1021,571],[1013,607],[1011,645],[1015,689],[1021,733],[1024,775],[1022,815],[1016,852]]]]
 GRID_Y = np.arange(-40, 900, 8.0)
@@ -337,7 +506,7 @@ def numbering():
     soft = [blur(g(GRID_Y), 3) for g in GUIDES]
     for j in range(len(GRID_Y)):
         a, m, b = (g[j] for g in soft)
-        x = curve([[0, FRONT], [4, 187], [13, 282 + .35 * (a - 425)], [27, a], [39, 555 + .35 * (a - 425)], [57, m], [71, 876], [86, b], [103, 1218], [121, 1385], [126, REAR]])(n)
+        x = curve([[0, FRONT + 2], [4, 181], [8, 207], [14, 266 + .3 * (a - 425)], [27, a], [39, 555 + .35 * (a - 425)], [57, m], [71, 876], [86, b], [103, 1218], [121, 1385], [126, REAR]])(n)
         x = np.maximum.accumulate(x + 1e-6 * n)
         table[j] = np.interp(GRID_X, x, n)
         table[j] += np.minimum(0, GRID_X - x[0]) * .1 + np.maximum(0, GRID_X - x[-1]) * .1
@@ -353,9 +522,9 @@ def numbering():
 
 
 def slope(n):
-    """The V is deepest behind the forehead. In front of that the pages get
-    small, so it eases off and none of them can reach past the frontal pole."""
-    return (LEAN + .13 * smooth(38, 20, n)) * (.08 + .92 * smooth(-2, 20, n))
+    """The V deepens towards the forehead. The front pages must lean further
+    than the homepage tilts, or black shows between them. Same as `vee`."""
+    return LEAN + .13 * smooth(38, 20, n) + .11 * smooth(18, 4, n)
 
 
 def pleat(n):
@@ -390,15 +559,24 @@ def hemisphere(side, stations):
     normal *= np.where(flip == 0, 1, flip)[..., None]
     normal = blur(blur(normal, 5, 0), 1.2, 1)
     normal /= np.maximum(1e-9, np.linalg.norm(normal, axis=-1, keepdims=True))
-    h = folds(base.reshape(-1, 3), network(side)).reshape(base.shape[:2])
+    h = folds(x, stations, network(side))
     h *= 1 - .9 * smooth(.55, 1, -stations) - .9 * smooth(1.55, 2, stations)
+    # Keep the outline along the crest calm. The central sulcus still nicks it.
+    nick = bell(x - 893, 34)[:, None]
+    h = np.where(h < 8, 8 + (h - 8) * (1 - (.55 + .35 * smooth(520, 420, x)[:, None]) * (1 - nick) * bell(stations - .01, .06 + .05 * smooth(520, 420, x)[:, None])), h)
     # The narrow step onto the temporal lobes has no room for folds below.
     step = smooth(410, 450, x) * smooth(600, 540, x)
     h *= 1 - .8 * step[:, None] * smooth(.93, 1.05, stations)
+    # Nor has the rim over the notch between the stem and the cerebellum.
+    notch = smooth(880, 930, x) * smooth(1110, 1050, x)
+    h *= 1 - .75 * notch[:, None] * smooth(.8, .95, stations)
     # Fold each section within its own plane. The cut stays one smooth line
     # even at the poles, where the surface faces along the stack.
-    size = smooth(-30, 210, half_width(x))[:, None]
-    h = 6 + (h - 6) * (1 - .5 * smooth(.35, 1, np.abs(normal[..., 0]))) * (1 - .4 * smooth(.8, .99, normal[..., 1] * -1))
+    # Folds stay shallow at the very tip, where a page is too small to hold
+    # a deep one without coming to a point.
+    size = smooth(-30, 190, half_width(x)) * (.48 + .52 * smooth(180, 370, x))
+    size = size[:, None]
+    h = 8 + (h - 8) * (1 - .3 * smooth(.45, 1, np.abs(normal[..., 0]))) * (1 - .4 * smooth(.8, .99, normal[..., 1] * -1))
     flat = np.linalg.norm(normal[..., 1:], axis=-1)
     aim = normal * [0, 1, 1] / np.maximum(flat, 1e-6)[..., None]
     reach = size / np.maximum(flat, .52)
@@ -411,7 +589,7 @@ def hemisphere(side, stations):
     flat = np.stack([np.interp(even, arc, h[:, j]) for j in range(h.shape[1])], 1)
     bend = np.gradient(np.gradient(blur(flat, 9), axis=0), axis=0)
     spacing = np.clip(1 - 26 * bend, .5, 1.6)
-    drift = np.cumsum(1 / spacing - 1, axis=0) * .1
+    drift = np.cumsum(1 / spacing - 1, axis=0) * .05
     drift -= blur(drift, 62)
     drift = blur(drift, 1.5, 1)
     drift = np.stack([np.interp(arc, even, drift[:, j]) for j in range(h.shape[1])], 1)
@@ -420,7 +598,7 @@ def hemisphere(side, stations):
     # Pages turn back a little under the surface. Both this turn and the
     # spread depend on the depth below the hull alone, so an edge down in a
     # groove lines up with the inside of the page beside it.
-    sunk = np.exp(-np.maximum(0, (6 - h) * reach) / SKIN)
+    sunk = np.exp(-np.maximum(0, (30 - h) * reach) / SKIN)
     # Seen from the side the cuts follow the drawn lines, whatever the V does.
     # At the poles the pages close over the form instead.
     wide = np.maximum(0, half_width(x))[:, None]
@@ -428,6 +606,8 @@ def hemisphere(side, stations):
     # tip. The sheets around Audiosweep stand straight to hold its tab.
     level = np.clip((pts[..., 1] - crown(x)[:, None]) / (lower(x) - crown(x))[:, None], 0, 1)
     first = sheet(pts[..., 0], pts[..., 1])
+    # Audiosweep keeps its drawn place, so its page has room to open.
+    drift *= 1 - np.exp(-((first - MARKS[0]) / 7) ** 2)
     curl = np.where(first < MARKS[0], smooth(0, 11, MARKS[0] - first), smooth(4, 22, first - MARKS[0]))
     level = np.clip(level, .1 * curl, 1 - .1 * curl)
     beside = hull(x[:, None], np.arccos(1 - 2 * level) / np.pi)[..., 2]
@@ -444,8 +624,9 @@ def hemisphere(side, stations):
         for d in range(3):
             out[:, j, d] = np.interp(np.arange(COUNT) + .5, rise, pts[:, j, d])
     # Ease each cut along its own length. Paper does not hold a sharp notch.
-    for sheet in out:
-        sheet[:] = ease(sheet, 9)
+    for i, sheet in enumerate(out):
+        # The small pages at the forehead get rounder corners.
+        sheet[:] = ease(sheet, 5 + 9 * smooth(36, 14, i))
     return out
 
 
@@ -499,27 +680,30 @@ def stem():
     """Pons and medulla. A round column, cut parallel to the cortex."""
     v = np.linspace(0, 1, ROWS + 1)
     t = .5 - .5 * np.cos(np.pi * v)
-    tip = curve([[669, 741], [730, 771], [800, 810], [847, 866], [879, 927], [906, 950], [946, 958]])
+    # Pons in front, then a step in to the medulla.
+    tip = curve([[669, 752], [716, 792], [770, 822], [826, 838], [858, 868], [880, 918], [906, 948], [946, 958]])
     L, R, T, B = [], [], [], []
     for i in range(STEMS):
         base = 675 + 10.35 * i
         side = np.sqrt(max(.3, 1 - ((i - 13) / 14.2) ** 2))
 
-        def cut(t, w, side=side, base=base, i=i):
+        def cut(t, w, wide, side=side, base=base, i=i):
             roof = np.interp(np.abs(w), *hull(base, np.linspace(2, 1, 60))[:, [2, 1]].T) + 5
             floor = tip(base) - 2 * np.sin(.72 * i) - 5 * (w / 90) ** 2 * side
             y = roof + (floor - roof) * t
             x = (base + 26 * smooth(742, 937, base) * (.74 + .26 * t) + .115 * (y - roof)
                  - 22 * np.sin(t * np.pi + i / 74) + 2.2 * np.sin(t * 6.3 + i * .32)
-                 - 14 * bell(base - 883, 57) * smooth(841, 946, y) + fold_back(w, STEM) - fold_back(100, STEM))
+                 - 14 * bell(base - 883, 57) * smooth(841, 946, y) + fold_back(w, STEM) - fold_back(.7 * wide + 24, STEM))
             return x, y
         wide = side * (118 + 26 * bell(t - .33, .2) - 52 * smooth(.42, 1, t))
+        # Every page ends in a rounded tip.
+        wide = 9 + (wide - 9) * np.sqrt(np.clip(1 - (np.maximum(0, t - .6) / .401) ** 3, 0, 1))
         for out, sign in ((L, 1), (R, -1)):
-            x, y = cut(t, wide)
+            x, y = cut(t, wide, wide)
             out.append(np.stack([x, y, MIDLINE + sign * wide], -1))
         for out, end in ((T, 0), (B, 1)):
             w = wide[-end] * (1 - 2 * ACROSS)
-            x, y = cut(float(end), w)
+            x, y = cut(float(end), w, wide[-end])
             out.append(np.stack([x, y + np.zeros_like(w), MIDLINE + w], -1))
     return map(np.array, (L, R, T, B))
 
@@ -565,7 +749,7 @@ def cerebellum():
         for out, end in ((T, 0), (B, -1)):
             w = wide[end] * (1 - 2 * ACROSS)
             r = np.abs(1 - 2 * ACROSS)
-            x = px[end] + (30 * np.sqrt(np.maximum(0, 1 - r ** 5)) - 34 * bell(w, 20) * (.4 + .6 * a) if end else 0 * w)
+            x = px[end] + (12 * np.sqrt(np.maximum(0, 1 - r ** 5)) - 34 * bell(w, 20) * (.4 + .6 * a) if end else 0 * w)
             climb = roof[bool(end)] * (wide[end] - np.abs(w))
             out.append(np.stack([x + run[1][end] * climb, py[end] - run[0][end] * climb, MIDLINE + w], -1))
     return map(np.array, (L, R, T, B))

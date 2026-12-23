@@ -14,9 +14,9 @@ uniform bool uProbe;
 
 // A small delay along the page carries the turn from the free corner
 // down to the seated end. Each key is a bend of the same material.
-float turnAt(int which,float t) {
-  float slot=which==0 ? uOpen.x*2.+4.*uLift : uOpen[which]*6.;
-  slot=max(slot,uMarkers*1.05);
+float turnAt(int which,float t,float hold) {
+  float slot=which==0 ? uOpen.x*hold*2.+4.*uLift : uOpen[which]*hold*6.;
+  slot=max(slot,uMarkers*2.);
   float lag=.47*clamp(t,0.,1.)*smoothstep(1.,2.,slot);
   return clamp(slot-lag*sin(3.14159265*(slot<2. ? slot*.5 : (slot-2.)*.25)),0.,6.);
 }
@@ -39,7 +39,7 @@ float shadeBelow(vec3 p,int which,float amount,inout float clearance) {
   float over=clamp(which==0 ? hinge-p.x : p.x-hinge,0.,240.);
   float v=(top-p.y+mix(10.,20.,lift)-mix(-.055,.164,lift)*over)/span;
   if (v<-.105 || v>.72) return 0.;
-  float q=turnAt(which,v);
+  float q=turnAt(which,v,1.);
   int stage=min(5,int(q));
   ivec2 texel=ivec2((stage+1)*cols-1,rows*which+int(.5+clamp(v,0.,1.)*float(rows-1)));
   vec4 edge=keyPoint(texel,cols,q-float(stage));
@@ -58,6 +58,9 @@ float shadeBelow(vec3 p,int which,float amount,inout float clearance) {
 }
 void main() {
   vFree=0.;
+#ifdef HOME
+  vLeaf=vec3(0.);
+#endif
   vPage = page;
   vMaterial=vec3(sheetUV,piece);
 #ifdef HOME
@@ -66,14 +69,21 @@ void main() {
   vHull=vec4(mat3(modelMatrix)*hull.xyz,hull.w);
   float i=page.x, t=page.y, s=page.z, leaf=page.w;
   vec3 p = position;
-  vec3 offset=movePage(i,t);
+  // An insert moves with the middle of the gap between its two neighbours.
+  vec3 offset=leaf>.5 ? movePage(i-.5,hull.w) : movePage(i,t);
   float clearance=1.;
+  // Its neighbours close behind a bookmark in the hand. The bookmark keeps
+  // the bend it had, so undo the same factor that scene.ts applies.
+  float hold=1.;
+#ifdef HOME
+  if (leaf>.5 && piece==uPull.w) hold=1./(1.-.96*uPull.z);
+#endif
   if (leaf > .5) {
     int which = i==uChapters.x ? 0 : i==uChapters.y ? 1 : 2;
     ivec2 size=textureSize(uInserts,0);
     int rows=size.y/3;
     int cols=size.x/7;
-    float q=turnAt(which,t);
+    float q=turnAt(which,t,hold);
     int stage=min(5,int(q));
     float free=q-float(stage);
     ivec2 within=ivec2(sheetUV*vec2(cols-2,rows-1)+.5);
@@ -81,17 +91,22 @@ void main() {
     ivec2 texel=within+tile;
     vec4 fold=keyPoint(texel,cols,free);
     p=fold.xyz;
-    float tuck=1.-2.*t;
-    // The buried foot stays where it was bound while the top opens.
-    float recess=tuck<0. ? tuck : mix(tuck,tuck*tuck*tuck*tuck*tuck,min(1.,q));
-    p.y-=96.*recess*(1.-fold.w);
-    vShade=vec2(uOpen[which],fold.w);
+#ifdef HOME
+    // In the hand, the bound part waits at the mouth of the slot.
+    float mouth=keyPoint(ivec2((stage+1)*cols-1,texel.y),cols,free).w;
+    if (hold>1. && float(within.x)>mouth) {
+      ivec2 lip=ivec2(int(mouth),within.y)+tile;
+      vec3 seam=mix(keyPoint(lip,cols,free).xyz,keyPoint(lip+ivec2(1,0),cols,free).xyz,fract(mouth));
+      p.xy=mix(p.xy,seam.xy,smoothstep(0.,.04,uPull.z));
+    }
+#endif
+    vShade=vec2(uOpen[which]*hold,fold.w);
     ivec2 lo=max(ivec2(0),within-1)+tile;
     ivec2 hi=min(ivec2(cols-2,rows-1),within+1)+tile;
     vec3 du=keyPoint(ivec2(hi.x,texel.y),cols,free).xyz-keyPoint(ivec2(lo.x,texel.y),cols,free).xyz;
     vec3 dv=keyPoint(ivec2(texel.x,hi.y),cols,free).xyz-keyPoint(ivec2(texel.x,lo.y),cols,free).xyz;
     vHull=vec4(mat3(modelMatrix)*normalize(cross(dv,du)),1.);
-    offset*=(1.-fold.w)*bendWeight(sheetUV.x,t,0.);
+    offset*=fold.w*hold;
   } else {
     vec3 distances = abs(vec3(i+.5) - uChapters);
     float shadow = dot(exp(-distances * .46), uOpen);
@@ -132,9 +147,14 @@ void main() {
 #else
   if (piece==uPull.w) {
     vec3 face;
-    vWorld=drawOut(vWorld,face,vFree);
+    vec3 slot=vWorld;
+    if (leaf<.5) slot=(modelMatrix*vec4(slotEdge(sheetUV.y)+movePage(i,t)*bendWeight(0.,t,leaf),1.)).xyz;
+    vWorld=drawOut(vWorld,slot,face,vFree);
     vHull.xyz=mix(vHull.xyz,face,vFree);
   }
+#ifdef HOME
+  if (uCascade.x>0.) disperse(p,leaf>.5,vWorld,vHull,vFree);
+#endif
   gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.);
 #endif
 }

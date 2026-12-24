@@ -38,7 +38,11 @@ export function setupOpening(opening: HTMLElement) {
     if (!picture.isConnected) area.prepend(picture);
     opening.dataset.renderer = 'still';
   }
+  const turn = opening.parentElement;
+  // A hero that will not move needs no extra scroll before the archive.
+  turn?.toggleAttribute('data-still', !!connection?.saveData);
   function fallback() {
+    turn?.setAttribute('data-still', '');
     entry?.abort();
     closePreview();
     sculpture?.destroy();
@@ -114,6 +118,7 @@ export function setupOpening(opening: HTMLElement) {
         fallback();
         return;
       }
+      turn?.removeAttribute('data-still');
       sculpture.visible(inView);
       // A pointer may already be resting on the first bookmark when
       // the optional renderer finishes loading over the still.

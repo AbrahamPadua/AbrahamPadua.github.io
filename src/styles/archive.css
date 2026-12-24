@@ -11,7 +11,17 @@
   /* Loose sheets may leave through the top, never widen a phone's page. */
   overflow-x: clip;
 }
+/* The hero stays pinned for a stretch before the page comes, so the brain is
+   seen coming apart even after a fast scroll. Only where it is pinned and moves. */
+.turn { --stage: 0px; }
+@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  .turn:not([data-still]) { --stage: 100svh; }
+}
+@media (prefers-reduced-motion: no-preference) and (scripting: enabled) and (max-width: 760px) {
+  .turn:not([data-still]) { --stage: 80svh; }
+}
 .archive-intro {
+  margin-top: var(--stage);
   --cut: max(74px, 7.625vw);
   position: relative; z-index: 1;
   padding-block: calc(var(--cut) + clamp(14px,1.7vw,40px)) clamp(84px,10vw,225px);
@@ -24,7 +34,7 @@
    position itself. Browsers without scroll timelines show them settled. */
 @supports (animation-timeline: scroll()) {
   @media (prefers-reduced-motion: no-preference) {
-    .paper-edge g { animation: part-sheets linear both; animation-timeline: scroll(root); animation-range: 0 70svh; }
+    .paper-edge g { animation: part-sheets linear both; animation-timeline: scroll(root); animation-range: var(--stage) calc(var(--stage) + 70svh); }
   }
 }
 @keyframes part-sheets { from { transform: translateY(calc(var(--back) * 4.6px)); } }

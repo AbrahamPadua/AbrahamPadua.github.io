@@ -196,6 +196,7 @@ export async function mount(
     request,
     redraw: settle,
     sleep: () => (active = false),
+    signal,
   });
   renderer.debug.onShaderError = (gl, _program, vert, frag) => {
     failed = true;

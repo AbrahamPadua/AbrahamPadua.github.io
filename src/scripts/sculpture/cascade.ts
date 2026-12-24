@@ -20,6 +20,8 @@ export const threshold = 0.55;
 // The gathering waits for a deliberate return, clear of that position.
 const gatherAt = 0.5;
 const gatherTime = 1.15;
+// The loose sheet hangs here, just clear of the stack, until its place is in view.
+const hover = 0.2 * fallTime;
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 const lanes = [-620, 420, 880, -260, 640];
 
@@ -52,12 +54,13 @@ interface Options {
   redraw: () => void;
   /** Nothing is left to draw while the page covers the hero. */
   sleep: () => void;
+  signal: AbortSignal;
 }
 
 // Past the threshold the sheets leave on their own clock. Scrolling only
 // starts them. The first to go falls onto the page, the others follow it
 // outward from the gap it leaves.
-export function createCascade({ host, area, book, renderer, camera, scene, volume, data, request, redraw, sleep }: Options) {
+export function createCascade({ host, area, book, renderer, camera, scene, volume, data, request, redraw, sleep, signal }: Options) {
   const { model, sheets } = book;
   const turn = host.closest<HTMLElement>('.turn');
   const leaf = turn?.querySelector<HTMLElement>('.leaf');
@@ -76,7 +79,16 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
     start = NaN,
     time = 0,
     total = 0,
+    flown = 0,
+    pushed = -Infinity,
     landed = true;
+  // A hard flick can cross the whole hero in one step, just as a link does.
+  // Only the flick comes from a hand that is still moving.
+  const push = (e: Event) => {
+    if (e instanceof KeyboardEvent && !/^(PageDown|ArrowDown| )$/.test(e.key)) return;
+    pushed = performance.now();
+  };
+  for (const type of ['wheel', 'touchmove', 'keydown']) window.addEventListener(type, push, { passive: true, signal });
   let fallingSheet: PaperSheet | undefined;
   let origin = { x: 0, y: 0, width: 1, height: 1 };
   let paths: ReturnType<typeof makePaths> = [];
@@ -321,6 +333,7 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
     if (!leaf || !turn) return;
     armed = false;
     landed = false;
+    flown = 0;
     prepare();
     const box = area.getBoundingClientRect();
     fallingSheet = choose(box, leaf.getBoundingClientRect());
@@ -385,7 +398,7 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
       if (state === 'bound') {
         if (armed && progress >= threshold) {
           // An anchor or the End key goes past without stopping here.
-          if (canvas.hidden || (last < threshold && progress > 0.985)) {
+          if (canvas.hidden || (last < threshold && progress > 0.985 && performance.now() - pushed > 400)) {
             armed = false;
             lie('landed');
           } else begin();
@@ -398,8 +411,12 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
         paths = makePaths(fallingSheet);
         total = Math.max(fallTime, ...paths.map((p) => p.delay + p.duration));
       }
-      if (Number.isNaN(start)) start = now;
-      time = (now - start) / 1000;
+      if (Number.isNaN(start)) {
+        start = now;
+        time = 0;
+      }
+      const step = (now - start) / 1000 - time;
+      time += step;
       if (state === 'gathering') {
         const t = Math.min(1, time / gatherTime);
         if (t === 1) {
@@ -411,10 +428,24 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
         return;
       }
       if (!landed) {
-        steer(Math.min(1, time / fallTime));
-        if (time >= fallTime) land();
+        flown += step;
+        const waits = !!leaf && flown > hover && leaf.getBoundingClientRect().top > innerHeight * 0.7;
+        if (waits) flown = hover;
+        // The reader turned back before the page came: the sheet goes home too.
+        if (waits && time >= total && place < gatherAt) {
+          landed = true;
+          armed = true;
+          overlay.remove();
+          shade.remove();
+          lie('waiting');
+          gather();
+          return;
+        }
+        // It breathes while it waits, so it does not look stuck.
+        steer(Math.min(1, flown / fallTime + (waits ? 0.012 * Math.sin(2 * time) : 0)));
+        if (flown >= fallTime) land();
       }
-      if (time >= total || (covered && landed)) {
+      if (landed && (time >= total || covered)) {
         if (covered) {
           sleep();
           rest('bound');

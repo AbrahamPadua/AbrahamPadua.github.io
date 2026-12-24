@@ -1564,7 +1564,7 @@ const watchLeaf = page => page.addInitScript(() => {
 });
 const leafStates = p => p.evaluate(() => window.leafLog.map(([state]) => state));
 
-test('the sheets leave once past the threshold, one lands within two seconds and scrolling stays free', async t => {
+test('the sheets leave once past the threshold, one waits for its place and lands, and scrolling stays free', async t => {
   for (const options of [{}, phone]) {
     const p = await tab(t, '/?subject=audiosweep', {...options, ...motion}, chrome, async page => {
       await watchGL(page);
@@ -1582,11 +1582,19 @@ test('the sheets leave once past the threshold, one lands within two seconds and
     const goal = await p.evaluate(() => { scrollTo(0, innerHeight * .62); return innerHeight * .62; });
     assert.ok(Math.abs(await p.evaluate(() => scrollY) - goal) < 2);
     assert.deepEqual(await p.evaluate(() => [innerWidth, document.documentElement.scrollHeight]), size);
+    // The loose sheet hangs in the air until its place on the page is in view.
+    await p.waitForTimeout(2600);
+    assert.equal(await attr(p,'.turn','data-leaf'),'falling','The sheet waits for its place');
+    const arrived = await p.evaluate(() => {
+      const top = document.querySelector('.leaf').getBoundingClientRect().top;
+      scrollBy({top:top - innerHeight * .5, behavior:'instant'});
+      return performance.now();
+    });
     await p.locator('.turn[data-leaf=landed]').waitFor({state:'attached'});
     const log = await p.evaluate(() => window.leafLog);
-    const time = name => log.find(([state]) => state === name)[1];
     // A software-rendered frame can straddle the end of the fall.
-    assert.ok(time('landed') - time('falling') < 2000 + 450, 'fall took ' + (time('landed') - time('falling')));
+    const took = log.find(([state]) => state === 'landed')[1] - arrived;
+    assert.ok(took < 2000 + 450, 'fall took ' + took);
     await p.waitForFunction(() => !document.querySelector('.falling-leaf,.leaf-shade,[data-cascade]'));
     assert.equal(await p.locator('.leaf').evaluate(el => getComputedStyle(el).opacity),'1');
     await rest(p);
@@ -1599,6 +1607,27 @@ test('the sheets leave once past the threshold, one lands within two seconds and
     assert.deepEqual(await leafStates(p),['waiting','falling','landed']);
     await rest(p);
   }
+});
+
+test('a fast scroll still shows the brain coming apart', async t => {
+  const p = await tab(t, '/?subject=audiosweep', motion);
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  await p.locator('.turn[data-leaf=waiting]').waitFor({state:'attached'});
+  await p.evaluate(() => {
+    window.apart = 0;
+    let last = performance.now();
+    requestAnimationFrame(function look(now) {
+      const hero = document.elementFromPoint(innerWidth / 2, innerHeight / 4)?.closest('.opening');
+      if (hero?.dataset.cascade === 'leaving') window.apart += now - last;
+      last = now;
+      requestAnimationFrame(look);
+    });
+  });
+  const input = await p.context().newCDPSession(p);
+  await input.send('Input.synthesizeScrollGesture',{x:720,y:450,yDistance:-1100,speed:3000,gestureSourceType:'mouse'});
+  await p.waitForTimeout(1800);
+  const apart = await p.evaluate(() => window.apart);
+  assert.ok(apart > 1000, 'The brain was seen coming apart for ' + apart + ' ms');
 });
 
 test('anchors, a restored scroll and still editions show the sheet at rest', async t => {

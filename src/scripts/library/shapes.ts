@@ -2,7 +2,8 @@
 import {
   BufferAttribute, BufferGeometry, Float32BufferAttribute, LatheGeometry, PlaneGeometry, Vector2,
 } from 'three';
-import { ATLAS, colors, type Cell, type Prints, type Sheet } from './paper';
+import { ATLAS, type Cell } from './atlas';
+import { colors, type Prints, type Sheet } from './paper';
 import type { Volume } from './layout';
 
 type P3 = [number, number, number];

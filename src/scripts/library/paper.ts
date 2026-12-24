@@ -1,10 +1,9 @@
 // Everything printed on paper: grain, spines, jackets and wrappers.
 import type { Book } from '../../content/books';
 import { covers } from '../../content/covers';
+import { ATLAS, patches, type Cell } from './atlas';
 import { hash, type Volume } from './layout';
 
-export const ATLAS = 4096;
-export type Cell = [x: number, y: number, width: number, height: number];
 export interface Sheet {
   canvas: HTMLCanvasElement;
   spines: Map<Volume, Cell>;
@@ -78,7 +77,9 @@ export function* printSpines(items: Volume[], unit: number): Generator<void, She
     spines.set(it, [x, y, w, h]);
     x += w + 6;
   }
-  const tall = y + cell, height = tall + 100, random = dice(5);
+  // One blank swatch per color, for the back and the edges of the boards.
+  const tall = y + cell, swatches = patches(items.map(({ book }) => colors(book)[0]), tall + 8);
+  const height = Math.max(...[...swatches.values()].map(([, top, , h]) => top + h)) + 10, random = dice(5);
   const [canvas, g] = sheet(ATLAS, height);
   g.fillStyle = '#000';
   g.fillRect(0, 0, ATLAS, height);
@@ -89,16 +90,11 @@ export function* printSpines(items: Volume[], unit: number): Generator<void, She
     g.fillStyle = `rgba(70,52,30,${0.05 + random() * 0.3})`;
     g.fillRect(2 + i, tall + 8, 1, 82);
   }
-  // One blank swatch per color, for the back and the edges of the boards.
   const stock = new Map<string, Cell>();
-  let px = 226;
-  for (const { book } of items) {
-    const [color] = colors(book);
-    if (stock.has(color)) continue;
+  for (const [color, [left, top, w, h]] of swatches) {
     g.fillStyle = color;
-    g.fillRect(px, tall + 8, 34, 82);
-    stock.set(color, [px + 6, tall + 14, 22, 70]);
-    px += 38;
+    g.fillRect(left, top, w, h);
+    stock.set(color, [left + 6, top + 6, w - 12, h - 12]);
   }
   for (const [it, place] of spines) {
     spine(g, it, place, unit);

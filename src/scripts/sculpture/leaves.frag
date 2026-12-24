@@ -49,7 +49,7 @@ float line(float y, float start, float end, float feather) {
 // has 17 tiles of 181 sheets by 129 rows. Sixteen run into the page, close
 // together at the cut, and the last is the cut edge. The lower layer holds
 // the side light, so the balance can follow the tilt.
-const vec2 LAMPS=vec2(1.0417,.2114);
+const vec2 LAMPS=vec2(1.0386,.2113);
 float lightTile(float tile, vec2 at) {
   vec2 p=vec2(mod(tile,6.),floor(tile/6.))*vec2(181.,129.)+vec2(min(180.,floor(at.x+.5))+.5,.5+128.*clamp(at.y,0.,1.));
   const vec2 size=vec2(1086.,774.);

@@ -30,6 +30,7 @@ HALF = [0, .0008, .007, .022, .05, .095, .155, .23, .32, .42, .465, .488]
 ACROSS = np.array(HALF + [.5] + [1 - u for u in HALF[::-1]])
 OUT = Path('.impeccable/build')
 WIDE, CROWN, PLUMP = 46.0, 42.0, 1.75   # reach, height of an average gyrus, and relief
+GAP = 76.0               # how far the frontal lobe drops back beside the temporal pole
 
 
 def smooth(a, b, x):
@@ -475,6 +476,28 @@ def inflate(lines):
     return x, s, blur(blur(relief, .8, 0), .8, 1)
 
 
+def overlap(x, y, stations, h, line):
+    """Stand the temporal lobe out in front of the frontal lobe.
+
+    The two are only joined deep inside. On a real brain the temporal pole
+    hangs clear, so in front of the lateral sulcus the surface drops away, and
+    behind it the pole starts at full height. The step is steeper than a page
+    leans, so one page there shows its whole face with shadow behind it."""
+    way = np.gradient(line, axis=0)
+    p = np.stack([x, y], -1).reshape(-1, 2)
+    near = np.concatenate([((q[:, None] - line[None]) ** 2).sum(-1).argmin(1) for q in np.array_split(p, 200)])
+    off = p - line[near]
+    away = np.hypot(*off.T) * np.sign(way[near, 0] * off[:, 1] - way[near, 1] * off[:, 0])
+    away, at = away.reshape(x.shape), (near / (len(line) - 1)).reshape(x.shape)
+    hold = 1 - smooth(.2, .62, at)
+    front = hold * GAP * np.exp(-(np.minimum(away, 0) / 44) ** 2) * (1 - smooth(0, 16, away))
+    round_off = 1 - np.sqrt(np.clip(1 - (1 - np.clip(away / 60, 0, 1)) ** 2, 0, 1))
+    pole = 14 - (GAP + 10) * round_off
+    rise = hold * bell(away, 90) * (away > 0) * np.maximum(0, pole - h)
+    # Both lobes keep their undersides.
+    return h - front * smooth(.97, .75, stations) + rise * smooth(1.2, 1, stations)
+
+
 def folds(x, stations, lines):
     """Height of the cortex over the hull at every sample of the sheets."""
     gx, gs, relief = inflate(lines)
@@ -548,6 +571,9 @@ def hemisphere(side, stations):
     then find where every sheet crosses it."""
     x = FRONT + (REAR - FRONT) * (.5 - .5 * np.cos(np.linspace(.006, np.pi - .006, 1500)))
     base = hull(x[:, None], stations[None])
+    # A notch in the outline where the temporal pole begins. It is cut here
+    # and not in `lower`, which would move the small sulci all over the brain.
+    base[..., 1] -= 20 * bell(x - 496, 27)[:, None] * smooth(.6, 1, stations)
     # Normals of the smooth hull, from finite differences on the same formula.
     e = .7
     dx = hull(np.clip(x + e, FRONT, REAR)[:, None], stations[None]) - hull(np.clip(x - e, FRONT, REAR)[:, None], stations[None])
@@ -559,7 +585,8 @@ def hemisphere(side, stations):
     normal *= np.where(flip == 0, 1, flip)[..., None]
     normal = blur(blur(normal, 5, 0), 1.2, 1)
     normal /= np.maximum(1e-9, np.linalg.norm(normal, axis=-1, keepdims=True))
-    h = folds(x, stations, network(side))
+    lines = network(side)
+    h = folds(x, stations, lines)
     h *= 1 - .9 * smooth(.55, 1, -stations) - .9 * smooth(1.55, 2, stations)
     # Keep the outline along the crest calm. The central sulcus still nicks it.
     nick = bell(x - 893, 34)[:, None]
@@ -567,6 +594,7 @@ def hemisphere(side, stations):
     # The narrow step onto the temporal lobes has no room for folds below.
     step = smooth(410, 450, x) * smooth(600, 540, x)
     h *= 1 - .8 * step[:, None] * smooth(.93, 1.05, stations)
+    h = overlap(base[..., 0], base[..., 1], stations, h, lines[0][2][:, :2])
     # Nor has the rim over the notch between the stem and the cerebellum.
     notch = smooth(880, 930, x) * smooth(1110, 1050, x)
     h *= 1 - .75 * notch[:, None] * smooth(.8, .95, stations)
@@ -625,9 +653,23 @@ def hemisphere(side, stations):
             out[:, j, d] = np.interp(np.arange(COUNT) + .5, rise, pts[:, j, d])
     # Ease each cut along its own length. Paper does not hold a sharp notch.
     for i, sheet in enumerate(out):
+        near = smooth(27, 36, i) * smooth(74, 52, i)
+        if near:
+            flank = np.abs(stations - .5) <= .5
+            cut = spread(sheet[flank], near)
+            sheet[flank] = cut + (ease(cut, 26 * near) - cut) * smooth(500, 570, cut[:, 1:2])
         # The small pages at the forehead get rounder corners.
         sheet[:] = ease(sheet, 5 + 9 * smooth(36, 14, i))
     return out
+
+
+def spread(line, amount):
+    """Even out the points of a cut. A page that steps over the gap beside the
+    temporal pole has none on the way, and could not turn there in a curve."""
+    at = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
+    even = np.r_[0, np.cumsum(blur(np.diff(at), 9))]
+    even = at + amount * (even * at[-1] / even[-1] - at)
+    return np.stack([np.interp(even, at, line[:, d]) for d in range(3)], -1)
 
 
 def ease(line, radius):

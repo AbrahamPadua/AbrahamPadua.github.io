@@ -10,7 +10,7 @@ export interface Book {
   spine: string; // A shorter title for the spine, if the full one is long.
   isbn?: string; // Asks scripts/covers.mjs for a particular edition.
   events: BookEvent[]; // Chronological, including any rereads.
-  notes?: string[]; // Abraham’s own words only.
+  notes?: string[]; // Abraham’s own words only, one paragraph each. In the library the book opens at them.
   links?: { label: string; href: string }[];
 }
 type Entry = [title: string, author: string, pages: number, spine?: string];

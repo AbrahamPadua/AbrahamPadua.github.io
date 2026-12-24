@@ -1104,6 +1104,51 @@ test('a book comes out once the pointer has rested on it, or on a click, and nev
   await p.mouse.click(...book);
   await out.waitFor(staged);
   assert.equal(await p.locator('.library .hits a').count(),0);
+  assert.equal(await p.locator('.open-book').count(),0);
+});
+
+// No notes are published yet, so these are added to the script on its way.
+const noted=page=>page.route('**/*.js',async route=>{
+  const response=await route.fetch(), script=await response.text();
+  await route.fulfill({response,body:script.replace(/isbn:([`'"])(?:9780226826677|9780593544853)\1/g,'$&,notes:["First note.","Second note."]')});
+});
+test('a book with notes opens at them and goes back to its place',async t=>{
+  const p=await tab(t,'/#library',motion,chrome,noted);
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  assert.equal(await p.locator('.hits [aria-haspopup=dialog]').count(),2);
+  const open=p.locator('.open-book'), gone={...staged,state:'detached'};
+  const book=await spine(p,'the-craft-of-research-fifth-edition'), y=await p.evaluate(()=>scrollY);
+  // This book leans beside the cat. The pointer can leave its narrow spine while the book is on its way out.
+  await p.mouse.click(...book);
+  await p.mouse.move(700,20);
+  await open.waitFor(staged);
+  assert.deepEqual(await open.locator('.page > *').allTextContents(),
+    ['The Craft of Research, Fifth Edition','Booth, Colomb, Williams, Bizup and FitzGerald','First note.','Second note.']);
+  assert.equal(await p.evaluate(()=>document.activeElement.className),'page');
+  assert.equal(new URL(p.url()).pathname,'/');
+  await p.waitForTimeout(1600);
+  // The cover lies to the left of the page, and the page behind keeps still.
+  const [board,page]=await Promise.all(['.board','.page'].map(part=>open.locator(part).boundingBox()));
+  assert.ok(Math.abs(board.x+board.width-page.x)<2,'The cover is not open');
+  await p.mouse.wheel(0,300);
+  await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(()=>scrollY),y);
+  await open.getByRole('button',{name:'Close'}).click();
+  await open.waitFor(gone);
+  await p.waitForFunction(()=>!document.querySelector('.hits .out'),undefined,staged);
+  // By keyboard it opens with Enter, shuts with Escape and keeps its place.
+  await p.locator('.hits [data-book=the-craft-of-research-fifth-edition]').focus();
+  await p.keyboard.press('Enter');
+  await open.waitFor(staged);
+  await p.keyboard.press('Escape');
+  await open.waitFor(gone);
+  assert.equal(await p.evaluate(()=>document.activeElement.dataset.book),'the-craft-of-research-fifth-edition');
+  // A click beside the book shuts it, too.
+  await p.keyboard.press('Enter');
+  await open.waitFor(staged);
+  await p.waitForTimeout(1600);
+  await p.mouse.click(20,450);
+  await open.waitFor(gone);
 });
 
 test('the page of a book leads to its bookcase',async t=>{
@@ -1131,8 +1176,8 @@ test('the cat follows along and can be teased',async t=>{
   }
 });
 
-test('on a phone a tap brings a book out and stays on the page',async t=>{
-  const p=await tab(t,'/#library',{...phone,...motion});
+test('on a phone a tap brings a book out and opens one with notes',async t=>{
+  const p=await tab(t,'/#library',{...phone,...motion},chrome,noted);
   await p.locator('.library[data-stage=ready]').waitFor(staged);
   // A phone gets the small jackets, and no bed, which it never shows.
   const files=await p.evaluate(()=>performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname));
@@ -1144,6 +1189,12 @@ test('on a phone a tap brings a book out and stays on the page',async t=>{
   await book.tap(slow);
   await p.waitForTimeout(400);
   assert.equal(new URL(p.url()).pathname,'/');
+  assert.equal(await p.locator('.open-book').count(),0);
+  await p.locator('.hits [data-book=slow-productivity]').tap(slow);
+  await p.locator('.open-book').waitFor(staged);
+  await p.waitForTimeout(1600);
+  const {x,width}=await p.locator('.open-book .page').boundingBox();
+  assert.ok(x>=0 && x+width<=390,'The notes do not fit on a phone');
 });
 
 test('turning a phone back before the wide jackets arrive keeps its own bookcases',async t=>{

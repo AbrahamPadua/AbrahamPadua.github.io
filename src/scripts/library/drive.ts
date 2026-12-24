@@ -1,6 +1,7 @@
 // What keeps the room alive: a few values that move over time, books that
 // answer the pointer, and real buttons lying over the picture.
-import { latest } from '../../content/books';
+import { latest, type Book } from '../../content/books';
+import { covers } from '../../content/covers';
 import { Lens, arrange, clamp, mix, type Bay, type Plan, type Pose, type Rect } from './layout';
 import type { Look, Mover, Stage } from './stage';
 
@@ -23,6 +24,9 @@ interface Options {
   extras: (overlay: HTMLElement, lamp: Rect) => void;
   // The keyboard reached a book.
   focused: (book: Mover) => void;
+  // Opens a book at its notes, from its place in the window. Resolves once it
+  // is shut.
+  read: (book: Book, from: DOMRect, button: HTMLElement) => Promise<void>;
   // Whatever moves by itself. True asks for another frame, a number for one
   // after that many milliseconds.
   live?: (now: number) => boolean | number;
@@ -52,7 +56,7 @@ export function cover<T extends HTMLElement>(node: T, [x, y, w, h]: Rect) {
   return node;
 }
 
-export function createDrive(view: HTMLElement, { pose, looks, extras, focused, live }: Options) {
+export function createDrive(view: HTMLElement, { pose, looks, extras, focused, read, live }: Options) {
   const canvas = element('canvas', { 'aria-hidden': 'true' });
   const hits = view.querySelector<HTMLElement>('.hits')!, boards = view.querySelector<HTMLElement>('.boards')!;
   const lens = new Lens(), tweens = new Map<string, Tween>();
@@ -60,7 +64,8 @@ export function createDrive(view: HTMLElement, { pose, looks, extras, focused, l
   const aim = { beamX: 4, beamY: -2, x: 0, y: 0 };
   let stage: Stage | undefined, visible = false;
   let nap = 0, drawn = 0, running = false, dirty = false, pulled: Mover | null = null, targets: HTMLButtonElement[] = [];
-  let dwell = 0;
+  // A book on its way out to be opened, and whether one is open.
+  let dwell = 0, wanted: Mover | null = null, open = false;
   const buttons = new WeakMap<Mover, HTMLButtonElement>();
 
   function kick() {
@@ -110,6 +115,7 @@ export function createDrive(view: HTMLElement, { pose, looks, extras, focused, l
       stage.move(book);
       if (book.out === 1) reach(book);
     }
+    if (wanted?.out === 1) void unfold(wanted);
     const own = live?.(now) ?? false;
     if (own === true) busy = true;
     if (busy || dirty || own) {
@@ -148,20 +154,44 @@ export function createDrive(view: HTMLElement, { pose, looks, extras, focused, l
   // One book at a time comes out of its row and turns its jacket to the room.
   function pull(book: Mover | null) {
     clearTimeout(dwell);
+    wanted = null;
     if (book === pulled) return;
     if (pulled) {
       pulled.goal = 0;
       buttons.get(pulled)?.classList.remove('out');
     }
     pulled = book;
-    if (book) book.goal = 1;
+    if (book) {
+      book.goal = 1;
+      // Have the jacket itself ready for a book that can be opened.
+      const { slug, notes } = book.item.book, file = covers[slug];
+      if (notes?.length && file) new Image().src = file.src;
+    }
     kick();
   }
-  const release = (book: Mover) => { if (pulled === book) pull(null); };
+  const release = (book: Mover) => { if (pulled === book && !wanted && !open) pull(null); };
+  // A book with notes leaves the shelf to be read and comes back to it.
+  async function unfold(book: Mover) {
+    const button = buttons.get(book)!, show = (visible: boolean) => {
+      book.mesh.visible = visible;
+      stage!.lampShadow();
+      kick();
+    };
+    wanted = null;
+    open = true;
+    const shut = read(book.item.book, jacket(book), button);
+    show(false);
+    await shut;
+    open = false;
+    show(true);
+    if (!button.matches(':focus-visible')) release(book);
+  }
   function handle(book: Mover, rect: Rect) {
-    const { title, author, slug } = book.item.book;
+    const { title, author, slug, notes } = book.item.book;
     const now = latest(book.item.book).status === 'Reading' ? '. Reading now' : '';
-    const button = cover(element('button', { type: 'button', 'data-book': slug, 'aria-label': `${title}, ${author}${now}` }), rect);
+    const button = cover(element('button', {
+      type: 'button', 'data-book': slug, 'aria-label': `${title}, ${author}${now}`, 'aria-haspopup': notes?.length ? 'dialog' : undefined,
+    }), rect);
     buttons.set(book, button);
     button.addEventListener('pointerenter', ({ pointerType }) => {
       if (pointerType === 'touch') return;
@@ -179,8 +209,13 @@ export function createDrive(view: HTMLElement, { pose, looks, extras, focused, l
       focused(book);
     });
     button.addEventListener('blur', () => release(book));
-    // A click or a tap brings the book out at once.
-    button.addEventListener('click', () => pull(book));
+    // A click or a tap brings the book out at once, and opens one with notes.
+    button.addEventListener('click', () => {
+      pull(book);
+      if (!notes?.length) return;
+      wanted = book;
+      kick();
+    });
     return button;
   }
   function overlay(plan: Plan) {

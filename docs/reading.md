@@ -25,7 +25,7 @@ The importer never extracts archive members or contacts a server. It reads known
 
 - Mark books to include. Remove test plays, samples that slipped through, personal documents and any titles you want kept private.
 - Check title, author, edition, first reading, finish dates, rereads, and any gaps. An activity month can support a Reading or Listening event. Only Abraham can confirm a finish or an annotation.
-- Transfer the reviewed entries to `src/content/books.ts`. A finished book is one line under its year, with a rough page count for the thickness of the spine. A book in progress goes on the nightstand with the month. A reread gets a line in each year. Books from before the first year go in `older`, one group to a series. Name a particular edition by ISBN under `details`, along with notes and hand-picked related courses or projects.
+- Transfer the reviewed entries to `src/content/books.ts`. A finished book is one line under its year, with a rough page count for the thickness of the spine. A book in progress goes on the nightstand with the month. A reread gets a line in each year. Books from before the first year go in `older`, one group to a series. Name a particular edition by ISBN under `details`, along with notes and hand-picked related courses or projects. Each string under `notes` is one paragraph, and a book that has any opens at them when it is clicked in the library.
 - Run `npm run covers` and check that each jacket is the right edition.
 - The nightstand, bookcase, covers, list, book pages and the Reading line under Currently all read that file. No private export or review draft belongs in Git or in the build.
 

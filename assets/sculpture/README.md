@@ -73,6 +73,8 @@ blender --background --factory-startup --disable-autoexec --python-exit-code 1 -
 
 The side view follows the anatomy closely enough to name its parts. Keep these true when you move a line: the central sulcus reaches the crown just behind the middle and stops short of the lateral sulcus, the lateral sulcus is the deepest and ends blind, the supramarginal gyrus caps its tip, and the angular gyrus caps the tip of the superior temporal sulcus. A carved groove looks 10 to 25 units closer to mid-height than its line, so `on_side` starts it further out.
 
+The temporal pole stands clear of the frontal lobe. `overlap` drops the surface by `GAP` units in front of the lateral sulcus and starts the pole at full height behind it. The step is steeper than a page leans, so one page there shows its whole face. Raise `GAP` to part them further. The step follows the first line of `SIDE`, and `hemisphere` cuts the notch in the outline below it. A change to `SIDE` or `lower` also moves the small sulci that `spurs` and `grow` add, even at the back of the brain.
+
 Each line starts with how firmly it holds the surface down and how much deeper its floor is cut. `inflate` then blows the cortex up between the lines, like a quilt between its seams, so every gyrus is a full roll and neighbours meet in a narrow crease. Leave 80 to 110 units between named sulci. `spurs` adds short side branches and `grow` fills bare areas over the crest.
 
 The front pages lean back further than the homepage tilts. Stand them upright and black shows between them, so the forehead looks like a comb. The lean is written twice, as `slope` here and `vee` in the mesh builder, and both must match. `tests/coverage.mjs` counts the black between the front pages at six tilts.

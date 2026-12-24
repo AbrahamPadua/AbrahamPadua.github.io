@@ -1,6 +1,7 @@
 ---
 import { courses, formats, statuses } from '../content/courses';
 import Arrow from './Arrow.astro';
+import '../styles/loose.css';
 import '../styles/courses.css';
 ---
 <section class="curriculum sheet" id="curriculum" aria-labelledby="curriculum-heading">
@@ -8,6 +9,7 @@ import '../styles/courses.css';
     <h2 id="curriculum-heading" class="chapter">Curriculum</h2>
     <p>Courses, seminars and independent study</p>
   </header>
+  <figure class="trident loose" aria-hidden="true"><img src="/art/pencil-trident.webp" alt="" width="1000" height="1000" loading="lazy" decoding="async" /></figure>
   <div class="catalogue-controls" hidden>
     <label class="find-course">
       <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.55" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M15.5 15.5L22 22"/></svg>

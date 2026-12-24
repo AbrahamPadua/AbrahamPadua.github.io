@@ -1,6 +1,9 @@
-.curriculum { padding-block: clamp(34px,4vw,104px) clamp(90px,10vw,215px); }
-.curriculum header { display: flex; align-items: baseline; justify-content: space-between; gap: 1.25rem; margin-bottom: 4.5vw; }
+.curriculum { position: relative; padding-block: clamp(34px,4vw,104px) clamp(90px,10vw,215px); }
+.curriculum header { display: flex; align-items: baseline; gap: 2.6vw; margin-bottom: 4.5vw; }
 .curriculum header p { font-size: var(--small); }
+/* It lies over the torn edge, so the section stays as short as its title. */
+.trident { --lean: -8.1deg; position: absolute; top: -6.2vw; right: calc(var(--edge) + 2.4vw); width: 17vw; aspect-ratio: 5/6; display: grid; place-items: center; pointer-events: none; }
+.trident img { width: 66%; height: auto; }
 .catalogue-controls { display: flex; align-items: center; gap: 3vw; padding-bottom: 1.4vw; font-size: var(--small); }
 .catalogue-controls label { position: relative; display: flex; align-items: center; gap: .7em; }
 .catalogue-controls .arrow { position: absolute; right: 0; pointer-events: none; }
@@ -33,9 +36,15 @@
 .catalogue-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 2vw; }
 .catalogue-footer .meta { color: var(--quiet); }
 .expand-courses { font-size: var(--small); min-height: 44px; }
+@media (max-width: 960px) {
+  /* Two lines that end on the title's baseline stay clear of the sheet. */
+  .curriculum header { align-items: last baseline; }
+  .curriculum header p { max-width: 12em; }
+}
 @media (max-width: 760px) {
   .curriculum header { display: block; margin-bottom: 32px; }
-  .curriculum header p { padding-top: 12px; }
+  .curriculum header p { padding-top: 12px; max-width: none; }
+  .trident { --lean: 6.5deg; top: -13vw; width: 26vw; }
   .catalogue-controls { flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; padding-bottom: 10px; }
   .catalogue-controls select { font-size: clamp(14px,3.68vw,20px); max-width: 42vw; }
   .catalogue-controls .find-course { flex: 1 0 100%; border-bottom: 1px solid var(--rule); }

@@ -102,6 +102,18 @@ async function settle(p, requireRest = true) {
   }
   throw Error('Simulation failed to sleep. ' + JSON.stringify(await last(p)));
 }
+// The columns that changed along one row, measured from the hand's start.
+async function changed(before, after, x, y) {
+  const strip = (png) =>
+    sharp(png).extract({ left: 0, top: Math.round(y) - 20, width: 1440, height: 40 }).greyscale().raw().toBuffer();
+  const [a, b] = [await strip(before), await strip(after)];
+  const cols = Array.from({ length: 1440 }, (_, i) => i).filter((i) => {
+    let n = 0;
+    for (let j = 0; j < 40; j++) n += Math.abs(a[j * 1440 + i] - b[j * 1440 + i]) > 24;
+    return n > 20 && Math.abs(i - x) < 420;
+  });
+  return [cols[0] - x, cols.at(-1) - x];
+}
 function touchEvents(client) {
   return (name, x, y) =>
     client.send('Input.dispatchTouchEvent', {
@@ -128,10 +140,11 @@ async function travel(p, { u, v, from, dx, dy, id, touch = false, cancel = false
     await settle(p);
     await p.mouse.down();
   }
+  const bound = await image(p);
   const move = (f) =>
     tap ? tap('Move', x + dx * f, y + dy * f) : p.mouse.move(x + dx * f, y + dy * f);
   await move(0.13);
-  await step(p, 48);
+  const early = await step(p, 48);
   const sheet = await status(p);
   assert.ok(sheet, 'No page under ' + [x, y]);
   await move(0.53);
@@ -164,7 +177,7 @@ async function travel(p, { u, v, from, dx, dy, id, touch = false, cancel = false
   if (cancel) await p.keyboard.press('Escape');
   if (tap) await tap('End');
   else await p.mouse.up();
-  await step(p, 85);
+  const back = await step(p, 85);
   const returning = await last(p);
   assert.ok(Math.abs(returning.dx) < Math.abs(held.dx), 'Release was not damped');
   assert.ok(returning.roll < held.roll && returning.roll >= 0, 'Release must unwind the turn');
@@ -173,12 +186,21 @@ async function travel(p, { u, v, from, dx, dy, id, touch = false, cancel = false
   assert.equal(await p.locator('.opening').getAttribute('data-grip'), null);
   assert.equal(new URL(p.url()).pathname, '/', 'Releasing on a link navigated');
   console.log('Pulled', held.id, 'at', u, v, 'faces', held.faces, 'extension', held.f.toFixed(2));
-  return { id: held.id, current };
+  return { id: held.id, current, x, y, bound, early, back };
 }
 const inGroup = (lo, hi) => (n) => n >= lo && n < hi;
 try {
   const p = await testPage();
   const first = await travel(p, { u: 807, v: 420, dx: 372, dy: -98, id: inGroup(45, 82) });
+  // Paper does not stretch, so the rows above and below the hand have to
+  // come with it at once. Let go, the page returns through its own slot.
+  for (const row of [-70, 90]) {
+    const { x, y, bound, early, back } = first;
+    const [, tip] = await changed(bound, early, x, y + row);
+    assert.ok(tip > 40, `Row ${row} trailed the hand: ${tip} of 48`);
+    const [tail] = await changed(bound, back, x, y + row);
+    assert.ok(tail > -30, `Row ${row} left on the wrong side of its slot: ${tail}`);
+  }
   // At y=420 the rolled ridge exposes sheet 64 between x=810 and x=818.
   // Grip its middle. The next visible edge beyond this one is sheet 65.
   const next = await travel(p, { u: 814, v: 420, dx: 323, dy: -64, id: inGroup(45, 82), cancel: true });

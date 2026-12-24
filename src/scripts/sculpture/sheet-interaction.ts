@@ -83,8 +83,9 @@ function contactShadow(data: ReturnType<typeof paperUniforms>) {
       void main(){
         vec3 n;
         float a;
-        vec3 slot=(modelMatrix*vec4(slotEdge(sheetUV.y),1.)).xyz;
-        vec3 p=drawOut((modelMatrix*vec4(position,1.)).xyz,slot,n,a);
+        vec3 p=(modelMatrix*vec4(position,1.)).xyz;
+        p=inHand(p,(modelMatrix*vec4(slotEdge(alongSlot(p.xy)),1.)).xyz,n);
+        p=throughSlot(p,(modelMatrix*vec4(slotEdge(alongSlot(p.xy)),1.)).xyz,n,a);
         edge=sheetUV;
         p.xy+=vec2(27.,-39.)*a+(sheetUV-.5)*vec2(41.,-46.)*a;
         p.z=500.;
@@ -94,10 +95,13 @@ function contactShadow(data: ReturnType<typeof paperUniforms>) {
     ].join('\n'),
     fragmentShader: `
       uniform vec4 uPull;
+      uniform vec3 uSize;
       varying vec2 edge;
       void main(){
         vec2 q=min(edge,1.-edge);
-        float opacity=.44*smoothstep(.18,.62,uPull.z)*smoothstep(.0,.105,min(q.x,q.y));
+        // A page of the stem or the cerebellum is above this plane later.
+        float over=uSize.z<-.5 ? smoothstep(.7,.95,uPull.z) : smoothstep(.18,.62,uPull.z);
+        float opacity=.44*over*smoothstep(.0,.105,min(q.x,q.y));
         gl_FragColor=vec4(0.,0.,0.,opacity);
       }
     `,
@@ -294,7 +298,8 @@ export function sheetInteraction({
     const page = take(pin);
     keys = true;
     button.setAttribute('aria-pressed', 'true');
-    page.move(pin.x > 0 ? 236 : -236, 70);
+    const far = Math.max(236, 0.85 * pin.sheet.breadth);
+    page.move(pin.x > 0 ? far : -far, 70);
   }
   button.addEventListener(
     'click',

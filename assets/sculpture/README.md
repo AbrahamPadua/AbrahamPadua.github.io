@@ -88,5 +88,3 @@ node scripts/light-paper.mjs
 ```
 
 This replaces the web data. Rebuild the Blender file from it with the two commands above. Contours edited by hand in Blender are not kept by this route.
-
-The previous sculpture was a relief for the side view alone. It is kept in `backup-2026-12-21-side-view/` with its scripts and web data.

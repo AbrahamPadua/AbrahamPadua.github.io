@@ -268,6 +268,7 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
       group.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); });
       group.clear();
     }
+    for (const { images } of pieces) for (const image of images) image.dispose();
     cases.length = pieces.length = perches.length = 0;
     books.length = bedside.length = 0;
     plan = next;

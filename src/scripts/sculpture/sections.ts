@@ -1,5 +1,6 @@
 import { fitCuts } from './seating.ts';
 import { makeInserts, turns } from './insert.ts';
+import { smooth } from './smooth.ts';
 
 export const width = 1586;
 export const height = 992;
@@ -41,10 +42,6 @@ const vee = (order: number) =>
 // The rim of a page turns forward out of the stack over this depth.
 // It fades towards the poles, where the pages change size quickly.
 const skin = 70;
-function smooth(a: number, b: number, x: number) {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-}
 const turn = (order: number) =>
   0.24 * skin * smooth(2, 30, order) * smooth(count, count - 14, order);
 const mix = (a: number, b: number, t: number) => a * (1 - t) + b * t;

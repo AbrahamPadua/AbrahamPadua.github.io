@@ -1,12 +1,9 @@
 import { DataTexture, Euler, FloatType, Matrix4, RGBAFormat, Vector3 } from 'three';
 import type { makeLeaves } from './geometry';
+import { smooth } from './smooth.ts';
 
 type Pieces = ReturnType<typeof makeLeaves>['sheets'];
 
-function smooth(a: number, b: number, x: number) {
-  const u = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return u*u*(3-2*u);
-}
 
 // One column-major transform per independent leaf. The typed array keeps
 // the complete stack in one draw call, even when every leaf has its own pose.

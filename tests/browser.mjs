@@ -1138,6 +1138,43 @@ test('on a phone the first tap brings a book out and the second opens it',async 
   await p.waitForURL('**/library/homo-deus/',staged);
 });
 
+test('turning a phone back before the wide jackets arrive keeps its own bookcases',async t=>{
+  let release;
+  const gate=new Promise(resolve=>{ release=resolve; });
+  const wide='**/covers/sheet.webp';
+  const p=await tab(t,'/#library',{...phone,...motion},chrome,page=>page.route(wide,async route=>{
+    await gate;
+    await route.continue();
+  }));
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  const cases=()=>p.locator('.paws button').count();
+  const before=await cases();
+  const asked=p.waitForRequest(wide);
+  await p.setViewportSize({width:844,height:390});
+  await asked;
+  await p.setViewportSize({width:390,height:844});
+  await p.waitForTimeout(400);
+  const arrived=p.waitForResponse(wide);
+  release();
+  await (await arrived).finished();
+  // Printing the late jackets takes a moment.
+  await p.waitForTimeout(2500);
+  assert.equal(await cases(),before);
+});
+
+test('every book stands inside its bookcase at each width',async t=>{
+  // The links have 100 px to a unit, so these are the insides of the three cases.
+  for (const [width,height,inside] of [[390,844,435],[768,1024,660],[1440,900,885]]) {
+    const p=await tab(t,'/#library',{...motion,viewport:{width,height}});
+    await p.locator('.library[data-stage=ready]').waitFor(staged);
+    const shelf=p.locator('.hits [role=group] a');
+    assert.ok(await shelf.count()>90);
+    assert.deepEqual(await shelf.evaluateAll((links,inside)=>links
+      .filter(({style})=>parseFloat(style.left)<0 || parseFloat(style.left)+parseFloat(style.width)>inside)
+      .map(a=>a.dataset.book),inside),[],width+' wide');
+  }
+});
+
 test('the library follows a change of motion preference without a reload',async t=>{
   const p=await tab(t,'/#library',motion);
   await p.locator('.library[data-stage=ready]').waitFor(staged);

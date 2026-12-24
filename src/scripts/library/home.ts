@@ -1,10 +1,11 @@
 // The bedroom on the homepage. The lamp wakes as the section comes into view
 // and the pointer is a torch. The bookcases stand along the wall, one to a
-// slide, and any book opens its own page.
+// slide, and a book with notes opens in front of them.
 import { createAntics } from './antics';
 import { capable, cover, createDrive, ease, element, linear, still } from './drive';
 import { plainClick } from './history';
 import { clamp, mix, type Plan } from './layout';
+import { read } from './reader';
 import { watchSwipes } from './slides';
 import type { Mover } from './stage';
 
@@ -26,6 +27,7 @@ export function setupNight(section: HTMLElement) {
     pose: () => drive.lens.home(drive.stage!.state.slide),
     // Dark, under the lamp, with the torch, and by the moon at the next case.
     looks: [[0, 0], [1, 0], [1, 1], [1, 1, 1]],
+    read,
     live: (now) => (started ? antics.live(now) : false),
     extras(overlay, lamp) {
       lampButton = cover(element('button', { type: 'button', 'aria-label': 'Lamp', 'aria-pressed': String(lit) }), lamp);
@@ -43,7 +45,7 @@ export function setupNight(section: HTMLElement) {
       catButton.addEventListener('click', antics.tease);
       overlay.append(catButton);
       // Whatever stands by the bed is only in view from there.
-      for (const thing of overlay.querySelectorAll<HTMLElement>(':scope > a:not([aria-hidden]), :scope > [aria-label=Lamp]'))
+      for (const thing of overlay.querySelectorAll<HTMLElement>(':scope > [data-book], :scope > [aria-label=Lamp]'))
         thing.addEventListener('focus', () => show(0));
       arrange(drive.stage!.plan);
     },

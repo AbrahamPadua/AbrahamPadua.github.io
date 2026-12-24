@@ -21,7 +21,7 @@ const { width, height } = covers[slug] ?? { width: 328, height: 500 };
 <Page title={title} description={`${title} by ${author}. ${status} ${when(month)}. Abraham Padua’s library.`}>
   <article class="book-detail">
     <div class="jacket">
-      <div class="bound" style={`--proportion:${width / height};--natural:${height};--name:book-${slug}`}>
+      <div class="bound" style={`--proportion:${width / height};--natural:${height}`}>
         <div class="cover"><Jacket book={book} eager /></div>
       </div>
     </div>

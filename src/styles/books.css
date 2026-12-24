@@ -15,7 +15,7 @@
 }
 .cover {
   position: absolute; inset: 0; background: #fef7ef;
-  box-shadow: 1px 0 1px #655b50; view-transition-name: var(--name);
+  box-shadow: 1px 0 1px #655b50;
 }
 .cover::after {
   content: ''; position: absolute; inset: 0;

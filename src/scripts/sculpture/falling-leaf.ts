@@ -53,7 +53,6 @@ export interface LeafState {
   width: number;
   height: number;
   clear: number;
-  square: number;
   print: number;
   bend: number[];
   curl: number[];
@@ -86,7 +85,6 @@ export function placeLeaf(
   state.width = mix(from.width * fit, to.width, settle) * near;
   state.height = mix(from.height * fit, to.height, settle) * near;
   state.clear = smooth(0, 0.17, u);
-  state.square = smooth(0.06, 0.36, u);
   state.print = smooth(0.06, 0.3, u);
   state.lift = air.height;
   state.shade = smooth(0.12, 0.7, air.fallen);
@@ -98,9 +96,9 @@ export function placeLeaf(
   return state;
 }
 
-// Set the caption and the symbol on the sheet with the page's own type.
-// The words are measured where they lie, so the two can change places.
-export function printLeaf(leaf: HTMLElement, ratio: number) {
+// Lay the paper, the drawing and the caption on the sheet as the page does.
+// They are measured where they lie, so the two can change places.
+export function printLeaf(leaf: HTMLElement, ratio: number, stock: HTMLImageElement) {
   const canvas = document.createElement('canvas');
   const w = leaf.offsetWidth,
     h = leaf.offsetHeight;
@@ -108,11 +106,26 @@ export function printLeaf(leaf: HTMLElement, ratio: number) {
   canvas.height = Math.round(h * ratio);
   const ink = canvas.getContext('2d')!;
   ink.scale(canvas.width / w, canvas.height / h);
-  ink.fillStyle = getComputedStyle(leaf).backgroundColor;
+  // The same paper and fold as in loose.css.
+  const fold = ink.createLinearGradient(0, 0, w, 0);
+  for (const [at, tone] of [[0.3, '#fff'], [0.496, '#ece8e2'], [0.504, '#fff'], [1, '#f8f6f3']] as const) fold.addColorStop(at, tone);
+  ink.fillStyle = fold;
   ink.fillRect(0, 0, w, h);
+  ink.globalCompositeOperation = 'multiply';
+  if (stock.naturalWidth) {
+    const paper = ink.createPattern(stock, 'repeat')!;
+    paper.setTransform(new DOMMatrix().scale(720 / stock.naturalWidth));
+    ink.fillStyle = paper;
+    ink.fillRect(0, 0, w, h);
+  }
   const lean = leaf.style.rotate;
   leaf.style.rotate = 'none';
   const box = leaf.getBoundingClientRect();
+  for (const image of leaf.querySelectorAll('img')) {
+    const at = image.getBoundingClientRect();
+    if (image.naturalWidth) ink.drawImage(image, at.left - box.left, at.top - box.top, at.width, at.height);
+  }
+  ink.globalCompositeOperation = 'source-over';
   const words = document.createTreeWalker(leaf, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
   for (let node = words.nextNode(); node; node = words.nextNode()) {
@@ -143,6 +156,6 @@ export function printTexture() {
 }
 
 export const leafState = (): LeafState => ({
-  x: 0, y: 0, width: 1, height: 1, clear: 0, square: 0, print: 0,
+  x: 0, y: 0, width: 1, height: 1, clear: 0, print: 0,
   bend: [0, 0, 0, 0], curl: [0, 0], lift: 1, shade: 0, pose: new Matrix4(),
 });

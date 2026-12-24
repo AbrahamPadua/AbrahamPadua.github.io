@@ -11,7 +11,7 @@ vec3 looseLeaf(vec3 sheet, vec3 hull) {
   const vec3 lamp=vec3(-.419,.499,.758);
   float turn=dot(n,lamp)-lamp.z;
   float shade=min(1.004,1.+(turn<0. ? .4 : .3)*turn);
-  vec3 stock=mix(texture2D(uPrint,vLeaf.xy).rgb,vec3(.992,.988,.976),back);
+  vec3 stock=mix(texture2D(uPrint,vLeaf.xy).rgb,vec3(.905,.884,.862),back);
   return mix(sheet,stock*shade,vLeaf.z);
 }
 #endif

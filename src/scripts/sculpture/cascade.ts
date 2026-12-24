@@ -11,8 +11,8 @@ import {
   Vector4,
   type WebGLRenderer,
 } from 'three';
-import { bookmarks, height, width, type PaperSheet, type PaperStack } from './geometry';
-import { fallTime, leafState, mix, placeLeaf, printLeaf, printTexture } from './falling-leaf';
+import { height, width, type PaperSheet, type PaperStack } from './geometry';
+import { fallTime, leafState, mix, placeLeaf, printLeaf, printTexture, utakPage } from './falling-leaf';
 import { smooth } from './smooth.ts';
 
 /** Position in the hero's scroll at which the sheets let go. */
@@ -31,7 +31,7 @@ export function cascadeUniforms(sheets: PaperSheet[]) {
     uFlight: { value: new DataTexture(pixels, 6, sheets.length, RGBAFormat, FloatType) },
     uCascade: { value: new Vector3(0, -1, 2500) },
     uLeafPose: { value: new Matrix4() },
-    uLeafSize: { value: new Vector4(1, 1, 0, 0) },
+    uLeafSize: { value: new Vector3(1, 1, 0) },
     uLeafBend: { value: new Vector4() },
     uLeafCurl: { value: new Vector3() },
     uPrint: { value: printTexture() },
@@ -65,6 +65,7 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
   const turn = host.closest<HTMLElement>('.turn');
   const leaf = turn?.querySelector<HTMLElement>('.leaf');
   const canvas = renderer.domElement;
+  const stock = Object.assign(new Image(), { src: '/art/stock.webp' });
   const texture = data.uFlight.value;
   const pixels = texture.image.data as Float32Array;
   const angles = new Euler(),
@@ -127,15 +128,17 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
     clearTimeout(clearing);
     overlay.remove();
     lie('waiting');
-    void document.fonts.ready.then(() => {
-      if (armed) prepare();
+    const drawings = [stock, ...leaf.querySelectorAll('img')].map((image) => image.decode().catch(() => {}));
+    void Promise.all([document.fonts.ready, ...drawings]).then(() => {
+      print = undefined;
+      prepare();
     });
   }
   function prepare() {
     if (!leaf || (print?.width === leaf.offsetWidth && print.height === leaf.offsetHeight)) return;
     print = { width: leaf.offsetWidth, height: leaf.offsetHeight };
     data.uPrint.value.dispose();
-    data.uPrint.value.image = printLeaf(leaf, Math.min(3, Math.max(2, devicePixelRatio)));
+    data.uPrint.value.image = printLeaf(leaf, Math.min(3, Math.max(2, devicePixelRatio)), stock);
     data.uPrint.value.needsUpdate = true;
   }
 
@@ -143,27 +146,13 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
     x: box.left + box.width * (0.5 + x / width),
     y: box.top + box.height * (0.5 - y / height),
   });
-  // Take a full sheet from the side of the brain that faces its landing.
-  function choose(box: DOMRect, rest: DOMRect) {
-    const target = mix(rest.left + rest.width / 2, turn!.clientWidth / 2, 0.55);
-    const main = sheets.filter((s) => s.stack === 'main' && !s.kind);
-    const tallest = Math.max(...main.map((s) => s.span));
-    const at = new Vector3();
-    let best = main[0],
-      least = Infinity;
-    for (const sheet of main) {
-      if (sheet.span < tallest * 0.55 || bookmarks.some((page) => Math.abs(page - sheet.page) < 4)) continue;
-      at.set(sheet.pivot, sheet.center, 0).applyMatrix4(volume.matrixWorld);
-      const away = Math.abs(toScreen(box, at.x, at.y).x - target);
-      if (away < least) [least, best] = [away, sheet];
-    }
-    at.set(best.pivot, best.center, 0).applyMatrix4(volume.matrixWorld);
+  function measure(box: DOMRect, sheet: PaperSheet) {
+    const at = new Vector3(sheet.pivot, sheet.center, 0).applyMatrix4(volume.matrixWorld);
     origin = {
       ...toScreen(box, at.x, at.y),
-      width: (best.breadth * box.width) / width,
-      height: (best.span * box.height) / height,
+      width: (sheet.breadth * box.width) / width,
+      height: (sheet.span * box.height) / height,
     };
-    return best;
   }
 
   function makePaths(first: PaperSheet | undefined) {
@@ -258,7 +247,7 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
     placeLeaf(u, origin, to, { width: turn.clientWidth, height: document.documentElement.clientHeight }, drop);
     const sx = width / box.width,
       sy = height / box.height;
-    data.uLeafSize.value.set(drop.width, drop.height, drop.clear, drop.square);
+    data.uLeafSize.value.set(drop.width, drop.height, drop.clear);
     data.uLeafBend.value.fromArray(drop.bend);
     data.uLeafCurl.value.set(drop.curl[0], drop.curl[1], drop.print);
     const pose = data.uLeafPose.value.makeScale(sx, sy, sx).multiply(drop.pose);
@@ -271,15 +260,14 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
     const h = drop.lift;
     const spread = 1 + 0.08 * h;
     // Far from the page the shadow is broad and faint. In contact it is
-    // the shadow that the resting sheet has in the stylesheet.
+    // the shadow that the resting sheet has in loose.css.
     shade.style.width = drop.width + 'px';
     shade.style.height = drop.height + 'px';
-    shade.style.filter = `blur(${(30 * h).toFixed(1)}px)`;
-    shade.style.setProperty('--fill', (drop.shade * smooth(0, 0.07, h) * mix(0.3, 0.1, Math.min(1, h * 1.6))).toFixed(3));
-    shade.style.setProperty('--contact', smooth(0.24, 0, h).toFixed(3));
+    shade.style.filter = `blur(${(6 + 30 * h).toFixed(1)}px)`;
+    shade.style.setProperty('--fill', (drop.shade * mix(0.2, 0.1, Math.min(1, h * 1.6))).toFixed(3));
     const tilt = Math.cos(0.62 * h);
     shade.style.transform =
-      `translate(${drop.x - frame.left - drop.width / 2 + 34 * h}px,${drop.y - frame.top - drop.height / 2 + 92 * h}px) ` +
+      `translate(${drop.x - frame.left - drop.width / 2 + 34 * h}px,${drop.y - frame.top - drop.height / 2 + 9 + 83 * h}px) ` +
       `rotate(${to.lean}deg) scale(${spread},${spread * tilt})`;
   }
 
@@ -297,7 +285,7 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
       unitY = (camera.top - camera.bottom) / canvas.height;
     const box = area.getBoundingClientRect();
     const pixel = (box.width / width) * unitX;
-    const extent = Math.ceil((1.32 * Math.hypot(origin.width, origin.height)) / pixel);
+    const extent = Math.ceil((1.32 * Math.max(Math.hypot(origin.width, origin.height), 0.86 * Math.hypot(leaf!.offsetWidth, leaf!.offsetHeight))) / pixel);
     const w = Math.min(canvas.width, extent),
       h = Math.min(canvas.height, extent);
     if (overlay.width !== w || overlay.height !== h) {
@@ -336,7 +324,8 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
     flown = 0;
     prepare();
     const box = area.getBoundingClientRect();
-    fallingSheet = choose(box, leaf.getBoundingClientRect());
+    fallingSheet = sheets[utakPage];
+    measure(box, fallingSheet);
     held.geometry = loose.geometry = fallingSheet.geometry;
     data.uCascade.value.set(1, fallingSheet.id, 2500);
     run('leaving');

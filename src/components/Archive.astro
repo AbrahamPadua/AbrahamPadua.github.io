@@ -3,7 +3,7 @@ import { trails } from '../content/trails';
 import { monthName, snapshot } from '../content/current';
 import Arrow from './Arrow.astro';
 import PaperEdge from './PaperEdge.astro';
-import '@fontsource/noto-sans-tagalog/tagalog-400.css';
+import '../styles/loose.css';
 import '../styles/archive.css';
 const sections = [
   ['Currently','currently'], ['Library','library'], ['Curriculum','curriculum'],
@@ -26,8 +26,8 @@ const sections = [
   <div class="mind">
     <!-- The sheet that falls out of the brain. This is its resting place,
          and all of it for a visit without motion, WebGL or scripting. -->
-    <figure class="leaf">
-      <span class="glyph" lang="tl-Tglg" aria-hidden="true">ᜂᜆᜃ᜔</span>
+    <figure class="leaf loose">
+      <img src="/art/pencil-utak.webp" alt="" width="1600" height="612" />
       <figcaption><i lang="tl">Utak</i> &nbsp; / &nbsp; Brain</figcaption>
     </figure>
     <p>It amazes me that a <span>three-pound</span> piece of biology can form words, let alone be <em>conscious</em> and understand the universe and itself.</p>

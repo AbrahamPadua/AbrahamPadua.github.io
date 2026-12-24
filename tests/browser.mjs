@@ -498,6 +498,24 @@ test('no WebGL keeps all three subjects and avoids the 3D chunks', async t => {
   } finally { await browser.close(); }
 });
 
+test('the outlines have the connection to themselves before the pictures load', async t => {
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const pictures=[];
+  const p=await tab(t,'/',motion,chrome,async page=>{
+    // The library fetches leap.webp for itself, so watch the other two.
+    page.on('request',req=>{ if (/art\/(light|fibre)\.webp/.test(req.url())) pictures.push(req.url()); });
+    await page.route('**/relief.bin',async route=>{ await gate; await route.continue(); });
+  });
+  try {
+    await p.waitForFunction(()=>performance.getEntriesByType('resource').some(e=>/scene\./.test(e.name)));
+    await p.waitForTimeout(400);
+    assert.deepEqual(pictures,[]);
+  } finally { release(); }
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  assert.equal(new Set(pictures).size,2);
+});
+
 test('a paper worker that will not load or cannot read the outlines keeps the still', async t => {
   for (const [file, answer] of [['**/leaves.worker*',{status:404,body:''}],['**/relief.bin',{body:'not paper'}]]) {
     // Both failures log to the console, which tab() would report as an error.

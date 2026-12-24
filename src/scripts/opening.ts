@@ -90,27 +90,25 @@ export function setupOpening(opening: HTMLElement) {
         unavailable();
         return;
       }
-      // Start the paper requests alongside the Three.js import, only
+      // Start the paper request alongside the Three.js import, only
       // once we know this device is able to render the entrance.
       if (arriving()) {
         // Cold GPU startup can block the main thread. Only time out
         // waiting for the module and the assets it needs to assemble.
         deadline = window.setTimeout(() => entry?.abort(), 1650);
-        for (const file of ['relief.bin', 'leap.webp', 'light.webp', 'fibre.webp']) {
-          const link = document.createElement('link');
-          link.rel = 'preload';
-          link.as = file.endsWith('.bin') ? 'fetch' : 'image';
-          link.crossOrigin = 'anonymous';
-          link.fetchPriority = 'high';
-          link.href = '/art/' + file;
-          document.head.append(link);
-        }
+        const link = document.createElement('link');
+        link.rel = 'preload';
+        link.as = 'fetch';
+        link.crossOrigin = 'anonymous';
+        link.fetchPriority = 'high';
+        link.href = '/art/relief.bin';
+        document.head.append(link);
       } else deadline = window.setTimeout(poster, visit ? 1050 : 1650);
       // Cut the paper in a worker while Three.js is still loading.
       const small = innerWidth < 768 || (navigator.hardwareConcurrency || 4) < 5;
       const leaves = import('./sculpture/load-leaves').then(({ loadLeaves }) => loadLeaves(small));
       // The mount below reports a failure, unless this returns before it.
-      leaves.catch(() => {});
+      leaves.then(({ cuts }) => cuts).catch(() => {});
       const { mount } = await import('./sculpture/scene');
       if (!eligible()) return;
       const atStart = indexNow;

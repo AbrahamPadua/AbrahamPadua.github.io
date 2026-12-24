@@ -1235,7 +1235,7 @@ test('every book stands inside its bookcase at each width',async t=>{
 });
 
 test('the library follows a change of motion preference without a reload',async t=>{
-  const p=await tab(t,'/#library',motion);
+  const p=await tab(t,'/#library',{...motion,viewport:{width:1440,height:900}},chrome,watchGL);
   await p.locator('.library[data-stage=ready]').waitFor(staged);
   await p.evaluate(()=>{ window.same=true; });
   // The books are announced once, by the room or by the list.
@@ -1244,9 +1244,57 @@ test('the library follows a change of motion preference without a reload',async 
   await visible(p,'.night-still img');
   assert.ok(await p.locator('.library .night-view').isHidden());
   await p.locator('.shelf-list').waitFor(staged);
+  // The room rests behind the photograph.
+  await p.waitForTimeout(300);
+  const quiet=await draws(p);
+  await p.waitForTimeout(1500);
+  assert.equal(await draws(p),quiet);
+  // It comes back at the size the window has by then.
+  await p.setViewportSize({width:1280,height:800});
+  await p.waitForTimeout(300);
   await p.emulateMedia({reducedMotion:'no-preference'});
   await p.locator('.library[data-stage=ready]').waitFor(staged);
+  await p.waitForFunction(()=>document.querySelector('.night-view canvas').width===1280);
+  await p.waitForFunction(n=>window.renderCount>n,quiet);
   assert.equal(await p.evaluate(()=>window.same),true);
+});
+
+test('reduced motion chosen before the library is ready keeps the photograph',async t=>{
+  // Before it is near, nothing of the room loads.
+  const far=await tab(t,'/',{...motion,viewport:{width:1440,height:400}});
+  assert.equal(await far.locator('.night-view canvas').count(),0);
+  await far.emulateMedia({reducedMotion:'reduce'});
+  await far.locator('#library').evaluate(el=>el.scrollIntoView());
+  await visible(far,'.night-still img');
+  await far.waitForTimeout(1200);
+  assert.equal(await far.locator('.night-view canvas').count(),0);
+  await far.emulateMedia({reducedMotion:'no-preference'});
+  await far.locator('.library[data-stage=ready]').waitFor(staged);
+  await far.context().close();
+
+  // On its way, the room gets ready out of sight.
+  let release;
+  const gate=new Promise(resolve=>{ release=resolve; });
+  const p=await tab(t,'/#library',motion,chrome,async page=>{
+    await watchGL(page);
+    await page.route('**/covers/sheet.webp',async route=>{
+      await gate;
+      await route.continue();
+    });
+  });
+  await p.locator('.library[data-stage=dark] canvas').waitFor(staged);
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await visible(p,'.night-still img');
+  await p.waitForTimeout(300);
+  const before=await draws(p);
+  release();
+  await p.waitForFunction(n=>window.renderCount>n,before,{timeout:30000});
+  await rest(p);
+  assert.equal(await attr(p,'.library','data-stage'),'still');
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  await p.waitForFunction(()=>document.querySelector('.night-view canvas').width===1440);
+  assert.ok(await p.locator('.hits [data-book]').count()>90);
 });
 
 test('no WebGL leaves the photograph and the list',async t=>{

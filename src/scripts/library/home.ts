@@ -21,7 +21,7 @@ export function setupNight(section: HTMLElement) {
   let lampButton: HTMLButtonElement | undefined, catButton: HTMLButtonElement | undefined;
   // The case in view, and the cases it was counted from.
   let slide = 0, along: Plan | undefined, pointer = false;
-  let lit = false, touched = false, half = false, watching = false, started = false, failed = false;
+  let lit = false, touched = false, half = false, near = false, watching = false, loading = false, started = false, failed = false;
 
   const drive = createDrive(view, {
     pose: () => drive.lens.home(drive.stage!.state.slide),
@@ -239,7 +239,7 @@ export function setupNight(section: HTMLElement) {
         antics.settle(slide);
       }
       drive.kick();
-      requestAnimationFrame(() => { section.dataset.stage = 'ready'; });
+      requestAnimationFrame(prepare);
       void arrive();
     } catch (error) {
       if (import.meta.env.DEV) console.warn('Using the still nightstand', error);
@@ -247,25 +247,35 @@ export function setupNight(section: HTMLElement) {
       prepare();
     }
   }
+  // Start well before it is needed. The books are printed between frames.
+  // A jump to this section can report both sides of it at once. The last one counts.
+  const approach = new IntersectionObserver((entries) => {
+    if (loading || !entries.at(-1)!.isIntersecting) return;
+    loading = true;
+    approach.disconnect();
+    void load();
+  }, { rootMargin: '150% 0px' });
+  // The room rests while the photograph is in its place.
+  const look = () => { drive.visible = near && section.dataset.stage !== 'still'; };
+  // Never read the motion setting on every frame. Chrome can then drop its
+  // change event.
   function prepare() {
+    approach.disconnect();
     if (failed || !capable()) {
       section.dataset.stage = 'still';
-      return;
+      return look();
     }
-    section.dataset.stage = drive.stage ? 'ready' : 'dark';
-    if (watching) return drive.kick();
+    section.dataset.stage = started ? 'ready' : 'dark';
+    look();
+    if (!loading) approach.observe(section);
+    if (started) void drive.size();
+    if (watching) return;
     watching = true;
-    // Start well before it is needed. The books are printed between frames.
-    // A jump to this section can report both sides of it at once. The last one counts.
-    new IntersectionObserver((entries, observer) => {
-      if (!entries.at(-1)!.isIntersecting) return;
-      observer.disconnect();
-      void load();
-    }, { rootMargin: '150% 0px' }).observe(section);
     new IntersectionObserver((entries) => {
       const entry = entries.at(-1)!;
       half = entry.intersectionRatio > 0.5;
-      drive.visible = entry.isIntersecting;
+      near = entry.isIntersecting;
+      look();
       void arrive();
     }, { threshold: [0, 0.52] }).observe(section);
   }

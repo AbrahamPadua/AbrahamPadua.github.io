@@ -27,6 +27,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: python3 -B tests/reading_history.py
 
   test:
     # The rendering tests need a GPU to meet their time limits. Linux runners have none.

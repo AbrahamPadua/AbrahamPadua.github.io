@@ -49,7 +49,7 @@ Run `npm run build` for the static files alone. Set `SITE_URL` to the site origi
 
 ## Publish
 
-[The workflow](.github/workflows/site.yml) runs the type check and all three test suites on every pull request. A push to `master` runs them again, then builds with the public address and deploys `dist/` to GitHub Pages. If a test fails, the live site stays as it was. A newer push cancels the run before it, so only the latest version is deployed. The tests run on macOS because the rendering ones need a GPU and the Linux runners have none.
+[The workflow](.github/workflows/site.yml) runs the type check, the reading import test and all three test suites on every pull request. A push to `master` runs them again, then builds with the public address and deploys `dist/` to GitHub Pages. If a test fails, the live site stays as it was. A newer push cancels the run before it, so only the latest version is deployed. The tests run on macOS because the rendering ones need a GPU and the Linux runners have none.
 
 Before merging, review the [CV](public/abraham-padua-cv.pdf), public links, submission statuses and current term. The design studies and review films stay outside the build.
 

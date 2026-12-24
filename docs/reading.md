@@ -27,6 +27,6 @@ The importer never extracts archive members or contacts a server. It reads known
 - Check title, author, edition, first reading, finish dates, rereads, and any gaps. An activity month can support a Reading or Listening event. Only Abraham can confirm a finish or an annotation.
 - Transfer the reviewed entries to `src/content/books.ts`. A finished book is one line under its year, with a rough page count for the thickness of the spine. A book in progress goes on the nightstand with the month. A reread gets a line in each year. Books from before the first year go in `older`, one group to a series. Name a particular edition by ISBN under `details`, along with notes and hand-picked related courses or projects.
 - Run `npm run covers` and check that each jacket is the right edition.
-- The nightstand, bookcase, covers, list and book pages all read that file. No private export or review draft belongs in Git or in the build.
+- The nightstand, bookcase, covers, list, book pages and the Reading line under Currently all read that file. No private export or review draft belongs in Git or in the build.
 
 Run `python -B tests/reading_history.py` for the synthetic ZIP, CSV, date and privacy checks.

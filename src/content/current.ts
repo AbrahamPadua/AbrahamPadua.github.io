@@ -1,12 +1,12 @@
 import { entryPath } from './profile';
-import { bookPath, books } from './books';
-const reading = books.find(book => book.slug === 'when-breath-becomes-air')!;
+import { bookPath, reading } from './books';
 
 // Refresh this list and date together. Labels describe current activity only.
 export const snapshot = {
   month: '2026-12',
   items: [
-    { label: 'Reading', title: reading.title, detail: reading.author, href: bookPath(reading) },
+    // The first book on the nightstand. No line while it is empty.
+    ...reading.slice(0, 1).map(book => ({ label: 'Reading', title: book.title, detail: book.author, href: bookPath(book) })),
     { label: 'Building', title: 'Umwelt Lab', detail: 'Independent simulation project', href: entryPath('umwelt-lab') },
     { label: 'Research', title: 'Visual attention', detail: 'Project Aria', href: entryPath('visual-attention') },
     { label: 'Considering', title: 'Libertarian Free Will', detail: 'Dartmouth College on Coursera', href: 'https://www.coursera.org/specializations/libertarian-free-will' },

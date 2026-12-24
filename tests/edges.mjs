@@ -23,7 +23,8 @@ try {
   const {x,y,width,height} = await page.locator('canvas').boundingBox();
   const cdp = await page.context().newCDPSession(page);
   const comparison = async() => {
-    const png = await page.screenshot({scale:'css'});
+    // Chrome can redraw the edges of the large letters one level lighter.
+    const png = await page.screenshot({scale:'css',style:'.display-name{visibility:hidden}'});
     return sharp(png).greyscale().raw().toBuffer();
   };
   // Software GL can take longer than the nominal turn, especially when

@@ -15,7 +15,7 @@ try {
   await page.addStyleTag({ content: `
     :root { --header: 100px; }
     .sculpture { width:1586px; height:992px; top:0; left:0; transform:none; }
-    .subjects,.introduction { visibility:hidden; }
+    .display-name,.subjects,.introduction { visibility:hidden; }
   ` });
   const canvas = page.locator('[data-renderer=three] .sculpture canvas');
   await canvas.waitFor({ timeout: 30000 });

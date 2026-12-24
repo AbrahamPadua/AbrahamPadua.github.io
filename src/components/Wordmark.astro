@@ -1,0 +1,33 @@
+---
+// The shadow letters are redrawn after Baybayin New by Team Manila Graphic Design Studio (2018).
+// Each letter is its width and its outline, 100 units high with y upward.
+const shapes: Record<string, [number, string]> = {
+  A: [88.5, 'M0 15C0 6 7 0 15.5 0L41 77L47.8 55.5C40 55 36 50 36 45.5C36 41 39 38.5 42.5 38.5C43.5 42.5 46 44 52 44L54 36C46 35.5 41.5 31 41.5 26C41.5 22 44 19.5 48 19.5C49.5 24 53 26 58 25L62 12C65 4 71 0 79 0H88.5L81 21.5C85 23.8 87.5 27 87.5 31C87.5 35 84.5 37.3 81 37C80.3 33.5 79.3 32 77.3 31.5L74.4 40C79 42.5 82.3 45.5 82.3 50C82.3 54 79.5 56.3 75.7 56C75 52.3 73.2 50.7 70.5 50.3L53 100H29.5L1 20C.3 18 0 17 0 15Z'],
+  B: [82, 'M0 0V100H54C70 100 79 90 79 74C79 64 75 57.5 67 53.5C77 50 82 42 82 30C82 11 71 0 54 0ZM20.5 17.5H46C56 17.5 61.5 22 61.5 30.5C61.5 39 57 43.5 47 44C46.5 54 51 58 55 61.5C58 64.5 59 68 59 72C59 79 54 82 46 82H20.5Z'],
+  R: [87, 'M0 16C3 6 10 0 20 0V81.5H46C54 81.5 58.5 76 58.5 67.5C58.5 60 55 55.8 47 55.5C36 55 30 48 30 38H57C64 37.5 67 33 67 26V18C67 7 74 0 87 0V34C85 42 80 48 72 51C77 55 79.5 61 79.5 70C79.5 88 68 100 50 100H0Z'],
+  H: [93, 'M0 16C3 6 10 0 21 0V35C34 35 45 45.5 60 45.8C66 45.5 71 41 71 34V18C71 6 79 0 93 0V100H71V61C68 63.4 64 64.6 60 64.6C46 64.6 35 54.5 21 54.5V100H0Z'],
+  M: [114, 'M0 16C3 6 10 0 20 0V76C30 67 33 49 40 40C45 33.5 50 30.5 57 30.5C64 30.5 70 33.5 75 40C82 49 85 67 94.5 76V18C94.5 6 102 0 114 0V100H94C82 100 76 92 71 80C66 68 62 57 57 54.5C52 57 48 68 43 80C38 92 32 100 20 100H0Z'],
+  P: [75.5, 'M0 16C3 6 10 0 20.5 0V29C23 34 27 36.5 38 36.5C38 46 31 53 20.5 53V81.5H38C49 81.5 54.5 77 54.5 67.5C54.5 58.5 50 54.5 44.5 52C45 45 50 39.5 58 39.5C69 39.5 75.5 50 75.5 66C75.5 88 63 100 43 100H0Z'],
+  D: [84.5, 'M0 0V34C12 34 20.5 28 20.5 17.5H42C57 17.5 63 30 63 50C63 70 57 82 43 82H20.5V66.5H38C44 66.5 48.5 62 48.5 56H0V100H46C72 100 84.5 80 84.5 50C84.5 20 72 0 46 0Z'],
+  U: [105.3, 'M12.5 38V86.5C9.5 86.5 7.5 84.5 6.5 81C3 81 0 84 0 88C0 94 6 98 14 98C22 98 27 93 34 93C37 93 39 95 39.5 98.5C43 98.5 46 96 46 92.5C46 87 41 82 33.5 82V38C33.5 22 40 14.5 52.5 14.5C65 14.5 71.5 22 71.5 38V86.5C69 86.5 67 84.5 65.7 81C62 81 59 84 59 88C59 94 65 98 73 98C81 98 86 93 93 93C96 93 98 95 98.5 98.5C102 98.5 105.3 96 105.3 92.5C105.3 87 100 82 93 82V38C93 12 78 -2.5 52.5 -2.5C27 -2.5 12.5 12 12.5 38Z'],
+};
+const gaps: Record<string, number> = { AB: 5, BR: 8, RA: 4, AH: 6, HA: 5, AM: 6, PA: -8, AD: 5, DU: 3, UA: -2 };
+const words = ['ABRAHAM', 'PADUA'].map((word) => {
+  let width = 0;
+  const letters = [...word].map((letter, i) => {
+    const at = width + (gaps[word[i - 1] + letter] ?? 0);
+    width = at + shapes[letter][0];
+    return { at, middle: at + shapes[letter][0] / 2, d: shapes[letter][1] };
+  });
+  return { word, letters, width };
+});
+---
+<!-- Each plain letter stands in front of the drawn letter that is its shadow. -->
+<div class="display-name" aria-hidden="true">
+  {words.map(({ word, letters, width }) =>
+    <svg viewBox={`0 -100 ${width} 103`} style={`--ratio:${width / 103}`}>
+      <g class="shadow">{letters.map(({ at, d }) => <path transform={`translate(${at}) scale(1 -1)`} d={d} />)}</g>
+      <text x={letters.map(({ middle }) => middle).join(' ')}>{word}</text>
+    </svg>
+  )}
+</div>

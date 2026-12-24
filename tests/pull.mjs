@@ -207,7 +207,7 @@ try {
   assert.equal(Math.abs(first.id-next.id), 1, 'The next visible cut should pick the adjacent sheet');
   // A deep pull rotates the broad face towards us and shows the opposite corner.
   const patch = await sharp(first.current)
-    .extract({ left: 911, top: 210, width: 156, height: 118 })
+    .extract({ left: 840, top: 332, width: 151, height: 114 })
     .greyscale()
     .raw()
     .toBuffer();

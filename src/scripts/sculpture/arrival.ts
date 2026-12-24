@@ -30,6 +30,7 @@ export function createArrival(
     host.querySelector<HTMLElement>('.introduction')!,
     host.querySelector<HTMLElement>('.subjects')!,
   ];
+  const name = host.querySelector<HTMLElement>('.display-name')!;
   // Start at full speed. Each flight supplies its own deceleration.
   const clock = { time: 0 };
   const timeline = gsap.timeline({ paused: true, onComplete: () => entry.abort() });
@@ -37,6 +38,7 @@ export function createArrival(
     .addLabel('paper', 0)
     .to(clock, { time: 1, duration: 3.32, ease: 'none', onUpdate: request }, 'paper')
     .addLabel('ink', 2.46)
+    .to(name, { opacity: 1, duration: 0.56, ease: 'sine.inOut' }, 'ink')
     .to(copy, { opacity: 1, stagger: 0.12, duration: 0.56, ease: 'sine.inOut' }, 'ink')
     .set(copy, { pointerEvents: 'auto', stagger: 0.12 }, 'ink+=.18');
 
@@ -54,7 +56,7 @@ export function createArrival(
     () => {
       gsap.ticker.remove(advance);
       timeline.kill();
-      for (const el of copy) {
+      for (const el of [name, ...copy]) {
         el.style.removeProperty('opacity');
         el.style.removeProperty('pointer-events');
       }

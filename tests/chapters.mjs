@@ -38,18 +38,18 @@ try {
   await canvas.waitFor({timeout:22000});
   await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-assembly'));
   // Compare the actual paper silhouette across the black margins and
-  // between two unlinked folds. Ignore the fixed copy at upper left.
+  // between two unlinked folds, without the type around it.
   async function center(x,y) {
     const before=await page.evaluate(()=>window.lastPaperDraw);
     await page.mouse.move(x,y);
     await page.waitForFunction(previous=>window.lastPaperDraw>previous &&
       performance.now()-window.lastPaperDraw>170, before, {timeout:6000});
     const clip=await canvas.boundingBox();
-    const {data,info}=await sharp(await page.screenshot({clip})).greyscale().raw().toBuffer({resolveWithObject:true});
+    const {data,info}=await sharp(await page.screenshot({clip,style:'.display-name,.introduction,.subjects{visibility:hidden}'})).greyscale().raw().toBuffer({resolveWithObject:true});
     let sum=0,count=0;
     for (let i=0;i<data.length;i++) {
       const u=i%info.width;
-      if(data[i]<20 || (u<200 && i<info.width*220)) continue;
+      if(data[i]<20) continue;
       sum+=u;
       count++;
     }
@@ -57,24 +57,24 @@ try {
     return sum/count;
   }
   const outside=(await center(1408,450))-(await center(32,450));
-  const inside=(await center(1150,450))-(await center(417,450));
+  const inside=(await center(1072,565))-(await center(362,565));
   console.log('Horizontal travel in CSS pixels',{outside,inside});
   assert.ok(outside>23 && outside<40,'Visible travel across the margins');
   assert.ok(inside>0 && inside<outside*.16,'Fine movement on the paper');
   const home=page.url();
-  for (const [id,x,y] of [['audiosweep',509,302],['music',731,260],['attention',973,266]]) {
+  for (const [id,x,y] of [['audiosweep',451,421],['music',666,381],['attention',900,386]]) {
     await page.mouse.move(x,y);
     await page.waitForTimeout(820);
     assert.equal(await subject(),id);
     assert.equal(await opening.evaluate(el=>el.hasAttribute('data-expanded')),id==='audiosweep');
-    await page.mouse.move(830,483);
+    await page.mouse.move(762,597);
     await page.waitForTimeout(720);
     assert.equal(await subject(),'audiosweep',id+' closes over unlinked paper');
     assert.equal(await opening.getAttribute('data-expanded'),null);
     assert.equal(page.url(),home);
   }
-  await page.mouse.move(735,250);
-  await page.mouse.move(830,483);
+  await page.mouse.move(670,371);
+  await page.mouse.move(762,597);
   await page.waitForTimeout(250);
   assert.equal(await subject(),'audiosweep','A quick pass does not open a bookmark');
   async function checkInk(id,box) {
@@ -139,8 +139,8 @@ try {
   }
   await canvas.waitFor({timeout:22000});
   for (const [x,y,id] of [
-    [722,249,'music'],[969,265,'attention'],[723,244,'music'],
-    [527,246,'audiosweep'],[749,240,'music'],[1012,266,'attention'],
+    [657,370,'music'],[896,386,'attention'],[658,365,'music'],
+    [468,367,'audiosweep'],[683,361,'music'],[938,386,'attention'],
   ]) {
     await page.mouse.move(x,y,{steps:5});
     await page.waitForTimeout(920);
@@ -148,10 +148,10 @@ try {
     const over = await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.dataset.plate,[x,y]);
     if (selected!==id || over!==id) errors.push({x,y,id,selected,over});
   }
-  await page.mouse.move(722,249);
+  await page.mouse.move(657,370);
   await page.waitForTimeout(740);
   assert.equal(await subject(),'music');
-  await page.mouse.move(1114,558);
+  await page.mouse.move(1037,669);
   await page.waitForTimeout(720);
   assert.equal(await subject(),'attention','A deliberate selection survives a preview');
   assert.equal(new URL(page.url()).searchParams.get('subject'),'attention');

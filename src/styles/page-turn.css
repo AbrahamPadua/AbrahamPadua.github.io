@@ -3,7 +3,9 @@
 @media (prefers-reduced-motion: no-preference) {
   [data-unfolding]::view-transition-old(root) { animation: hold-camera 2s linear both; mix-blend-mode: normal; }
   [data-unfolding]::view-transition-new(root) { animation: wait-camera 2s linear both; mix-blend-mode: normal; }
-  ::view-transition-old(book-title), ::view-transition-old(book-intro), ::view-transition-old(book-index) { animation-duration: .18s; }
+  ::view-transition-old(book-title), ::view-transition-old(book-name), ::view-transition-old(book-intro), ::view-transition-old(book-index) { animation-duration: .18s; }
+  /* The name fades over the picture of the brain it stood behind. */
+  ::view-transition-group(book-name) { mix-blend-mode: lighten; }
   [data-unfolding] :is(.masthead,main) { opacity: 0; }
   [data-unfolding=read] :is(.masthead,main) { opacity: 1; }
 }

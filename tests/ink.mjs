@@ -14,8 +14,9 @@ try {
     const proto = WebGL2RenderingContext.prototype;
     const draw = proto.drawElements;
     const local = new WeakMap();
-    const w = 342,
-      h = 664;
+    const left = 140,
+      w = 331,
+      h = 643;
     const before = new Uint8Array(w * h * 4),
       after = new Uint8Array(w * h * 4);
     window.ink = { draws: 0, peak: 0, leaked: 0, inside: 0, changed: 0, samples: 0 };
@@ -23,11 +24,11 @@ try {
       const program = this.getParameter(this.CURRENT_PROGRAM);
       if (!local.has(program)) local.set(program, this.getUniformLocation(program, 'uHand'));
       const where = local.get(program);
-      if (!where || this.drawingBufferWidth < w + 145 || this.drawingBufferHeight < h)
+      if (!where || this.drawingBufferWidth < w + left || this.drawingBufferHeight < h)
         return draw.apply(this, args);
       const value = this.getUniform(program, where);
       if (value[3] < 0.003) return draw.apply(this, args);
-      const read = (out) => this.readPixels(145, 0, w, h, this.RGBA, this.UNSIGNED_BYTE, out);
+      const read = (out) => this.readPixels(left, 0, w, h, this.RGBA, this.UNSIGNED_BYTE, out);
       this.uniform4f(where, value[0], value[1], value[2], 0);
       draw.apply(this, args);
       read(before);
@@ -50,7 +51,7 @@ try {
           if (ink(i - 4) && ink(i + 4)) report.inside++;
           report.firstLeak ??= {
             frame: report.draws,
-            x: 145 + ((i / 4) % w),
+            x: left + ((i / 4) % w),
             y: Math.floor(i / (4 * w)),
             hand: [...value],
             before: [...before.slice(i, i + 3)],
@@ -85,7 +86,7 @@ try {
     [0.166, -1],
   ]) {
     const y = Math.round(box.y + fraction * box.height);
-    await page.mouse.move(511, 301);
+    await page.mouse.move(453, 420);
     // The curved shoulder overlaps a second white fold as the
     // Audiosweep preview closes. Flush several frames partway through
     // the release, even if the GPU would coalesce the whole movement.

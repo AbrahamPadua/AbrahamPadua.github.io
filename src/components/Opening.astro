@@ -1,14 +1,14 @@
 ---
 import { person, subjects, entryPath } from '../content/profile';
 import Arrow from './Arrow.astro';
+import Wordmark from './Wordmark.astro';
 import '../styles/opening.css';
 ---
 <section class="opening dark" aria-label="Introduction" data-subject="audiosweep">
   <span class="arrival-tip" aria-hidden="true"></span>
-  <div class="introduction">
-    <p class="role">{person.role}<br />{person.school}</p>
-    <p class="interests">The brain, perception<br />and consciousness.</p>
-  </div>
+  <h1 class="sr-only">{person.name}</h1>
+  <Wordmark />
+  <p class="introduction">The brain, perception<br />and consciousness.</p>
   <div class="sculpture">
     <!-- Keep the photographic fallback inert. A working 3D scene never
          needs to fetch a picture of the sculpture. -->
@@ -28,8 +28,7 @@ import '../styles/opening.css';
       )}
     </div>
   </div>
-  <nav class="subjects" aria-label="Follow a thought">
-    <a href="#thoughts" class="follow">Follow a thought</a>
+  <nav class="subjects" aria-label="Subjects">
     {subjects.map(({ id, name, label, slug }, i) =>
       <div class="subject" data-id={id}>
         <a class="subject-name" href={entryPath(slug)} aria-current={i === 0 ? 'true' : undefined}>{name}</a>

@@ -1230,6 +1230,40 @@ test('on a phone a tap brings a book out and opens one with notes',async t=>{
   assert.ok(x>=0 && x+width<=390,'The notes do not fit on a phone');
 });
 
+test('a change of layout frees the images of the layout before it',async t=>{
+  const p=await tab(t,'/#library',motion,chrome,page=>page.addInitScript(()=>{
+    // How many images each canvas holds on the graphics card.
+    window.held=new WeakMap();
+    for (const [name,step] of [['createTexture',1],['deleteTexture',-1]]) {
+      const original=WebGL2RenderingContext.prototype[name];
+      WebGL2RenderingContext.prototype[name]=function(...args){
+        window.held.set(this.canvas,(window.held.get(this.canvas)??0)+step);
+        return original.apply(this,args);
+      };
+    }
+  }));
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  const cases=()=>p.locator('.paws button').count();
+  const reshape=async width=>{
+    const before=await cases();
+    await p.setViewportSize({width,height:900});
+    await p.waitForFunction(n=>document.querySelectorAll('.paws button').length!==n,before,staged);
+  };
+  const counts=[];
+  for (let trip=0;trip<3;trip++) {
+    await reshape(700);
+    await reshape(1440);
+    // The window and the box are uploaded when they come into view.
+    for (const n of [1,2]) {
+      await p.locator('.paws button').nth(n).click(slow);
+      await p.waitForTimeout(1500);
+    }
+    counts.push(await p.evaluate(()=>window.held.get(document.querySelector('.library canvas'))));
+  }
+  t.diagnostic('Images held after each trip: '+counts);
+  assert.ok(counts[2]<=counts[0],'Images held after each trip: '+counts);
+});
+
 test('turning a phone back before the wide jackets arrive keeps its own bookcases',async t=>{
   let release;
   const gate=new Promise(resolve=>{ release=resolve; });

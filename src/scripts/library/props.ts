@@ -17,6 +17,7 @@ export interface Piece {
   moth?: { group: THREE.Group; wings: THREE.Mesh[]; home: number };
   box?: THREE.Group;
   yarn?: THREE.Group;
+  images: THREE.Texture[]; // Its own. The rest belong to the stage.
 }
 const box = (tools: Tools, w: number, h: number, d: number, material: THREE.Material, parent: THREE.Object3D, x: number, y: number, z: number) =>
   tools.solid(new THREE.BoxGeometry(w, h, d), material, parent, x, y, z);
@@ -77,7 +78,8 @@ function moonface() {
 // Later in the night the moon has crossed to the other pane.
 function windowPiece(tools: Tools, sill: number, h: number, late: boolean): Piece {
   const group = new THREE.Group(), w = 4.3, bar = sill + h * 0.515, middle = sill + h / 2, back = -0.95;
-  const pane = new THREE.MeshBasicMaterial({ map: sky(w, h) }), face = new THREE.MeshBasicMaterial({ map: moonface(), transparent: true });
+  const images = [sky(w, h), moonface()];
+  const pane = new THREE.MeshBasicMaterial({ map: images[0] }), face = new THREE.MeshBasicMaterial({ map: images[1], transparent: true });
   const air = new THREE.SpriteMaterial({ map: tools.halo, color: '#cfc6b2', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.62 });
   const night = new THREE.Mesh(new THREE.PlaneGeometry(w, h), pane), moon = new THREE.Mesh(new THREE.CircleGeometry(h * 0.153, 48), face);
   night.position.set(0, middle, back);
@@ -112,7 +114,7 @@ function windowPiece(tools: Tools, sill: number, h: number, late: boolean): Piec
   moth.position.set(0, bar + 0.22, back + 0.34);
   group.add(moth);
   return {
-    kind: 'window', group, moth: { group: moth, wings, home: bar + 0.22 },
+    kind: 'window', group, images, moth: { group: moth, wings, home: bar + 0.22 },
     perches: [{ x: -0.1, y: sill, z: 0.05, turns: true }],
   };
 }
@@ -151,15 +153,15 @@ function boxPiece(tools: Tools, top: number): Piece {
   flap(d - 0.06, 0.78, 1.7, -w / 2, 0, -Math.PI / 2);
 
   // A ball of yarn on its own thread. It hangs from a point above the view.
-  const yarn = new THREE.Group(), long = 7.4, fire = '#d8430a';
+  const yarn = new THREE.Group(), long = 7.4, map = strands('#d8430a');
   yarn.position.set(1.28, top + 3.0 + long, 0.1);
   group.add(yarn);
-  const wool = new THREE.MeshStandardMaterial({ map: strands(fire), roughness: 1, dithering: true });
+  const wool = new THREE.MeshStandardMaterial({ map, roughness: 1, dithering: true });
   tools.solid(new THREE.CylinderGeometry(0.014, 0.014, long, 5), wool, yarn, 0, -long / 2, 0);
   const ball = tools.solid(new THREE.SphereGeometry(0.4, 28, 20), wool, yarn, 0, -long, 0);
   ball.rotation.set(0.5, 0.3, 0.7);
   return {
-    kind: 'box', group, box: carton, yarn,
+    kind: 'box', group, images: [map], box: carton, yarn,
     perches: [{ x: -0.42, y: top, z: 0 }],
   };
 }
@@ -195,7 +197,7 @@ function stepsPiece(tools: Tools, low: number, rise: number): Piece {
     for (const s of [-1, 1]) box(tools, 0.12, 0.42, 0.7, tools.card, group, x + s * 1.1, y - 0.36, -0.5);
     return { x, y, z: 0, turns: true };
   });
-  return { kind: 'steps', group, perches };
+  return { kind: 'steps', group, images: [], perches };
 }
 
 /** The piece to the left of a case, counting from the second one. */

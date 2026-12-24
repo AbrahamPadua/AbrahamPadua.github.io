@@ -1138,6 +1138,30 @@ test('on a phone the first tap brings a book out and the second opens it',async 
   await p.waitForURL('**/library/homo-deus/',staged);
 });
 
+test('turning a phone back before the wide jackets arrive keeps its own bookcases',async t=>{
+  let release;
+  const gate=new Promise(resolve=>{ release=resolve; });
+  const wide='**/covers/sheet.webp';
+  const p=await tab(t,'/#library',{...phone,...motion},chrome,page=>page.route(wide,async route=>{
+    await gate;
+    await route.continue();
+  }));
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  const cases=()=>p.locator('.paws button').count();
+  const before=await cases();
+  const asked=p.waitForRequest(wide);
+  await p.setViewportSize({width:844,height:390});
+  await asked;
+  await p.setViewportSize({width:390,height:844});
+  await p.waitForTimeout(400);
+  const arrived=p.waitForResponse(wide);
+  release();
+  await (await arrived).finished();
+  // Printing the late jackets takes a moment.
+  await p.waitForTimeout(2500);
+  assert.equal(await cases(),before);
+});
+
 test('the library follows a change of motion preference without a reload',async t=>{
   const p=await tab(t,'/#library',motion);
   await p.locator('.library[data-stage=ready]').waitFor(staged);

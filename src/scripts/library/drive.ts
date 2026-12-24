@@ -255,11 +255,13 @@ export function createDrive(view: HTMLElement, { pose, looks, extras, focused, l
     else overlay(stage.plan);
     kick();
   }
-  async function rebuild() {
+  async function rebuild(): Promise<void> {
     if (!stage) return;
     pulled = null;
     const next = plan();
     await stage.build(next);
+    // The window can change shape again while the jackets load.
+    if (!suits(next)) return rebuild();
     overlay(next);
     kick();
   }

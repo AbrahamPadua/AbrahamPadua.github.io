@@ -41,6 +41,7 @@ Change exposure or warmth in `develop`. To change the lamps, edit `KEY_SHARE`, `
 blender --background --factory-startup --disable-autoexec assets/sculpture/Paper-Brain.blend --python-exit-code 1 --python scripts/paper_studio.py -- --export
 node scripts/sculpt-paper.mjs --from-blender
 node scripts/light-paper.mjs
+node --experimental-strip-types scripts/loose-pages.mjs
 npm run build
 node scripts/render-stills.mjs
 node scripts/render-tip.mjs
@@ -85,6 +86,7 @@ To change the design itself, edit those lists and run:
 python scripts/solid_brain.py
 node scripts/sculpt-paper.mjs --base
 node scripts/light-paper.mjs
+node --experimental-strip-types scripts/loose-pages.mjs
 ```
 
 This replaces the web data. Rebuild the Blender file from it with the two commands above. Contours edited by hand in Blender are not kept by this route.

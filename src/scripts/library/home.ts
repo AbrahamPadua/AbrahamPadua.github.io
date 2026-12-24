@@ -223,6 +223,12 @@ export function setupNight(section: HTMLElement) {
   });
   addEventListener('pagehide', ({ persisted }) => { if (!persisted) drive.stage?.destroy(); });
 
+  // Loose sheets may still be falling further up. Both at once would make the
+  // sheets stutter, so the room waits for them unless it is already in view.
+  async function calm() {
+    while (document.querySelector('[data-cascade]') && section.getBoundingClientRect().top > innerHeight)
+      await new Promise((resolve) => setTimeout(resolve, 120));
+  }
   async function load() {
     try {
       const { state, plan } = await drive.start();
@@ -253,7 +259,7 @@ export function setupNight(section: HTMLElement) {
     if (loading || !entries.at(-1)!.isIntersecting) return;
     loading = true;
     approach.disconnect();
-    void load();
+    void calm().then(load);
   }, { rootMargin: '150% 0px' });
   // The room rests while the photograph is in its place.
   const look = () => { drive.visible = near && section.dataset.stage !== 'still'; };

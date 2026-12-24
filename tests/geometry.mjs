@@ -7,9 +7,12 @@ import { makeAssembly } from '../src/scripts/sculpture/assembly.ts';
 import { makePoses } from '../src/scripts/sculpture/pieces.ts';
 import { paperUniforms, takeSheet } from '../src/scripts/sculpture/paper-spring.ts';
 import { packRelief, unpackRelief } from '../src/scripts/sculpture/relief.ts';
+import { outlines } from '../scripts/loose-pages.mjs';
 
 const table = await unpackRelief(await readFile(new URL('../public/art/relief.bin', import.meta.url)));
 assert.deepEqual(new Uint8Array(await unpackRelief(await packRelief(table))), new Uint8Array(table), 'The outlines change when they are packed');
+const written = await readFile(new URL('../src/styles/outlines.css', import.meta.url), 'utf8');
+assert.equal(written.replaceAll('\r', ''), await outlines(), 'The loose sheets no longer match the brain. Run scripts/loose-pages.mjs');
 const profiles = new Int16Array(table);
 const rows = profiles[1];
 assert.throws(() => makeLeaves(table.slice(0, 100), false), /Invalid paper/);

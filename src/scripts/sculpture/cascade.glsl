@@ -5,7 +5,7 @@
 uniform sampler2D uFlight;
 uniform vec3 uCascade;   // running, falling sheet, focal length
 uniform mat4 uLeafPose;
-uniform vec4 uLeafSize;  // width, height, freedom from the binding, squareness
+uniform vec3 uLeafSize;  // width, height, freedom from the binding
 uniform vec4 uLeafBend;
 uniform vec3 uLeafCurl;  // yaw, transverse curl, print
 varying vec3 vLeaf;
@@ -19,14 +19,14 @@ void disperse(vec3 bound, bool printed, inout vec3 world, inout vec4 hull, inout
   vec3 normal;
   if (piece==uCascade.y) {
     float clear=uLeafSize.z;
-    vec3 leaf=flexPaper(mix(cutUV,sheetUV,uLeafSize.w),uLeafSize.xy,uLeafBend,uLeafCurl.xy,normal);
+    vec3 leaf=flexPaper(cutUV,uLeafSize.xy,uLeafBend,uLeafCurl.xy,normal);
     vec3 center=uLeafPose[3].xyz;
     vec3 free=throughLens((uLeafPose*vec4(leaf,1.)).xyz,center,1.);
     // Bring the whole sheet clear of its neighbours before it develops.
     world=vec3(mix(world.xy,free.xy,clear),mix(world.z,free.z,smoothstep(0.,.35,clear)));
     hull.xyz=mix(hull.xyz,mat3(uLeafPose)*normal,clear);
     loose=clear;
-    vLeaf=vec3(sheetUV.x,1.-sheetUV.y,uLeafCurl.z);
+    vLeaf=vec3(cutUV.x,1.-cutUV.y,uLeafCurl.z);
     return;
   }
   int id=int(piece);

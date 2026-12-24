@@ -9,6 +9,8 @@
 .hits, .boards { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
 .boards { pointer-events: none; }
 .hits a, .hits button { position: absolute; display: block; }
+/* The square around the cat reaches over the books beside it. They come first. */
+.hits .cat { z-index: -1; }
 .hits a.out { z-index: 2; }
 .hits a.out::after { content: ''; position: absolute; inset: var(--jacket); }
 .hits :focus-visible { outline-width: calc(2px / var(--scale,1)); outline-offset: calc(3px / var(--scale,1)); }

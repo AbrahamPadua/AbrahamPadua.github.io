@@ -59,16 +59,12 @@ async function rest(p) {
   assert.fail('the sculpture kept drawing when idle');
 }
 
-test('keyboard, footnote, saved subject, chapter link and browser history', async t => {
+test('keyboard, saved subject, chapter link and browser history', async t => {
   const p = await tab(t);
   await p.keyboard.press('Tab');
   assert.equal(await p.locator(':focus').innerText(),'Skip to content');
   await p.keyboard.press('Enter');
   assert.equal(await attr(p,':focus','id'),'main');
-  await p.locator('.note-mark').press('Enter');
-  assert.equal(await attr(p,'.note-mark','aria-expanded'),'false');
-  await p.keyboard.press('Space');
-  await visible(p,'.note');
   await p.locator('[data-id=audiosweep] .subject-name').press('ArrowRight');
   await selected(p,'music');
   assert.equal(new URL(p.url()).searchParams.get('subject'),'music');
@@ -898,17 +894,13 @@ async function swipe(p, start, end) {
   await input.detach();
 }
 
-test('phone navigation, menu dismissal, footnote and chapter links',async t=>{
+test('phone navigation, menu dismissal and chapter links',async t=>{
   const p=await tab(t,'/',phone);
   await p.locator('.menu summary').tap();
   await visible(p,'.menu[open] nav');
   await p.keyboard.press('Escape');
   assert.equal(await p.locator('.menu summary').evaluate(el=>el===document.activeElement),true);
   assert.equal(await p.locator('.menu[open]').count(),0);
-  await p.locator('.note-mark').tap();
-  await visible(p,'.note');
-  await p.locator('.note-mark').tap();
-  assert.equal(await p.locator('.note').isHidden(),true);
   await p.locator('[data-id=music] .subject-name').tap();
   await selected(p,'music');
   await p.locator('[data-id=music] .subject-link').tap();

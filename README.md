@@ -22,6 +22,7 @@ Open the local address Astro prints. The default is [localhost on port 4321](htt
 | What changes | File |
 | --- | --- |
 | Name, role, affiliation, links and three subject destinations | [profile.ts](src/content/profile.ts) |
+| Letters of the large name on the homepage | [Wordmark.astro](src/components/Wordmark.astro) |
 | Date and contents of Currently | [current.ts](src/content/current.ts) |
 | Course dates, providers, status, featured selection and links | [courses.ts](src/content/courses.ts) |
 | Books, the years they were finished, editions and personal notes | [books.ts](src/content/books.ts) |

@@ -1,12 +1,9 @@
 import { CanvasTexture, Euler, LinearFilter, LinearMipmapLinearFilter, Matrix4 } from 'three';
+import { smooth } from './smooth.ts';
 
 /** Seconds from the binding to rest. */
 export const fallTime = 1.9;
 
-export function smooth(a: number, b: number, x: number) {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-}
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 // Speed rises as the sheet tips over, holds while it is carried by the

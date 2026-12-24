@@ -1,10 +1,7 @@
 import { DataTexture, DynamicDrawUsage, Euler, FloatType, RGBAFormat, Vector3 } from 'three';
 import type { PaperStack } from './geometry';
+import { smooth } from './smooth.ts';
 
-function smooth(a: number, b: number, x: number) {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-}
 
 // The first six pairs in camera space. Each entry gives the horizontal
 // and vertical offset from the bookmark, then the roll in radians.

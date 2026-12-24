@@ -1,5 +1,6 @@
 import { type Matrix4, Vector3, Vector4 } from 'three';
 import type { PaperSheet } from './geometry';
+import { smooth } from './smooth.ts';
 
 // Damped second-order angular modes of a thin sheet. The near corner
 // takes up the load first. The far corner keeps its angular velocity when
@@ -33,10 +34,6 @@ export function paperUniforms() {
 
 export type Pin = { x: number; y: number; u: number; v: number; sheet: PaperSheet };
 const clamp = (t: number, a: number, b: number) => Math.min(b, Math.max(a, t));
-const smooth = (a: number, b: number, x: number) => {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
 
 // Read the projected fore-edge and the return at the grab, once. The
 // long chord averages out little notches in the cut. On the fan it runs

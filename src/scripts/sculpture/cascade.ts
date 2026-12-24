@@ -12,7 +12,8 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { bookmarks, height, width, type PaperSheet, type PaperStack } from './geometry';
-import { fallTime, leafState, mix, placeLeaf, printLeaf, printTexture, smooth } from './falling-leaf';
+import { fallTime, leafState, mix, placeLeaf, printLeaf, printTexture } from './falling-leaf';
+import { smooth } from './smooth.ts';
 
 /** Position in the hero's scroll at which the sheets let go. */
 export const threshold = 0.55;

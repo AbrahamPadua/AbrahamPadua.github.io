@@ -1,13 +1,10 @@
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat } from 'three';
 import { bookmarks, count } from './geometry.ts';
 import { turns } from './insert.ts';
+import { smooth } from './smooth.ts';
 
 const rows = 97;
 const columns = count + 1;
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 // Pressure is concentrated near the selected cut. It dies out as the
 // fore-edges meet the crown and the lower binding. There is no lateral

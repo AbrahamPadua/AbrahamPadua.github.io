@@ -1,10 +1,7 @@
 import { fitSlot, type Bank } from './slot.ts';
+import { smooth } from './smooth.ts';
 
 const mix = (a: number, b: number, u: number) => a + (b - a) * u;
-function smooth(a: number, b: number, x: number) {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-}
 
 // Seven stations along a single pull. The page first climbs in its slot
 // until it is over the folds around it, then turns out a plain strip. The

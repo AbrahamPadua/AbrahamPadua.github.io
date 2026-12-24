@@ -1,3 +1,5 @@
+import { entryById } from './entries';
+
 // Research titles, interests and descriptions from Abraham's own writing.
 export const interests = 'Perceptual learning, active sensing, multisensory cue combination, sensory substitution and augmentation, and computational models of perception.';
 
@@ -10,12 +12,12 @@ export const appointments = [
   {
     lab: 'Saygin Lab', role: 'Undergraduate Researcher',
     date: 'Winter 2026', title: 'Speech', slug: 'independent-study',
-    words: 'I built a parametric speech generator and designed an ERP study that would keep the audio identical while changing only what listeners are told produced it.',
+    words: entryById('independent-study').description,
   },
   {
     lab: 'de Sa Lab', role: 'Honors Thesis Researcher',
     date: 'Fall 2026', title: 'Audiosweep', slug: 'honors-thesis',
-    words: 'My honors thesis asks a narrower question, whether training changes how the learned delay works with the direct-to-reverberant ratio (DRR), a distance cue hearing already uses.',
+    words: entryById('honors-thesis').paragraphs![0],
   },
 ];
 

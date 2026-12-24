@@ -1,8 +1,10 @@
 ---
+import { entryById } from '../content/entries';
 import { interests, appointments, toolbox } from '../content/experience';
 import { person, entryPath } from '../content/profile';
 import Arrow from './Arrow.astro';
 import '../styles/experience.css';
+const paper = entryById('gazeagent');
 ---
 <section class="research sheet" id="research" aria-labelledby="research-title">
   <div class="research-title">
@@ -28,8 +30,8 @@ import '../styles/experience.css';
   <div class="materials">
     <h3>Materials</h3>
     <div>
-      <a href={entryPath('gazeagent')}>GazeAgent&nbsp;<Arrow /></a>
-      <span>Under review · CHI 2027</span>
+      <a href={entryPath(paper.slug)}>{paper.title}&nbsp;<Arrow /></a>
+      <span>{paper.label} · {paper.context}</span>
     </div>
     <div>
       <a href={entryPath('brain-dj')}>Brain DJ Interface&nbsp;<Arrow /></a>

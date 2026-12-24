@@ -287,6 +287,8 @@ export function createDrive(view: HTMLElement, { pose, looks, extras, focused, r
   const pixels = (width: number) => Math.min(devicePixelRatio || 1, width < 760 ? 2 : 1.75);
   async function size() {
     const now = measureView(), density = pixels(now[0]);
+    // Behind the photograph it has no size. It is measured again on its return.
+    if (!now[0]) return;
     if (drawn && now[0] === lens.w && now[1] === lens.h && drawn === density) return;
     lens.resize(...now);
     if (!stage) return;
@@ -330,7 +332,7 @@ export function createDrive(view: HTMLElement, { pose, looks, extras, focused, r
   };
 
   return {
-    lens, aim, tween, cancel, kick, pull, start,
+    lens, aim, tween, cancel, kick, pull, start, size,
     running: (key: string) => tweens.has(key),
     get stage() { return stage; },
     find: (slug: string) => stage?.books.find(({ item }) => item.book.slug === slug),

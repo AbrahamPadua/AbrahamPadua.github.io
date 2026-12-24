@@ -88,6 +88,17 @@ async function pauseEntry(page) {
   const start = Date.now();
   await page.clock.install({ time:new Date(start) });
   await page.clock.pauseAt(new Date(start+1500));
+  await page.addInitScript(()=>addEventListener('pagereveal',event=>{
+    window.shown=true;
+    // The page waits 1.8 real seconds for the paper. Hold that wait as well.
+    event.viewTransition?.ready.then(()=>document.getAnimations()
+      .find(a=>a.animationName==='wait-binding')?.pause(),()=>{});
+  }));
+}
+// Chrome skips the page transition on leaving a page it has not shown yet.
+async function leave(page, link) {
+  await page.waitForFunction(()=>window.shown);
+  await page.locator(link).evaluate(a=>a.click());
 }
 async function firstDraw(page) {
   for (let i=0;i<360 && !await page.locator('[data-renderer=three] canvas').count();i++) {
@@ -674,7 +685,7 @@ for (const [id,slug,cut,config,route] of [
     await p.evaluate(()=>document.fonts.ready);
     const box=await p.locator('.bookmark-ink').boundingBox();
     if (route==='back') await p.goBack();
-    else await p.locator(route).evaluate(a=>a.click());
+    else await leave(p,route);
     await p.waitForURL(url=>url.pathname==='/');
     await p.locator('[data-refolding=paper] canvas.refolding').waitFor({timeout:24000});
     await selected(p,id);
@@ -715,7 +726,7 @@ for (const [id,slug,cut,config,route] of [
 
 test('returning via the name respects input and motion preferences', async t=>{
   const p=await tab(t,'/archive/visual-attention/',motion,chrome,pauseEntry);
-  await p.locator('.signature a').evaluate(a=>a.click());
+  await leave(p,'.signature a');
   await p.waitForURL(base+'/');
   await p.locator('[data-refolding=paper]').waitFor({timeout:24000});
   await p.keyboard.press('Escape');

@@ -35,7 +35,7 @@ export async function unfold(
   const loader = new TextureLoader();
   const { index, box, compact } = pose;
   const [cuts, film, stock] = await Promise.all([
-    loadLeaves(compact),
+    loadLeaves(compact).cuts,
     loader.loadAsync('/art/leap.webp'),
     loadPaperLight(loader),
   ]);

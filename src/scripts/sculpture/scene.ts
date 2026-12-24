@@ -18,7 +18,7 @@ import chapter from './chapter.glsl?raw';
 import vertexShader from './leaves.vert?raw';
 import fragmentShader from './leaves.frag?raw';
 import { bindLeaves, bookmarks, height, width } from './geometry';
-import type { LeafCuts } from './sections';
+import type { Leaves } from './load-leaves';
 import { loadPaperLight } from './paper-light';
 import { makeSpreads } from './spread';
 import { createLeafMotion } from './leaf-motion';
@@ -61,14 +61,23 @@ export async function mount(
   initial: number,
   context: WebGL2RenderingContext,
   onFailure: () => void,
-  leaves: Promise<LeafCuts>,
+  leaves: Promise<Leaves>,
   entry?: AbortController
 ): Promise<Sculpture> {
   const canvas = host.querySelector('canvas')!;
   const area = canvas.parentElement!;
   const loader = new TextureLoader();
-  const assets = Promise.all([leaves, loader.loadAsync('/art/leap.webp'), loadPaperLight(loader)]);
   const renderer = new WebGLRenderer({ canvas, context, alpha: true });
+  // Cutting the paper takes longer than fetching the pictures. Let the
+  // outlines have the connection first, then load and upload the pictures
+  // during the cut, so the first draw does not wait for either.
+  async function pictures() {
+    await (await leaves).relief;
+    const [film, stock] = await Promise.all([loader.loadAsync('/art/leap.webp'), loadPaperLight(loader)]);
+    for (const texture of [film, ...stock.textures]) renderer.initTexture(texture);
+    return { film, stock };
+  }
+  const assets = Promise.all([leaves.then(({ cuts }) => cuts), pictures()]);
   const camera = new OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 1, 2400);
   camera.position.z = 1300;
   const scene = new Scene();
@@ -86,7 +95,7 @@ export async function mount(
   scene.add(early);
   renderer.compile(scene, camera);
   scene.remove(early);
-  const [cuts, film, stock] = await assets;
+  const [cuts, { film, stock }] = await assets;
   const { compact } = cuts;
   const motion = {
     x: 0,

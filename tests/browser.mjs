@@ -1162,6 +1162,19 @@ test('turning a phone back before the wide jackets arrive keeps its own bookcase
   assert.equal(await cases(),before);
 });
 
+test('every book stands inside its bookcase at each width',async t=>{
+  // The links have 100 px to a unit, so these are the insides of the three cases.
+  for (const [width,height,inside] of [[390,844,435],[768,1024,660],[1440,900,885]]) {
+    const p=await tab(t,'/#library',{...motion,viewport:{width,height}});
+    await p.locator('.library[data-stage=ready]').waitFor(staged);
+    const shelf=p.locator('.hits [role=group] a');
+    assert.ok(await shelf.count()>90);
+    assert.deepEqual(await shelf.evaluateAll((links,inside)=>links
+      .filter(({style})=>parseFloat(style.left)<0 || parseFloat(style.left)+parseFloat(style.width)>inside)
+      .map(a=>a.dataset.book),inside),[],width+' wide');
+  }
+});
+
 test('the library follows a change of motion preference without a reload',async t=>{
   const p=await tab(t,'/#library',motion);
   await p.locator('.library[data-stage=ready]').waitFor(staged);

@@ -92,7 +92,8 @@ function shelve({ label, sets }: Section, inner: number, current: boolean) {
     row.items.push({ ...b, x: x + b.w / 2 + (lean ? b.h * Math.sin(lean) * 0.5 + 0.05 : 0), y: 0, lean });
     x += b.w + 0.012;
   });
-  if (pile.length && x + 2.6 < inner) {
+  // The pile needs room beside the jackets that face out.
+  if (pile.length && x + 2.8 + out.reduce((n, b) => n + b.d, 0) < inner) {
     let y = 0;
     x += 0.2;
     for (const b of pile) {

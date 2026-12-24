@@ -1,8 +1,9 @@
 // What keeps the room alive: a few values that move over time, books that
-// answer the pointer, and real links lying over the picture.
+// answer a click, and real links lying over the picture.
 import { bookPath, latest } from '../../content/books';
 import { covers } from '../../content/covers';
 import { Lens, arrange, clamp, mix, type Bay, type Plan, type Pose, type Rect } from './layout';
+import { plainClick } from './history';
 import type { Look, Mover, Stage } from './stage';
 
 type Curve = (t: number) => number;
@@ -59,6 +60,7 @@ export function createDrive(view: HTMLElement, { pose, looks, extras, focused, l
   const aim = { beamX: 4, beamY: -2, x: 0, y: 0 };
   let stage: Stage | undefined, visible = false;
   let nap = 0, drawn = 0, running = false, dirty = false, pulled: Mover | null = null, targets: HTMLAnchorElement[] = [];
+  const anchors = new WeakMap<Mover, HTMLAnchorElement>();
 
   function kick() {
     dirty = true;
@@ -105,6 +107,7 @@ export function createDrive(view: HTMLElement, { pose, looks, extras, focused, l
       busy = true;
       book.out = Math.abs(left) < 0.003 ? book.goal : book.out + left * 0.15;
       stage.move(book);
+      if (book.out === 1) reach(book);
     }
     const own = live?.(now) ?? false;
     if (own === true) busy = true;
@@ -127,9 +130,21 @@ export function createDrive(view: HTMLElement, { pose, looks, extras, focused, l
     view.style.setProperty('--scale', String(scale));
   }
 
+  // The jacket covers the spines beside it, so the link grows to match.
+  function reach(book: Mover) {
+    const a = anchors.get(book);
+    if (!a) return;
+    const jacket = stage!.jacket(book), box = view.getBoundingClientRect(), own = a.getBoundingClientRect(), scale = lens.ppu / 100;
+    const inset = [box.top + jacket.top - own.top, own.right - box.left - jacket.right, own.bottom - box.top - jacket.bottom, box.left + jacket.left - own.left];
+    a.style.setProperty('--jacket', inset.map((side) => side / scale + 'px').join(' '));
+    a.classList.add('out');
+  }
   // One book at a time comes out of its row and turns its jacket to the room.
   function pull(book: Mover | null) {
-    if (pulled) pulled.goal = 0;
+    if (pulled) {
+      pulled.goal = 0;
+      anchors.get(pulled)?.classList.remove('out');
+    }
     pulled = book;
     if (book) {
       book.goal = 1;
@@ -144,20 +159,18 @@ export function createDrive(view: HTMLElement, { pose, looks, extras, focused, l
     const now = latest(book.item.book).status === 'Reading' ? '. Reading now' : '';
     const a = cover(element('a', { href: bookPath(book.item.book), 'aria-label': `${title}, ${author}${now}` }), rect);
     const release = () => { if (pulled === book) pull(null); };
-    let touch = false;
+    anchors.set(book, a);
     a.dataset.book = book.item.book.slug;
-    a.addEventListener('pointerenter', (event) => { if (event.pointerType !== 'touch') pull(book); });
-    a.addEventListener('pointerleave', (event) => { if (event.pointerType !== 'touch') release(); });
     a.addEventListener('focus', () => {
       if (!a.matches(':focus-visible')) return;
       pull(book);
       focused(book);
     });
     a.addEventListener('blur', release);
-    a.addEventListener('pointerdown', (event) => { touch = event.pointerType === 'touch'; });
-    // The first tap brings the book out. The second one opens it.
+    // The first click or tap brings the book out. The second one opens it.
+    // The Enter key has no click count and opens it at once.
     a.addEventListener('click', (event) => {
-      if (touch && pulled !== book) {
+      if (event.detail && plainClick(event) && pulled !== book) {
         event.preventDefault();
         event.stopImmediatePropagation();
         pull(book);

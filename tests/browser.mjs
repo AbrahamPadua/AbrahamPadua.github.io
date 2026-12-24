@@ -1040,7 +1040,7 @@ test('a swipe has a threshold, moves one bookcase and never opens the book under
   assert.equal(await current(p),0);
 });
 
-test('a book opens its own page, which leads back to its bookcase',async t=>{
+test('a click brings a book out, a second opens its page, which leads back to its bookcase',async t=>{
   const p=await tab(t,'/#library',motion);
   const ready=()=>p.locator('.library[data-stage=ready]').waitFor(staged);
   await ready();
@@ -1055,9 +1055,23 @@ test('a book opens its own page, which leads back to its bookcase',async t=>{
     return settled && [left+width/2,top+height/2];
   },undefined,{...staged,polling:500});
   const y=await p.evaluate(()=>scrollY);
-  await p.mouse.move(...await place.jsonValue());
-  await p.mouse.down();
-  await p.mouse.up();
+  const spine=await place.jsonValue(), out=p.locator('.hits a.out');
+  // Hovering leaves the book in its row.
+  await p.mouse.move(...spine);
+  await p.waitForTimeout(1500);
+  assert.equal(await out.count(),0);
+  await p.mouse.click(...spine);
+  await out.waitFor(staged);
+  assert.equal(new URL(p.url()).pathname,'/');
+  assert.equal(await out.getAttribute('data-book'),'a-thousand-brains');
+  // The whole jacket belongs to the book, also where it covers its neighbours.
+  const edge=await out.evaluate(a=>{
+    const {left,right,top,height}=a.getBoundingClientRect(), y=top+height/2;
+    const mine=x=>document.elementFromPoint(x,y)===a;
+    return [right+12,left-12].filter(mine).map(x=>[x,y])[0];
+  });
+  assert.ok(edge,'The jacket is not part of the link');
+  await p.mouse.click(...edge);
   await p.waitForURL('**/library/a-thousand-brains/',staged);
   assert.equal(await p.locator('.book-copy h1').innerText(),'A Thousand Brains');
   await p.locator('.back-shelf').click();

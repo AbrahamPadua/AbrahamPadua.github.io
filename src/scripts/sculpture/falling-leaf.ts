@@ -1,6 +1,8 @@
 import { CanvasTexture, Euler, LinearFilter, LinearMipmapLinearFilter, Matrix4 } from 'three';
 import { smooth } from './smooth.ts';
 
+/** The page of the brain that Utak is drawn on. Its outline comes from scripts/loose-pages.mjs. */
+export const utakPage = 31;
 /** Seconds from the binding to rest. */
 export const fallTime = 1.9;
 

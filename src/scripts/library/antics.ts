@@ -342,6 +342,5 @@ export function createAntics(drive: Drive, moved: (rect: Rect) => void) {
         if (Math.hypot(aim.beamX - x, aim.beamY - y) < 0.95) void hide(420);
       }
     },
-    get place() { return here; },
   };
 }

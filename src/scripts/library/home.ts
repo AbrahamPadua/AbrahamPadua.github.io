@@ -1,6 +1,6 @@
 // The bedroom on the homepage. The lamp wakes as the section comes into view
 // and the pointer is a torch. The bookcases stand along the wall, one to a
-// slide, and any book opens its own page.
+// slide, and a book comes out of its row to show its jacket.
 import { createAntics } from './antics';
 import { capable, cover, createDrive, ease, element, linear, still } from './drive';
 import { plainClick } from './history';
@@ -43,7 +43,7 @@ export function setupNight(section: HTMLElement) {
       catButton.addEventListener('click', antics.tease);
       overlay.append(catButton);
       // Whatever stands by the bed is only in view from there.
-      for (const thing of overlay.querySelectorAll<HTMLElement>(':scope > a:not([aria-hidden]), :scope > [aria-label=Lamp]'))
+      for (const thing of overlay.querySelectorAll<HTMLElement>(':scope > [data-book], :scope > [aria-label=Lamp]'))
         thing.addEventListener('focus', () => show(0));
       arrange(drive.stage!.plan);
     },

@@ -960,17 +960,17 @@ test('the lamp wakes and the shelf is one stop for the keyboard',async t=>{
   const p=await tab(t,'/#library',motion);
   await p.locator('.library[data-stage=ready]').waitFor(staged);
   await p.locator('[aria-label=Lamp][aria-pressed=true]').waitFor(staged);
-  assert.equal(await p.locator('.library .hits > a[href^="/library/"][aria-label$="Reading now"]').count(),3);
-  const shelf=p.locator('.library [role=group] a');
+  assert.equal(await p.locator('.library .hits > button[data-book][aria-label$="Reading now"]').count(),3);
+  const shelf=p.locator('.library .hits [role=group] button');
   assert.ok(await shelf.count()>=103);
   // One stop for the keyboard. The arrows move it along and down.
-  assert.equal(await p.locator('.library [role=group] a[tabindex="0"]').count(),1);
+  assert.equal(await p.locator('.library .hits [role=group] button[tabindex="0"]').count(),1);
   const first=await shelf.first().boundingBox();
   await shelf.first().focus();
   await p.keyboard.press('ArrowDown');
   const below=await p.evaluate(()=>{
     const {top,left}=document.activeElement.getBoundingClientRect();
-    return {top,left,stops:document.querySelectorAll('.library [role=group] a[tabindex="0"]').length};
+    return {top,left,stops:document.querySelectorAll('.library .hits [role=group] button[tabindex="0"]').length};
   });
   assert.ok(below.top>first.y+first.height && Math.abs(below.left-first.x)<90 && below.stops===1);
 });
@@ -978,7 +978,7 @@ test('the lamp wakes and the shelf is one stop for the keyboard',async t=>{
 // The bookcase in view, by its paw.
 const current=p=>p.locator('.paws button').evaluateAll(paws=>paws.findIndex(paw=>paw.hasAttribute('aria-current')));
 const inView=(p,slug)=>p.waitForFunction(slug=>{
-  const book=document.querySelector(`.hits a[data-book=${slug}]`)?.getBoundingClientRect();
+  const book=document.querySelector(`.hits [data-book=${slug}]`)?.getBoundingClientRect();
   return book && book.left>0 && book.right<innerWidth && book.top>0 && book.bottom<innerHeight;
 },slug,staged);
 
@@ -1000,7 +1000,7 @@ test('the bookcases move one at a time by button, paw, key and sideways scroll',
   assert.equal(await attr(p,'[data-step="1"]','aria-disabled'),'true');
   await inView(p,'artemis-fowl');
   // The view follows the keyboard from one case to another.
-  await p.locator('.library [role=group] a[tabindex="0"]').focus();
+  await p.locator('.library .hits [role=group] button[tabindex="0"]').focus();
   await p.keyboard.press('End');
   assert.equal(await current(p),last);
   await p.keyboard.press('Home');
@@ -1028,7 +1028,7 @@ test('the bookcases move one at a time by button, paw, key and sideways scroll',
   await p.waitForFunction(y=>scrollY>y,y);
 });
 
-test('a swipe has a threshold, moves one bookcase and never opens the book under it',async t=>{
+test('a swipe has a threshold, moves one bookcase and never brings out the book under it',async t=>{
   const p=await tab(t,'/#library',{...phone,...motion});
   await p.locator('.library[data-stage=ready]').waitFor(staged);
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
@@ -1052,58 +1052,66 @@ test('a swipe has a threshold, moves one bookcase and never opens the book under
   await across(60,90,130,180,240);
   assert.equal(await current(p),0);
   assert.equal(await p.evaluate(()=>scrollY),y);
-  assert.equal(new URL(p.url()).pathname,'/');
+  assert.equal(await p.locator('.hits .out').count(),0);
   await drag({x:200,y:620},{x:201,y:590},{x:202,y:520},{x:202,y:430});
   await p.waitForFunction(y=>scrollY>y+40,y);
   assert.equal(await current(p),0);
 });
 
-test('a click brings a book out, a second opens its page, which leads back to its bookcase',async t=>{
-  const p=await tab(t,'/#library',motion);
-  const ready=()=>p.locator('.library[data-stage=ready]').waitFor(staged);
-  await ready();
-  await p.locator('[data-step="1"]').click(slow);
-  await inView(p,'a-thousand-brains');
-  // Wait for the slide to end, then press by hand. A Playwright click can
-  // scroll the book to the very edge of the window first.
-  const place=await p.waitForFunction(()=>{
-    const {left,top,width,height}=document.querySelector('.hits a[data-book=a-thousand-brains]').getBoundingClientRect();
+// Wait for a slide to end, then use the mouse by hand. A Playwright click can
+// scroll the book to the very edge of the window first.
+const spine=async(p,slug)=>{
+  await inView(p,slug);
+  const place=await p.waitForFunction(slug=>{
+    const {left,top,width,height}=document.querySelector(`.hits [data-book=${slug}]`).getBoundingClientRect();
     const settled=window.lastLeft===left;
     window.lastLeft=left;
     return settled && [left+width/2,top+height/2];
-  },undefined,{...staged,polling:500});
-  const y=await p.evaluate(()=>scrollY);
-  const spine=await place.jsonValue(), out=p.locator('.hits a.out');
-  // Hovering leaves the book in its row.
-  await p.mouse.move(...spine);
-  await p.waitForTimeout(1500);
+  },slug,{...staged,polling:500});
+  return place.jsonValue();
+};
+test('a book comes out once the pointer has rested on it, or on a click, and never leaves the page',async t=>{
+  const p=await tab(t,'/#library',motion);
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  await p.locator('[data-step="1"]').click(slow);
+  const book=await spine(p,'a-thousand-brains'), out=p.locator('.hits .out');
+  // A book the pointer only passes over stays in its row.
+  await p.mouse.move(...book);
+  await p.waitForTimeout(900);
+  await p.mouse.move(700,20);
+  await p.waitForTimeout(2000);
   assert.equal(await out.count(),0);
-  await p.mouse.click(...spine);
+  const from=Date.now();
+  await p.mouse.move(...book);
   await out.waitFor(staged);
-  assert.equal(new URL(p.url()).pathname,'/');
+  assert.ok(Date.now()-from>=1500,'It came out too soon');
   assert.equal(await out.getAttribute('data-book'),'a-thousand-brains');
   // The whole jacket belongs to the book, also where it covers its neighbours.
-  const edge=await out.evaluate(a=>{
-    const {left,right,top,height}=a.getBoundingClientRect(), y=top+height/2;
-    const mine=x=>document.elementFromPoint(x,y)===a;
+  const edge=await out.evaluate(button=>{
+    const {left,right,top,height}=button.getBoundingClientRect(), y=top+height/2;
+    const mine=x=>document.elementFromPoint(x,y)===button;
     return [right+12,left-12].filter(mine).map(x=>[x,y])[0];
   });
-  assert.ok(edge,'The jacket is not part of the link');
+  assert.ok(edge,'The jacket is not part of the button');
   await p.mouse.click(...edge);
-  await p.waitForURL('**/library/a-thousand-brains/',staged);
-  assert.equal(await p.locator('.book-copy h1').innerText(),'A Thousand Brains');
+  await p.waitForTimeout(400);
+  assert.equal(await out.count(),1);
+  assert.equal(new URL(p.url()).pathname,'/');
+  // It goes back when the pointer leaves. A click does not wait.
+  await p.mouse.move(700,20);
+  await p.waitForFunction(()=>!document.querySelector('.hits .out'),undefined,staged);
+  await p.waitForTimeout(1200);
+  await p.mouse.click(...book);
+  await out.waitFor(staged);
+  assert.equal(await p.locator('.library .hits a').count(),0);
+});
+
+test('the page of a book leads to its bookcase',async t=>{
+  const p=await tab(t,'/library/the-firm/',motion);
   await p.locator('.back-shelf').click();
   await p.waitForURL('**/#library',staged);
-  await ready();
-  assert.equal(await current(p),1);
-  await inView(p,'a-thousand-brains');
-  assert.ok(Math.abs(await p.evaluate(()=>scrollY)-y)<3,'The page lost its place');
-  // A page that was opened directly leads to the right bookcase, too.
-  const direct=await tab(t,'/library/the-firm/',motion);
-  await direct.locator('.back-shelf').click();
-  await direct.waitForURL('**/#library',staged);
-  await direct.locator('.library[data-stage=ready]').waitFor(staged);
-  await inView(direct,'the-firm');
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  await inView(p,'the-firm');
 });
 
 test('the cat follows along and can be teased',async t=>{
@@ -1123,19 +1131,19 @@ test('the cat follows along and can be teased',async t=>{
   }
 });
 
-test('on a phone the first tap brings a book out and the second opens it',async t=>{
+test('on a phone a tap brings a book out and stays on the page',async t=>{
   const p=await tab(t,'/#library',{...phone,...motion});
   await p.locator('.library[data-stage=ready]').waitFor(staged);
   // A phone gets the small jackets, and no bed, which it never shows.
   const files=await p.evaluate(()=>performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname));
   assert.ok(files.includes('/covers/sheet-small.webp'));
   assert.ok(!files.includes('/covers/sheet.webp') && !files.includes('/art/bed.bin'));
-  const book=p.locator('.hits a[data-book=homo-deus]');
+  const book=p.locator('.hits [data-book=homo-deus]');
+  await book.tap(slow);
+  await p.locator('.hits .out[data-book=homo-deus]').waitFor(staged);
   await book.tap(slow);
   await p.waitForTimeout(400);
   assert.equal(new URL(p.url()).pathname,'/');
-  await book.tap(slow);
-  await p.waitForURL('**/library/homo-deus/',staged);
 });
 
 test('turning a phone back before the wide jackets arrive keeps its own bookcases',async t=>{
@@ -1167,7 +1175,7 @@ test('every book stands inside its bookcase at each width',async t=>{
   for (const [width,height,inside] of [[390,844,435],[768,1024,660],[1440,900,885]]) {
     const p=await tab(t,'/#library',{...motion,viewport:{width,height}});
     await p.locator('.library[data-stage=ready]').waitFor(staged);
-    const shelf=p.locator('.hits [role=group] a');
+    const shelf=p.locator('.hits [role=group] button');
     assert.ok(await shelf.count()>90);
     assert.deepEqual(await shelf.evaluateAll((links,inside)=>links
       .filter(({style})=>parseFloat(style.left)<0 || parseFloat(style.left)+parseFloat(style.width)>inside)

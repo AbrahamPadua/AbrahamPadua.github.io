@@ -56,6 +56,14 @@ float shadeBelow(vec3 p,int which,float amount,inout float clearance) {
   shadow*=smoothstep(-.052,.034,v)*(1.-smoothstep(.432,.67,v));
   return shadow*amount*(1.-smoothstep(157.,413.,distance)*.71);
 }
+#ifdef HOME
+// The slot of one page. An open bookmark pushes it aside with its neighbours.
+vec3 slotMouth(vec2 p,float i,float leaf) {
+  float t=clamp(alongSlot(p),0.,1.);
+  vec3 parted=leaf>.5 ? movePage(i-.5,t) : movePage(i,t)*bendWeight(0.,t,leaf);
+  return (modelMatrix*vec4(slotEdge(t)+parted,1.)).xyz;
+}
+#endif
 void main() {
   vFree=0.;
 #ifdef HOME
@@ -97,7 +105,7 @@ void main() {
     if (hold>1. && float(within.x)>mouth) {
       ivec2 lip=ivec2(int(mouth),within.y)+tile;
       vec3 seam=mix(keyPoint(lip,cols,free).xyz,keyPoint(lip+ivec2(1,0),cols,free).xyz,fract(mouth));
-      p.xy=mix(p.xy,seam.xy,smoothstep(0.,.04,uPull.z));
+      p.xy=mix(p.xy,seam.xy,smoothstep(0.,6.,length(uPull.xy)));
     }
 #endif
     vShade=vec2(uOpen[which]*hold,fold.w);
@@ -145,14 +153,15 @@ void main() {
 #ifdef UNFOLD
   gl_Position = unfoldLeaf(page, p, vWorld);
 #else
+#ifdef HOME
   if (piece==uPull.w) {
     vec3 face;
-    vec3 slot=vWorld;
-    if (leaf<.5) slot=(modelMatrix*vec4(slotEdge(sheetUV.y)+movePage(i,t)*bendWeight(0.,t,leaf),1.)).xyz;
-    vWorld=drawOut(vWorld,slot,face,vFree);
-    vHull.xyz=mix(vHull.xyz,face,vFree);
+    vWorld=inHand(vWorld,leaf>.5 ? vWorld : slotMouth(vWorld.xy,i,leaf),face);
+    vWorld=throughSlot(vWorld,slotMouth(vWorld.xy,i,leaf),face,vFree);
+    vHull.xyz=mix(vHull.z<0. ? -vHull.xyz : vHull.xyz,face,vFree);
+    // Folded into the slot, a page is narrow enough to pass for a cut edge.
+    if (leaf<.5) vPage.z+=1e5*vFree*smoothstep(.0,.06,sheetUV.x);
   }
-#ifdef HOME
   if (uCascade.x>0.) disperse(p,leaf>.5,vWorld,vHull,vFree);
 #endif
   gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.);

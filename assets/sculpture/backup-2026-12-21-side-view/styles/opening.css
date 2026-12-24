@@ -1,0 +1,250 @@
+/* The 1586 × 992 reference is measured in .impeccable/regions.json. */
+.opening {
+  position: relative; isolation: isolate; overflow: clip;
+  --opening-height: max(100svh, 570px);
+  height: calc(var(--opening-height) - var(--header));
+  --outer: calc(100% + var(--header));
+}
+
+/* Ordinary returns keep the browser's scroll destination. For a visible
+   bookmark, hold just its ink while the surrounding article recedes. */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) { animation: leave-article .32s ease-out both; mix-blend-mode: normal; }
+  ::view-transition-new(root) { animation: return-home .46s var(--ease) both; mix-blend-mode: normal; }
+  [data-refolding]::view-transition { background: var(--return-paper, var(--paper)); }
+  [data-refolding]::view-transition-old(root) { animation-duration: .24s; }
+  [data-refolding]::view-transition-new(root) { animation: wait-binding 1.8s linear both; }
+  [data-refolding]::view-transition-old(returning-ink) { animation: none; mix-blend-mode: normal; }
+}
+@keyframes leave-article { to { opacity: 0; } }
+@keyframes return-home { from { opacity: 0; transform: translateY(10px); } }
+@keyframes wait-binding { from, to { opacity: 0; } }
+.refolding {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  z-index: 6; pointer-events: none;
+}
+
+/* Only a direct visit starts with an empty frame. Keep the normal layout
+   in place so the camera can fly directly into the responsive crop. */
+[data-assembly] body { overflow-x: clip; }
+[data-assembly] .opening { overflow: visible; }
+.arrival-tip { display: none; }
+/* A crop of the actual first leaf moves from the first paint, even
+   when context creation blocks the main thread. Its live position is
+   the initial condition for the 3D flight. Keep the lens in arrival.ts. */
+[data-assembly=waiting] .arrival-tip {
+  --lens: 1690;
+  --unit: min(100vw / var(--lens), 100svh / 1180);
+  display: block; pointer-events: none; position: absolute;
+  top: calc(-1 * var(--header)); left: calc(50% + 168 * var(--unit));
+  width: calc(172 * var(--unit)); height: calc(410 * var(--unit));
+  background: url('./arrival-tip.webp?inline') center/100% 100% no-repeat;
+  animation: lead-in 3.6s cubic-bezier(.08,.4,.28,.72) both;
+}
+@media (orientation: portrait) { [data-assembly=waiting] .arrival-tip { --lens: 1160; } }
+/* Keep even a fractional device pixel of antialiasing above the first frame. */
+@keyframes lead-in { from { transform: translate3d(0,calc(-100% - 2px),0); } to { transform: translate3d(0,0,0); } }
+[data-assembly] .masthead { background: transparent; }
+[data-assembly] :is(.masthead,.introduction,.subjects) { opacity: 0; pointer-events: none; }
+[data-assembly] .sculpture picture { visibility: hidden; }
+[data-assembly] .plate-links a { pointer-events: none; }
+[data-assembly] .sculpture canvas, .opening[data-pulling] .sculpture canvas {
+  left: var(--stage-x); top: var(--stage-y);
+  width: var(--stage-w); height: var(--stage-h); max-width: none;
+}
+.introduction { position: absolute; top: calc(var(--outer) * .152 - var(--header)); left: var(--edge); z-index: 2; }
+.role { font-size: var(--hero-size); line-height: 1.34; letter-spacing: .027em; }
+.interests {
+  margin-top: clamp(14px, 1.4vw, 28px);
+  font: 396 clamp(23px, 2.14vw, 44px)/1.12 var(--serif); letter-spacing: .009em;
+}
+.note-mark, .note span { font: 400 .72em/1 var(--sans); color: var(--fire); }
+.note-mark { position: relative; vertical-align: .15em; margin-left: .18em; font-size: .86em; line-height: .5; }
+.note-mark::after { content: ''; position: absolute; inset: 50% auto auto 50%; width: 44px; height: 44px; transform: translate(-50%,-50%); }
+.note { margin-top: clamp(21px, 2.34vw, 48px); font: 380 clamp(17px, 1.56vw, 32px)/1.15 var(--serif); letter-spacing: .025em; }
+.note span { font-size: .93em; margin-right: .1em; }
+.note em { font-style: italic; }
+.sculpture {
+  --bottom-gap: clamp(82px, 7vw, 166px);
+  width: min(81.8vw, calc((var(--opening-height) - var(--header) - var(--bottom-gap)) * 1.64));
+  position: absolute; left: 54.65%; top: calc((100% - var(--bottom-gap)) * .467);
+  aspect-ratio: 1.73;
+  transform: translate(-50%, -50%); user-select: none; pointer-events: none;
+}
+.sculpture picture, .sculpture img { display: block; width: 100%; height: 100%; }
+.sculpture canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.opening[data-renderer=three]:not([data-departed]) { touch-action: pan-y pinch-zoom; }
+.opening[data-over-sheet] { cursor: grab; }
+.opening[data-grip] { cursor: grabbing; user-select: none; }
+.opening[data-pulling] { overflow: visible; z-index: 6; }
+body:has(.opening[data-pulling]) { overflow-x: clip; }
+.opening[data-pulling] .sculpture { z-index: 3; }
+.opening[data-pulling] .plate-links a { pointer-events: none; }
+.pull-paper {
+  position: absolute; left: 48%; top: 43%; z-index: 4;
+  transform: translateX(-50%); color: var(--paper); background: #000;
+  font-size: 16px; padding: 12px 18px; pointer-events: none;
+}
+.pull-paper:not(:focus-visible) { clip-path: inset(50%); }
+.subjects {
+  display: grid; grid-template-columns: 32.3% 20.6% 18.4% 1fr;
+  position: absolute; inset: auto var(--edge) clamp(25px, 2.5vw, 48px);
+  align-items: baseline; z-index: 2;
+  --topic: clamp(23px, 2.18vw, 46px);
+  --link: clamp(16px, 1.36vw, 28px);
+}
+.follow { justify-self: start; font-size: var(--hero-size); letter-spacing: .038em; }
+.follow:hover { text-decoration: underline var(--fire); text-underline-offset: .25em; }
+.subject { position: relative; min-width: 0; padding-bottom: calc(var(--link) * 1.31); }
+.subject-name, .subject-link {
+  font: 397 var(--topic)/1.05 var(--serif); letter-spacing: .003em;
+  position: relative; display: inline-block; white-space: nowrap;
+}
+.subject-name::before, .subject-link::before, .follow::before {
+  content: ''; position: absolute; inset: 50% 0 auto; height: 44px; transform: translateY(-50%);
+}
+.follow { position: relative; }
+.subject-name::after {
+  content: ''; position: absolute; bottom: .02em; height: .085em; left: 0; width: 100%;
+  background: var(--fire); transform: scaleX(0); transform-origin: 0 0;
+  transition: transform .18s var(--ease);
+}
+.subject-name[aria-current]::after { transform: scaleX(1); }
+@media (hover: hover) {
+  .subject-name:not([aria-current]):hover::after { transform: scaleX(.36); }
+}
+.subject-link { position: absolute; font-size: var(--link); left: 0; bottom: .04em; }
+.subject-link:hover { color: #ff8954; }
+.subject-link .arrow { margin-left: .04em; width: .94em; height: .94em; }
+/* The camera and the text share the visible screen, even on a wide monitor. */
+@media (min-width: 761px) and (min-aspect-ratio: 20/11) {
+  .sculpture {
+    --bottom-gap: clamp(82px, 14svh, 148px);
+    top: calc((100% - var(--bottom-gap)) * .49);
+    width: min(81.8vw, calc((var(--opening-height) - var(--header) - var(--bottom-gap)) * 1.72));
+  }
+  .subjects { bottom: clamp(20px, 3svh, 36px); }
+}
+@media (min-width: 761px) and (max-aspect-ratio: 5/4) {
+  .introduction { top: 3.25%; }
+  .sculpture { top: 51%; left: 51%; width: min(100vw, 102svh); }
+  .subjects { grid-template-columns: 29% 25% 17% 1fr; }
+}
+@media (min-width: 761px) and (max-width: 1024px) {
+  .subjects { grid-template-columns: 28% 25% 18% 1fr; }
+}
+@media (max-width: 760px) {
+  .opening { height: calc(max(100svh, 650px) - var(--header)); min-height: 580px; }
+  .introduction { top: 0; }
+  .role { font-size: clamp(15px, 3.82vw, 20px); line-height: 1.3; letter-spacing: .01em; }
+  .interests { margin-top: clamp(26px, 7.1svh, 82px); font-size: clamp(22px, 6.17vw, 35px); line-height: 1.1; }
+  .note { font-size: clamp(15px, 4.2vw, 20px); margin-top: 10px; }
+  .note-mark { font-size: .6em; }
+  .sculpture {
+    top: 52%; left: 2%; transform: translate(-10%, -50%);
+    width: min(217vw, max(650px, 100svh) * .944); aspect-ratio: 1.6;
+  }
+  .subjects {
+    inset: auto var(--edge) clamp(29px, 4.4svh, 63px);
+    grid-template-columns: repeat(3, max-content);
+    justify-content: space-between;
+    --topic: clamp(18px, 4.99vw, 27px);
+    --link: clamp(15px, 3.9vw, 21px);
+  }
+  .subject:last-child { justify-self: end; }
+  .follow { grid-column: 1 / -1; font-size: clamp(15px, 3.86vw, 21px); margin-bottom: 20px; }
+  .subject { padding-bottom: 36px; }
+  .subject-name { line-height: 1.38; }
+  .subject-name::after { height: 2px; }
+  .subject-link { font-family: var(--sans); line-height: 1.3; letter-spacing: -.012em; }
+  .subject:last-child .subject-link { left: auto; right: 0; }
+}
+@media (max-width: 760px) and (max-height: 720px) {
+  .interests { margin-top: 21px; }
+  .sculpture { top: 49%; width: min(194vw, max(590px, 90svh)); }
+  .subjects { bottom: 22px; }
+}
+/* Page centres in the unstretched plate. The renderer reads these same
+   percentages so its close crop and the links follow the still image. */
+@media (max-width: 760px) and (aspect-ratio < 2/3) {
+  .sculpture { --music-center: 53%; --attention-center: 73%; }
+  .opening[data-subject=music] .sculpture { --center: var(--music-center); }
+  .opening[data-subject=attention] .sculpture { --center: var(--attention-center); }
+  .opening:is([data-subject=music],[data-subject=attention]) :is(picture,.plate-links) {
+    transform: translateX(calc(10% - var(--center) + 49vw));
+  }
+}
+@media (max-width: 760px) and (min-aspect-ratio: 2/3) {
+  .sculpture { width: min(124vw, max(540px, 86svh)); left: 51%; transform: translate(-50%, -50%); }
+  .interests { margin-top: 16px; }
+}
+@media (max-width: 360px) {
+  .subjects { --topic: 5.2vw; }
+  .interests { font-size: 6.2vw; }
+}
+@media (max-width: 760px) and (max-height: 649px) and (orientation: portrait) {
+  .opening { height: calc(max(100svh, 568px) - var(--header)); min-height: 0; }
+  .sculpture { width: min(194vw, max(478px, 84svh)); }
+  .subjects { bottom: 15px; }
+  .follow { margin-bottom: 14px; }
+  .subject { padding-bottom: 28px; }
+}
+@media (min-width: 620px) and (max-height: 569px) and (min-aspect-ratio: 3/2) {
+  .opening {
+    --opening-height: max(100svh, 350px);
+    height: calc(var(--opening-height) - var(--header)); min-height: 0;
+  }
+  .introduction { top: 3%; }
+  .role, .follow { font-size: clamp(15px, 1.65vw, 19px); }
+  .interests { font-size: clamp(20px, 2.55vw, 28px); margin-top: 13px; }
+  .note { font-size: 16px; margin-top: 16px; }
+  .sculpture {
+    top: calc((100% - 66px) * .5); left: 60%; aspect-ratio: 1.73;
+    width: min(67vw, calc((var(--opening-height) - var(--header) - 66px) * 1.695));
+  }
+  .subjects {
+    bottom: 14px; grid-template-columns: 28% 25% 17% 1fr;
+    --topic: clamp(19px, 2.4vw, 26px); --link: 15px;
+  }
+  .follow { grid-column: auto; margin-bottom: 0; }
+  .subject { padding-bottom: 22px; }
+  .subject-name { line-height: 1.05; }
+}
+.note-mark:not([hidden]) + .print-mark { display: none; }
+.print-mark { color: var(--fire); font: 400 .76em/.5 var(--sans); vertical-align: .14em; margin-left: .16em; }
+/* The shaped links share the book's camera crop. Each grows with its open
+   paper page, leaving the lower fan free to turn along its own ridges. */
+.plate-links, .plate-links a { position: absolute; inset: 0; }
+.plate-links a { pointer-events: auto; }
+.plate-links a:focus-visible { outline: none; }
+[data-plate=audiosweep] {
+  clip-path: polygon(26% 8%,33.4% 8%,33.4% 17%,30.5% 29%,27.1% 37%,25.7% 46%,
+    22% 46%,22.2% 33%,23.2% 26%,25.5% 17%);
+}
+[data-plate=music] {
+  clip-path: polygon(44% 6%,49.5% 6%,50% 17%,49% 31%,48% 43%,43% 44%,43.5% 26%);
+}
+[data-plate=attention] {
+  clip-path: polygon(62% 6%,68% 7%,70% 15%,69% 25%,67% 37%,66% 45%,61% 45%,62% 28%);
+}
+/* The opening starts at the seam. Include that grip as the
+   free edge turns left for Audiosweep and right for the other two. */
+[data-subject=audiosweep][data-expanded] [data-plate=audiosweep] {
+  clip-path: polygon(19.6% 7%,33.4% 7%,33.4% 17%,30.5% 29%,27.1% 37%,25.7% 46%,
+    22% 46%,18% 40%,14.1% 35%,14% 24%,16.8% 16%);
+}
+[data-subject=music] [data-plate=music] {
+  clip-path: polygon(46% 0,52% 0,61% 4%,61% 30%,58% 38%,51% 44%,47.5% 46%,
+    43% 46%,43.5% 22%,43.5% 6%);
+}
+[data-subject=attention] [data-plate=attention] {
+  clip-path: polygon(62% 6%,68% 3.5%,74% 4%,81.4% 8%,81% 34%,78% 41%,
+    70% 48%,67% 51%,63.5% 51%,61% 40%,62% 27%);
+}
+.opening[data-departed] .plate-links { display:none; }
+/* Keep type out of the camera move into the sculpture. */
+@media (prefers-reduced-motion: no-preference) {
+  body:has(.opening[data-turning]) .masthead { view-transition-name: book-title; }
+  .opening[data-turning] .introduction { view-transition-name: book-intro; }
+  .opening[data-turning] .subjects { view-transition-name: book-index; }
+}

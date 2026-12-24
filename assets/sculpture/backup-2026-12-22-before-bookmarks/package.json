@@ -1,0 +1,42 @@
+{
+  "name": "abraham-padua",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "covers": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/covers.mjs",
+    "test": "npm run build && npm run test:browser && npm run test:paper && npm run test:audit",
+    "test:browser": "node --test tests/browser.mjs",
+    "test:paper": "node --experimental-strip-types tests/geometry.mjs && node tests/coverage.mjs && node tests/pull.mjs && node tests/edges.mjs && node tests/ridges.mjs && node tests/ink.mjs && node tests/chapters.mjs",
+    "test:audit": "node tests/audit.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/newsreader": "5.3.1",
+    "@fontsource/ibm-plex-mono": "5.3.2",
+    "@fontsource/noto-sans-tagalog": "5.3.1",
+    "astro": "6.4.8",
+    "gsap": "3.15.1",
+    "three": "0.187.0"
+  },
+  "overrides": {
+    "astro": {
+      "unifont": "0.7.4"
+    }
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@axe-core/playwright": "4.14.1",
+    "@types/three": "0.187.0",
+    "playwright": "1.66.0",
+    "sharp": "0.35.6",
+    "typescript": "5.9.3"
+  }
+}

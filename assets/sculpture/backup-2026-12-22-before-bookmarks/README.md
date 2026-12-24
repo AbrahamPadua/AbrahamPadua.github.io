@@ -1,0 +1,62 @@
+# Abraham Padua
+
+A personal archive about the brain, perception and consciousness. The paper brain unfolds at one of three illustrated bookmarks. Audiosweep, Music and Visual attention lead to individual entries. Four short reading paths connect the work to courses and research.
+
+[Design E](discovery/README.md) · [Design system](DESIGN.md) · [Browser review](docs/review/README.md) · [Reading history](docs/reading.md)
+
+## Run locally
+
+Use Node.js 22.12 or newer and npm. The project uses Astro and TypeScript with locally hosted fonts. The sculpture loads Three.js and GSAP on demand.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the local address Astro prints. The default is [localhost on port 4321](http://localhost:4321/).
+
+## Edit the archive
+
+| What changes | File |
+| --- | --- |
+| Name, role, affiliation, links, footnote and three subject destinations | [profile.ts](src/content/profile.ts) |
+| Date and contents of Currently | [current.ts](src/content/current.ts) |
+| Course dates, providers, status, featured selection and links | [courses.ts](src/content/courses.ts) |
+| Books, the years they were finished, editions and personal notes | [books.ts](src/content/books.ts) |
+| Article text, project credits, dates and “See also” links | [entries.ts](src/content/entries.ts) |
+| Order of each “Follow a thought” path | [trails.ts](src/content/trails.ts) |
+| Research appointments, interests and toolbox | [experience.ts](src/content/experience.ts) |
+
+Keep existing slugs stable. Each related entry is an explicit choice. Add the return link to the second entry if the connection should work both ways. Selected project order lives in [Works.astro](src/components/Works.astro). Changes to research text and credentials should come from Abraham’s materials.
+
+After adding a book, run `npm run covers`. It looks for the jacket of each new book at the publisher and Open Library, saves it to `public/covers`, and packs all of them for the bookcase. Look at the edition it chose. To use another, replace that file and run it again. A book without a jacket gets a plain paper wrapper. When the books by the lamp change, run `npm run build` and `node scripts/library-stills.mjs` to photograph the nightstand again.
+
+The [reading guide](docs/reading.md) explains how to review private Audible and Kindle activity locally. Add reviewed dates and editions to the book index. Never copy raw exports into the site.
+
+## Verify and build
+
+```sh
+npm run check
+npm test
+npm run preview
+```
+
+The tests build the static site, start a temporary server and use Playwright with installed Google Chrome. Set `BROWSER_CHANNEL` to select another installed Chromium channel. The motion tests use WebGL 2. Set `SOFTWARE_GL=1` to force software rendering for that test process. Reports and test frames go into the ignored `.impeccable/review/` folder.
+
+Run `npm run build` for the static files alone. Set `SITE_URL` to the actual site origin before a public build to include canonical URLs and the social preview image. Publish only `dist/` at the domain root. Review the [CV](public/abraham-padua-cv.pdf), public links, submission statuses and current term before publishing. The design studies and review films stay outside the build.
+
+## The paper brain
+
+[Open the Blender model](assets/sculpture/Paper-Brain.blend) · [Edit and export a sheet](assets/sculpture/README.md) · [Review the browser captures](docs/review/README.md)
+
+The 184 individual sheets comprise 126 across the cortex, 27 in the stem, 28 in the cerebellum and three printed bookmarks. Together they form a whole brain with two hemispheres, folded on every face. Each white sheet is a complete section from the left side to the right. [The sculptor](scripts/solid_brain.py) cuts the sections and [the mesh builder](src/scripts/sculpture/geometry.ts) constructs each two-sided surface from their outlines in `public/art/relief.bin`. Every sheet has its own grid of triangles, coordinates on the paper, identity and pivot. The resting surfaces share a vertex buffer and a single draw call.
+
+On a fresh visit the first frame is black. A small moving crop of the orange tip bridges the time before WebGL starts. [The entrance](src/scripts/sculpture/arrival.ts) measures its live position. Airborne sheets flex along two axes as they arrive through the sides and top. The animation lasts 3.32 seconds and yields to a press, tap, key or scroll. Back, site links and direct links to a subject or section skip it.
+
+- Move across a fold to riffle that stack. [The contact calculation](src/scripts/sculpture/leaf-motion.ts) follows the actual 3D edges in the current camera pose.
+- Drag a sheet to lift it. On a phone start horizontally so a vertical gesture can still scroll. The [picker](src/scripts/sculpture/sheet-interaction.ts) reads a single depth-tested pixel for the sheet number and pin location. That sheet leaves the batch, bends around the pin and springs back on release. A stationary hold stops drawing.
+- Tab to **Pull a sheet**. Press Space or Enter, use the arrow keys to move through nearby leaves and press Escape to put one back.
+- Scroll past the middle of the hero to release the sheets. [The cascade](src/scripts/sculpture/cascade.ts) runs on its own clock and never holds the scroll. [One sheet](src/scripts/sculpture/falling-leaf.ts) is drawn by the same renderer above the page until it lies exactly on the real figure in the archive. Anchors, Back, a restored position and a quick jump show it at rest.
+- Click an orange insert or use its ordinary link. The next document receives the camera pose, opening and light. [The unroll](src/scripts/sculpture/unfold.vert) carries the print to the bounds measured in [the article](src/scripts/receive-paper.ts). The cat strip grows from three positions into the full visible upper row. The orange falls away before the rest of the page appears. A return with a visible print reverses the motion in browsers with cross-document view transitions.
+
+Normal WebGL startup requires no full-brain photograph. The illustrated cat strip uses the same small atlas as the article. Reduced motion, data saving, disabled scripting and unavailable WebGL have a static edition with the same links. Slow loading can also show this fallback until the renderer is ready.

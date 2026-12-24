@@ -1,0 +1,1082 @@
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { launch } from './chrome.mjs';
+import sharp from 'sharp';
+import { serve } from './serve.mjs';
+import { watchTurn, checkTurn } from './page-turn.mjs';
+
+const { base, close } = await serve();
+const chrome = await launch('--enable-unsafe-swiftshader');
+const phone = { viewport:{width:390,height:844}, hasTouch:true, isMobile:true };
+const motion = { reducedMotion:'no-preference' };
+const desktop = { viewport:{width:1440,height:900}, reducedMotion:'reduce' };
+const errors = [];
+const heavy = /(three-(?:core|renderer)\.|scene\.|unfold\.|spread\.|leaves\.|motion\.|relief\.bin|edges\.bin|folds\.bin|paper\.webp)/;
+after(async () => { await chrome.close(); close(); assert.deepEqual(errors, []); });
+
+async function tab(t, path = '/', options = {}, browser = chrome, before) {
+  const context = await browser.newContext({ ...desktop, ...options });
+  t.after(async () => { await context.close(); });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6500);
+  page.setDefaultNavigationTimeout(30000);
+  page.on('pageerror', e => errors.push(t.name+' / '+e.message));
+  page.on('console', m => { if (m.type()==='error') errors.push(t.name+' / '+m.text().slice(0,210)); });
+  page.on('request', req => {
+    if (/^https?:/.test(req.url()) && !req.url().startsWith(base+'/')) errors.push(t.name+' / '+req.url());
+  });
+  if (before) await before(page);
+  await page.goto(base + path);
+  await page.evaluate(() => document.fonts.ready);
+  return page;
+}
+const visible = async (p, selector) => {
+  await p.locator(selector).first().waitFor({state:'visible'});
+};
+const attr = (p, selector, name) => p.locator(selector).getAttribute(name);
+const js3d = p => p.evaluate(() => performance.getEntriesByType('resource').map(e => e.name))
+  .then(urls => urls.filter(s => heavy.test(s)));
+const selected = (p, id) => visible(p, '[data-id='+id+'] .subject-name[aria-current]');
+async function watchGL(page) {
+  // Observe calls crossing the GL boundary without touching the site or shader.
+  await page.addInitScript(() => {
+    window.renderCount = 0;
+    const original = WebGL2RenderingContext.prototype.drawElements;
+    WebGL2RenderingContext.prototype.drawElements = function (...args) {
+      const result = original.apply(this, args);
+      window.renderCount++;
+      return result;
+    };
+  });
+}
+const draws = p => p.evaluate(() => window.renderCount);
+async function rest(p) {
+  for (let tries=0;tries<24;tries++) {
+    const start = await draws(p);
+    await p.waitForTimeout(380);
+    if (start > 0 && await draws(p)===start) return;
+  }
+  assert.fail('the sculpture kept drawing when idle');
+}
+
+test('keyboard, footnote, saved subject, chapter link and browser history', async t => {
+  const p = await tab(t);
+  await p.keyboard.press('Tab');
+  assert.equal(await p.locator(':focus').innerText(),'Skip to content');
+  await p.keyboard.press('Enter');
+  assert.equal(await attr(p,':focus','id'),'main');
+  await p.locator('.note-mark').press('Enter');
+  assert.equal(await attr(p,'.note-mark','aria-expanded'),'false');
+  await p.keyboard.press('Space');
+  await visible(p,'.note');
+  await p.locator('[data-id=audiosweep] .subject-name').press('ArrowRight');
+  await selected(p,'music');
+  assert.equal(new URL(p.url()).searchParams.get('subject'),'music');
+  await p.keyboard.press('ArrowRight');
+  await selected(p,'attention');
+  await p.keyboard.press('Enter');
+  await p.waitForURL('**/archive/visual-attention/');
+  await p.goBack();
+  await selected(p,'attention');
+  assert.equal((await js3d(p)).length,0);
+  await p.locator('[data-id=attention] .subject-name').press('ArrowRight');
+  await selected(p,'audiosweep');
+  assert.equal(new URL(p.url()).searchParams.has('subject'),false);
+  await p.locator('[data-id=audiosweep] .subject-link').click();
+  await p.waitForURL('**/archive/honors-thesis/');
+});
+
+// Capture the real browser compositor, including the frame that is visible
+// before the geometry request completes. Freeze only the browser clock.
+async function pauseEntry(page) {
+  const start = Date.now();
+  await page.clock.install({ time:new Date(start) });
+  await page.clock.pauseAt(new Date(start+1500));
+}
+async function firstDraw(page) {
+  for (let i=0;i<360 && !await page.locator('[data-renderer=three] canvas').count();i++) {
+    await page.clock.runFor(8);
+    // CPU compilation can take several real seconds under SwiftShader.
+    // Keep the virtual preflight under budget while awaiting its first draw.
+    await page.waitForTimeout(100);
+  }
+  assert.equal(await attr(page,'.opening','data-renderer'),'three');
+}
+// Compare colour at a similar lightness. Exposure changes as the sheets
+// turn, but the orange ink and the warm paper should keep their hue.
+async function stock(png) {
+  const pixels=await sharp(png).removeAlpha().raw().toBuffer();
+  let orange=0, warmth=0, ink=0, paper=0;
+  for(let i=0;i<pixels.length;i+=3) {
+    const r=pixels[i], g=pixels[i+1], b=pixels[i+2];
+    if (r>145 && r>1.65*g) { orange+=g/r; ink++; }
+    else if(r>180 && r<=225) { warmth+=r-b; paper++; }
+  }
+  assert.ok(ink>150 && paper>500,'Missing orange bookmark or loose paper');
+  return {orange:orange/ink,warmth:warmth/paper};
+}
+// Compare tonal ranges in the same camera crop. The real cuts have
+// different outlines from the original study, so avoid aligning pixels.
+async function comparePaper(t, label, screen, clip, box) {
+  const file='assets/plates/brain'+(label==='phone'?'-small':'')+'.webp';
+  const {width,height}=await sharp(file).metadata();
+  const left=Math.max(0,Math.round((clip.x-box.x)*width/box.width));
+  const top=Math.max(0,Math.round((clip.y-box.y)*height/box.height));
+  const reference=await sharp(file).extract({
+    left,top,width:Math.min(width-left,Math.round(clip.width*width/box.width)),
+    height:Math.min(height-top,Math.round(clip.height*height/box.height)),
+  }).resize(clip.width,clip.height,{fit:'fill'}).png().toBuffer();
+  const sample=async png=>{
+    const pixels=await sharp(png).removeAlpha().raw().toBuffer();
+    const bins=new Uint32Array(256);
+    let n=0, mid=0, warmth=0, clipped=0;
+    for(let i=0;i<pixels.length;i+=3) {
+      const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+      if(r<15 || r-b>48) continue; // Black backdrop and orange ink
+      bins[g]++; n++;
+      if(g>245) clipped++;
+      if(g>=110 && g<=190) {mid++; warmth+=r-b;}
+    }
+    assert.ok(mid>10000,'Missing midtones on the paper');
+    function quantile(f) {
+      let covered=0;
+      return bins.findIndex(count=>(covered+=count)>=n*f);
+    }
+    return {shadow:quantile(.10),middle:quantile(.50),highlight:quantile(.95),
+      warmth:Number((warmth/mid).toFixed(2)),clipped:Number((clipped/n).toFixed(5))};
+  };
+  const old=await sample(reference), now=await sample(screen);
+  t.diagnostic(label+' stock reference '+JSON.stringify(old)+' rendered '+JSON.stringify(now));
+  assert.ok(Math.abs(now.shadow-old.shadow)<16,'Shadow detail changed');
+  assert.ok(Math.abs(now.middle-old.middle)<18,'Paper midtones changed');
+  assert.ok(Math.abs(now.highlight-old.highlight)<12,'Paper highlight strength changed');
+  assert.ok(Math.abs(now.warmth-old.warmth)<5,'Paper became too cool or warm');
+  assert.ok(now.clipped<.005,'Highlights lost the paper texture');
+  if (label==='desktop') {
+    // A stack of straight cuts can match the histogram. Look between the
+    // individual sheets and the whole silhouette for the branching grooves.
+    // Use plate coordinates so the crop excludes the background and ink.
+    const scale=box.width/1586;
+    const band=async (png)=>{
+      const blur=sigma=>sharp(png).removeAlpha().extractChannel('green')
+        .blur(sigma*scale).raw().toBuffer();
+      const [near,far]=await Promise.all([blur(9),blur(40)]);
+      return i=>near[i]-far[i];
+    };
+    const [picture,model]=await Promise.all([band(reference),band(screen)]);
+    let aa=0,ab=0,bb=0;
+    for(let y=150;y<570;y+=3) for(let x=520;x<1140;x+=3) {
+      const col=Math.round(box.x+x*scale-clip.x), row=Math.round(box.y+y*scale-clip.y);
+      assert.ok(col>=0 && row>=0 && col<clip.width && row<clip.height,'Crop missed the central bank');
+      const i=row*clip.width+col;
+      const a=picture(i), b=model(i);
+      aa+=a*a;
+      ab+=a*b;
+      bb+=b*b;
+    }
+    const similarity=ab/Math.sqrt(aa*bb);
+    t.diagnostic('Central groove similarity '+similarity.toFixed(3));
+    assert.ok(similarity>.70,'The main folds moved away from the original paper study');
+  }
+}
+const gray = png => sharp(png).greyscale().resize(180).raw().toBuffer();
+function difference(a,b) {
+  assert.equal(a.length,b.length);
+  let total=0;
+  for (let i=0;i<a.length;i++) total+=Math.abs(a[i]-b[i]);
+  return total/a.length;
+}
+for (const [label,config,clip] of [
+  ['desktop',motion,{x:360,y:108,width:929,height:642}],
+  ['phone',{...phone,...motion},{x:0,y:228,width:390,height:460}],
+]) {
+  test('individual sheets join the original homepage on '+label,async t=>{
+    const p=await tab(t,'/',config,chrome,async page=>{
+      await pauseEntry(page);
+      await watchGL(page);
+    });
+    const phase=()=>attr(p,'html','data-assembly');
+    const frame=()=>p.screenshot({timeout:30000});
+    const brain=()=>p.screenshot({clip,timeout:30000});
+    assert.equal(await phase(),'waiting');
+    // CSS runs on the compositor, outside Playwright's JS clock. Seek it
+    // explicitly and let WebGL take over at the measured in-flight pose.
+    const tipAt=ms=>p.locator('.arrival-tip').evaluate((el,time)=>{
+      const [a]=el.getAnimations();
+      a.pause();
+      a.currentTime=time;
+    },ms);
+    await tipAt(0);
+    const empty=await gray(await frame());
+    assert.equal(Math.max(...empty),0,'The first frame should be bare black');
+    await tipAt(64);
+    const early=await gray(await frame());
+    assert.ok(early.subarray(0,180).some(x=>x>20),'First motion waited for WebGL');
+    await tipAt(420);
+    const waiting=await gray(await frame());
+    assert.ok(difference(early,waiting)>.03,'A static poster replaced the entering sheet');
+    await firstDraw(p);
+    assert.equal(await phase(),'flying');
+    const start=await gray(await frame());
+    const handoff=difference(start,waiting);
+    t.diagnostic('Compositor to WebGL mean luma change '+handoff.toFixed(3));
+    assert.ok(handoff<.16,'The tip jumped at handoff');
+    assert.equal(await p.locator('.introduction').evaluate(el=>getComputedStyle(el).opacity),'0');
+    // Allow the GPU to finish its submitted frame before the next sample.
+    await p.clock.runFor(48);
+    const tip=await gray(await frame());
+    await p.clock.runFor(48);
+    const edges=await gray(await frame());
+    assert.ok(tip.some(x=>x>30),'No motion at the start of the shot');
+    assert.ok(difference(tip,edges)>.02,'The first sheet paused');
+    assert.ok(edges.subarray(0,180).some(x=>x>30),'The leading tip missed the top edge');
+    await p.clock.runFor(556);
+    await frame();
+    await p.clock.runFor(34);
+    const first=await frame();
+    await p.clock.runFor(504);
+    await frame();
+    await p.clock.runFor(34);
+    const airborne=await frame();
+    const folding=await gray(airborne);
+    assert.ok(difference(start,folding)>12,'Paper stayed still');
+    await p.clock.runFor(2370);
+    assert.equal(await phase(),null);
+    assert.equal(await p.locator('.masthead').evaluate(el=>getComputedStyle(el).opacity),'1');
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+    const final=await brain();
+    assert.equal(await p.locator('.sculpture img').count(),0,'A still was mounted over WebGL');
+    const posters = await p.evaluate(()=>performance.getEntriesByType('resource')
+      .filter(r=>/\/art\/(audiosweep(-small)?|attention|music|paper|brain(-small)?)\.webp/.test(r.name))
+      .map(r=>r.name));
+    assert.deepEqual(posters,[],'The live sculpture downloaded a full-brain image');
+    assert.ok(difference(folding,await gray(await frame()))>10,'No transition to bound paper');
+    // A bookmarked URL creates the original steady-state renderer directly.
+    await p.goto(base+'/?subject=audiosweep');
+    assert.equal(await phase(),null);
+    await firstDraw(p);
+    const direct=await brain();
+    await comparePaper(t,label,direct,clip,await p.locator('.sculpture').boundingBox());
+    const bound=await stock(direct);
+    for (const sample of [first,airborne]) {
+      const loose=await stock(sample);
+      assert.ok(Math.abs(loose.orange-bound.orange)<.025,'The orange ink changed in flight');
+      assert.ok(Math.abs(loose.warmth-bound.warmth)<4,'The loose paper changed colour');
+    }
+    const delta=difference(await gray(final),await gray(direct));
+    t.diagnostic(label+' mean luma change from settled brain '+delta.toFixed(3));
+    assert.ok(delta<.08,'Entrance changed the finished sculpture');
+  });
+}
+
+test('the first visit yields immediately to a key, a press and the reduced motion preference',async t=>{
+  const p=await tab(t,'/',motion,chrome,pauseEntry);
+  const phase=()=>attr(p,'html','data-assembly');
+  await firstDraw(p);
+  await p.clock.runFor(800);
+  assert.equal(await phase(),'flying');
+  await p.keyboard.press('Tab');
+  assert.equal(await phase(),null);
+  assert.equal(await p.locator(':focus').innerText(),'Skip to content');
+  assert.equal(await p.locator('.introduction').evaluate(el=>getComputedStyle(el).opacity),'1');
+  await p.reload();
+  assert.equal(await phase(),'waiting');
+  const archive=await p.locator('.masthead .primary a').first().boundingBox();
+  await p.mouse.click(archive.x+5,archive.y+15);
+  assert.equal(new URL(p.url()).hash,'','An invisible link captured the skip gesture');
+  assert.equal(await phase(),null);
+  await firstDraw(p);
+  assert.equal(await phase(),null,'Delayed WebGL restarted the interrupted entrance');
+  await p.reload();
+  await firstDraw(p);
+  assert.equal(await phase(),'flying');
+  // Chrome dispatches a real media query change outside the virtual JS clock.
+  // Keep animation time frozen until the browser has applied the preference.
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await visible(p,'[data-renderer=still] picture');
+  assert.equal(await phase(),null);
+  assert.equal(await attr(p,'.opening','data-renderer'),'still');
+  assert.ok(await p.locator('.sculpture picture').isVisible());
+});
+
+test('an active flight survives rotation and yields to touch, scroll or a lost context',async t=>{
+  const p=await tab(t,'/',{...phone,...motion},chrome,pauseEntry);
+  const phase=()=>attr(p,'html','data-assembly');
+  await firstDraw(p);
+  await p.clock.runFor(620);
+  await p.setViewportSize({width:844,height:390});
+  await p.clock.runFor(48);
+  const rotated=await gray(await p.screenshot({timeout:30000}));
+  assert.equal(await phase(),'flying');
+  assert.ok(rotated.filter(x=>x>120).length>300,'Resizing cleared the flight');
+  const box=await p.locator('[data-renderer=three] canvas').boundingBox();
+  assert.equal(Math.round(box.width),844);
+  await p.touchscreen.tap(373,208);
+  assert.equal(await phase(),null);
+  assert.equal(await p.locator('.introduction').evaluate(el=>getComputedStyle(el).opacity),'1');
+  await p.reload();
+  await firstDraw(p);
+  await p.clock.runFor(460);
+  await p.evaluate(()=>window.scrollTo(0,240));
+  await p.locator('html:not([data-assembly])').waitFor({state:'attached'});
+  assert.equal(await p.evaluate(()=>scrollY),240,'The intro captured native scrolling');
+  await p.evaluate(()=>window.scrollTo(0,0));
+  await p.reload();
+  await firstDraw(p);
+  assert.equal(await phase(),'flying');
+  await p.locator('canvas').evaluate(el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+  await visible(p,'[data-renderer=still] picture');
+  assert.equal(await phase(),null);
+  await selected(p,'audiosweep');
+});
+
+test('the resting brain leaves room for all three links at short screen heights',async t=>{
+  const p=await tab(t);
+  for (const [width,height] of [[320,568],[375,630],[667,375],[844,390],[1366,660],[1920,820]]) {
+    await p.setViewportSize({width,height});
+    const bounds=await p.evaluate(()=>{
+      const box=sel=>document.querySelector(sel).getBoundingClientRect();
+      const index=box('.subjects'), sculpture=box('.sculpture');
+      return {bottom:index.bottom,paper:sculpture.bottom,top:index.top,
+        crown:sculpture.top+sculpture.height*.02,header:box('.masthead').bottom};
+    });
+    assert.ok(bounds.bottom<=height,width+'px cuts off the links');
+    assert.ok(bounds.header<=bounds.crown,width+'px clips the crown behind the name');
+    assert.ok(bounds.paper<=bounds.top,width+'px overlaps the subject index');
+  }
+});
+
+test('a slow first draw leaves the moving tip in charge and never starts a late flight', async t=>{
+  const p=await tab(t,'/',motion,chrome,async page=>{
+    await pauseEntry(page);
+    await page.addInitScript(()=>{
+      const gl=WebGL2RenderingContext.prototype;
+      const check=gl.clientWaitSync;
+      window.holdFrame=true;
+      window.pendingDraws=0;
+      gl.clientWaitSync=function(...args) {
+        if (window.holdFrame) {
+          window.pendingDraws++;
+          return this.TIMEOUT_EXPIRED;
+        }
+        return check.apply(this,args);
+      };
+    });
+  });
+  for (let i=0;i<140 && !(await p.evaluate(()=>window.pendingDraws));i++) {
+    await p.clock.runFor(10);
+    await p.waitForTimeout(90);
+  }
+  assert.ok(await p.evaluate(()=>window.pendingDraws>0),'No fence before handoff');
+  assert.equal(await attr(p,'html','data-assembly'),'waiting');
+  await visible(p,'.arrival-tip');
+  assert.equal(await p.locator('.sculpture canvas').isVisible(),false);
+  await p.clock.runFor(3500);
+  assert.equal(await attr(p,'html','data-assembly'),null);
+  await visible(p,'[data-renderer=still] picture');
+  assert.equal(await p.locator('.introduction').evaluate(el=>getComputedStyle(el).opacity),'1');
+  await p.evaluate(()=>{window.holdFrame=false;});
+  await firstDraw(p);
+  assert.equal(await attr(p,'html','data-assembly'),null);
+  assert.equal(await p.locator('.sculpture picture').count(),0);
+});
+
+test('a slow geometry fetch keeps navigation available and yields to the still',async t=>{
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const p=await tab(t,'/',motion,chrome,async page=>{
+    await pauseEntry(page);
+    await page.route('**/relief.bin',async route=>{ await gate; await route.continue(); });
+  });
+  try {
+    await p.clock.runFor(1700);
+    assert.equal(await attr(p,'html','data-assembly'),null);
+    assert.equal(await p.locator('.masthead').evaluate(el=>getComputedStyle(el).opacity),'1');
+    assert.equal(await p.locator('.masthead').evaluate(el=>getComputedStyle(el).pointerEvents),'auto');
+    assert.ok(await p.locator('.sculpture picture').isVisible());
+    assert.equal(await p.locator('.subjects').evaluate(el=>getComputedStyle(el).opacity),'1');
+  } finally {release();}
+  await firstDraw(p);
+  assert.equal(await attr(p,'html','data-assembly'),null,'The fallback must not rewind to loose sheets');
+});
+
+test('paper assembly, stationary hover, parallax, release, scroll, idle, motion preference and context loss', async t => {
+  const p = await tab(t, '/', motion, chrome, async page=>{
+    await watchGL(page);
+    await page.clock.install();
+  });
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  await p.waitForFunction(()=>!document.documentElement.hasAttribute('data-assembly'));
+  assert.ok(await draws(p)>4);
+  await rest(p);
+  const pre = await draws(p);
+  const frame = () => p.screenshot({timeout:20000,clip:{x:465,y:118,width:658,height:427}});
+  // Freeze the moving pose during screenshot readback. With software
+  // rendering the readback itself can outlast the whole hover animation.
+  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()) + 500));
+  const idle = await frame();
+  await p.mouse.move(800,354);
+  await p.clock.runFor(305);
+  const turning = await frame();
+  await p.clock.resume();
+  assert.ok(!turning.equals(idle));
+  await rest(p);
+  const open = await frame();
+  assert.ok(!open.equals(idle) && !open.equals(turning));
+  assert.ok(await draws(p) >= pre+3);
+  await p.mouse.move(1000,420,{steps:6});
+  await rest(p);
+  assert.ok(!(await frame()).equals(open));
+  await p.mouse.move(60,510);
+  await p.waitForTimeout(800);
+  await p.mouse.wheel(0,290);
+  await p.waitForFunction(()=>scrollY>200);
+  await p.evaluate(()=>window.scrollTo(0,innerHeight*2.5));
+  await rest(p);
+  const quiet = await draws(p);
+  await p.waitForTimeout(450);
+  assert.equal(await draws(p),quiet);
+  await p.evaluate(()=>window.scrollTo(0,0));
+  await p.waitForFunction(n=>window.renderCount>n,quiet);
+  await p.locator('[data-id=music] .subject-name').click();
+  await selected(p,'music');
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await visible(p,'[data-renderer=still] picture');
+  assert.equal(await attr(p,'.sculpture img','src'),'/art/music.webp');
+  assert.ok(await p.locator('.sculpture canvas').isHidden());
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  await visible(p,'[data-renderer=three] canvas');
+  await p.locator('canvas').evaluate(el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+  await visible(p,'[data-renderer=still] picture');
+  await p.locator('[data-id=attention] .subject-name').click();
+  assert.equal(await attr(p,'.sculpture img','src'),'/art/attention.webp');
+});
+
+test('phone cut edges request smoothing within the device budget', async t=>{
+  for (const [cores,memory,expected] of [[8,8,true],[8,2,false],[2,8,false]]) {
+    const p=await tab(t,'/?subject=audiosweep',{...phone,...motion},chrome,async page=>{
+      await page.addInitScript(([cores,memory])=>{
+        Object.defineProperty(navigator,'deviceMemory',{value:memory});
+        Object.defineProperty(navigator,'hardwareConcurrency',{value:cores});
+        const original=HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext=function(type,options) {
+          if (type==='webgl2' && this.closest('.sculpture') && options) {
+            window.requestedSmoothing=options.antialias;
+          }
+          return original.call(this,type,options);
+        };
+      },[cores,memory]);
+    });
+    await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+    assert.equal(await p.evaluate(()=>window.requestedSmoothing),expected);
+    await p.close();
+  }
+});
+
+test('no WebGL keeps all three subjects and avoids the 3D chunks', async t => {
+  const browser = await launch('--disable-webgl');
+  try {
+    const p = await tab(t,'/',motion,browser);
+    assert.equal(await p.evaluate(()=>!!document.createElement('canvas').getContext('webgl2')),false);
+    await p.waitForTimeout(500);
+    for (const id of ['music','attention','audiosweep']) {
+      await p.locator('[data-id='+id+'] .subject-name').click();
+      await selected(p,id);
+      await p.locator('.sculpture img').evaluate(img=>img.decode());
+      assert.equal(await attr(p,'.sculpture img','src'),'/art/'+id+'.webp');
+    }
+    assert.deepEqual(await js3d(p),[]);
+  } finally { await browser.close(); }
+});
+
+test('Save-Data skips the renderer', async t => {
+  const p = await tab(t,'/?subject=music',motion,chrome,async p=>{
+    await p.addInitScript(()=>Object.defineProperty(navigator,'connection',{value:{saveData:true}}));
+  });
+  await selected(p,'music');
+  await p.goto(base+'/');
+  await p.waitForTimeout(700);
+  assert.equal(await attr(p,'html','data-assembly'),null);
+  assert.equal(await p.locator('link[rel=preload][href*="/art/"]').count(),0);
+  assert.deepEqual(await js3d(p),[]);
+});
+
+test('a bookmark hovered during loading opens, dismisses and leaves keyboard navigation intact', async t => {
+  let release;
+  const gate=new Promise(resolve=>{ release=resolve; });
+  const p=await tab(t,'/',motion,chrome,async page=>{
+    await watchTurn(page);
+    await page.route('**/relief.bin',async route=>{
+      await gate;
+      await route.continue();
+    });
+  });
+  await p.mouse.move(510,302);
+  await p.waitForTimeout(250);
+  release();
+  await p.locator('[data-renderer=three][data-expanded]').waitFor({timeout:22000});
+  await p.keyboard.press('Escape');
+  assert.equal(await attr(p,'.opening','data-expanded'),null);
+  await p.mouse.move(731,260);
+  await selected(p,'music');
+  await p.mouse.wheel(0,160);
+  await selected(p,'audiosweep');
+  assert.equal(new URL(p.url()).search,'');
+  await p.mouse.move(50,470);
+  await p.evaluate(()=>scrollTo(0,0));
+  await visible(p,'.opening:not([data-departed])');
+  // Delay the destination styles too. The transition opt-in must already
+  // be present when Chrome checks the incoming document.
+  await p.route('**/*.css',async route=>{
+    await new Promise(resolve=>setTimeout(resolve,240));
+    await route.continue();
+  });
+  await p.locator('[data-id=audiosweep] .subject-link').press('Enter');
+  await p.waitForURL('**/archive/honors-thesis/');
+  await checkTurn(p);
+});
+
+test('an unfolding yields to Escape and ordinary reading, including Back and Forward', async t=>{
+  const p=await tab(t,'/?subject=attention',motion);
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  await p.locator('[data-id=attention] .subject-link').press('Enter');
+  await p.waitForURL('**/archive/visual-attention/');
+  await visible(p,'[data-unfolding=paper] .unfolding');
+  await p.keyboard.press('Escape');
+  assert.equal(await p.locator('.unfolding').count(),0);
+  assert.equal(await p.locator('main').evaluate(el=>getComputedStyle(el).opacity),'1');
+  await p.locator('[data-action=align]').click();
+  await visible(p,'.experiment[data-aligned]');
+  await p.goBack();
+  await selected(p,'attention');
+  assert.equal(await attr(p,'.opening','data-turning'),null);
+  await p.goForward();
+  await p.waitForURL('**/archive/visual-attention/');
+  await visible(p,'.experiment');
+  assert.equal(await p.locator('[data-unfolding],.unfolding').count(),0);
+});
+
+// Watch the return shader itself. An ordinary page crossfade would leave
+// the URL and selected subject correct without folding any paper.
+async function watchReturn(page) {
+  await pauseEntry(page);
+  await page.addInitScript(() => {
+    const record = window.returnFrames = [];
+    const gl = WebGL2RenderingContext.prototype;
+    const draw = gl.drawElements;
+    gl.drawElements = function(...args) {
+      if (this.canvas.classList.contains('refolding')) {
+        const program = this.getParameter(this.CURRENT_PROGRAM);
+        const get = name => this.getUniform(program, this.getUniformLocation(program,name));
+        record.push({
+          cut:get('uCut'), roll:get('uUnroll'), white:get('uWhite'),
+          target:[...get('uTarget')], grid:[...get('uFilmGrid')], count:args[1],
+        });
+      }
+      return draw.apply(this,args);
+    };
+  });
+}
+for (const [id,slug,cut,config,route] of [
+  ['audiosweep','honors-thesis',27,motion,'.return'],
+  ['music','brain-dj',57,motion,'.route-line a'],
+  ['attention','visual-attention',86,{...phone,...motion},'back'],
+]) {
+  test('the article print folds into '+id+' on return home',async t=>{
+    const start = route==='back' ? '/?subject='+id : '/archive/'+slug+'/';
+    const p=await tab(t,start,config,chrome,watchReturn);
+    if (route==='back') await p.goto(base+'/archive/'+slug+'/');
+    await p.evaluate(()=>document.fonts.ready);
+    const box=await p.locator('.bookmark-ink').boundingBox();
+    if (route==='back') await p.goBack();
+    else await p.locator(route).evaluate(a=>a.click());
+    await p.waitForURL(url=>url.pathname==='/');
+    await p.locator('[data-refolding=paper] canvas.refolding').waitFor({timeout:24000});
+    await selected(p,id);
+    assert.equal(await attr(p,'html','data-assembly'),null);
+    let elapsed=0;
+    for(const ms of [130,160,310,310,360,430]) {
+      await p.clock.runFor(ms);
+      elapsed+=ms;
+      const sample=await p.screenshot({timeout:20000});
+      // The orange stock must never show through the monochrome cat
+      // contact print, including on software WebGL with interpolated IDs.
+      if (cut===86 && elapsed===290) {
+        const strip=await sharp(sample).extract({
+          left:Math.ceil(box.x)+5, top:Math.ceil(box.y)+8,
+          width:Math.floor(box.width)-10, height:Math.floor(box.height)-16,
+        }).removeAlpha().raw().toBuffer();
+        let orange=0;
+        for(let i=0;i<strip.length;i+=3) if (strip[i]>90 && strip[i]>1.55*strip[i+1]) orange++;
+        assert.ok(orange<strip.length/3000,'Orange gaps in the returning film strip: '+orange);
+      }
+    }
+    const frames=await p.evaluate(()=>window.returnFrames);
+    const first=frames[0],last=frames.at(-1);
+    assert.equal(first.cut,cut);
+    assert.equal(first.roll,1);
+    assert.equal(first.white,1);
+    assert.equal(first.grid[1],cut===86?3:1);
+    assert.ok(first.target.every((v,i)=>Math.abs(v-[box.x,box.y,box.width,box.height][i])<1));
+    assert.ok(frames.some(f=>f.white>0 && f.white<1));
+    assert.ok(frames.some(f=>f.roll>0 && f.roll<1 && f.count>first.count));
+    assert.ok(frames.every((f,i)=>!i || (f.roll<=frames[i-1].roll && f.white<=frames[i-1].white)));
+    assert.ok(frames.every(f=>f.white===0 || f.roll===1));
+    assert.equal(last.roll,0);
+    assert.equal(await p.locator('[data-refolding],canvas.refolding').count(),0);
+    assert.equal(await p.evaluate(()=>scrollY),0);
+  });
+}
+
+test('returning via the name respects input and motion preferences', async t=>{
+  const p=await tab(t,'/archive/visual-attention/',motion,chrome,pauseEntry);
+  await p.locator('.signature a').evaluate(a=>a.click());
+  await p.waitForURL(base+'/');
+  await p.locator('[data-refolding=paper]').waitFor({timeout:24000});
+  await p.keyboard.press('Escape');
+  await selected(p,'audiosweep');
+  assert.equal(await p.locator('[data-refolding],canvas.refolding,[data-assembly]').count(),0);
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await p.goto(base+'/archive/visual-attention/');
+  await p.locator('.return').evaluate(a=>a.click());
+  await p.waitForURL(base+'/?subject=attention');
+  await selected(p,'attention');
+  assert.equal(await p.locator('[data-refolding],canvas.refolding,[data-assembly]').count(),0);
+  assert.deepEqual(await js3d(p),[]);
+});
+
+// Advance the browser clock between actual GPU draws. A framebuffer
+// readback on a busy machine can outlast the phase we want to inspect.
+async function sampleUnfold(p) {
+  await visible(p,'[data-unfolding=paper] .unfolding');
+  for (let i=0;i<43;i++) await p.clock.fastForward(50);
+  await p.clock.resume();
+}
+
+test('stalled frames retain the paper, colour change and full-resolution print', async t=>{
+  const p=await tab(t,'/?subject=attention',motion,chrome,async page=>{
+    await watchTurn(page);
+    await page.clock.install();
+  });
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()) + 500));
+  await p.locator('[data-id=attention] .subject-link').press('Enter');
+  await p.waitForURL('**/archive/visual-attention/');
+  await visible(p,'[data-unfolding=paper] .unfolding');
+  // Each wake is later than the whole fade. Jump straight to that
+  // tick so intermediate paints cannot sneak in between these samples.
+  for (let i=0;i<13;i++) await p.clock.fastForward(680);
+  const report=await p.evaluate(()=>window.paperReport);
+  assert.ok(report.minPixels<report.firstPixels,'Render cost did not adapt to stalled frames');
+  assert.ok(report.stages.includes('done'),'A stalled turn kept the article covered');
+  await p.clock.resume();
+  await checkTurn(p);
+});
+
+test('a slow document swap preserves the print and rejects a mismatched source', async t=>{
+  for (const delayed of [true,false]) {
+    const p=await tab(t,'/?subject=music',motion,chrome,async page=>{
+      await watchTurn(page);
+      if (delayed) await page.clock.install();
+      await page.addInitScript(delayed=>{
+        const save=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(key,value) {
+          if (key==='paper-arrival') {
+            const request=JSON.parse(value);
+            // Change only the measurement's age or source. Both tabs
+            // still use a real cross-document navigation and renderer.
+            if (delayed) request.at-=16000;
+            else request.from='different-entry';
+            value=JSON.stringify(request);
+          }
+          return save.call(this,key,value);
+        };
+      },delayed);
+    });
+    await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+    if (delayed) await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()) + 500));
+    await p.locator('[data-id=music] .subject-link').press('Enter');
+    await p.waitForURL('**/archive/brain-dj/');
+    if (delayed) await sampleUnfold(p);
+    await p.waitForFunction(()=>window.paperReport?.native);
+    await checkTurn(p,delayed);
+    if (!delayed) assert.deepEqual(await js3d(p),[]);
+  }
+});
+
+test('a bookmark works with blocked session storage and no extra renderer', async t=>{
+  const p=await tab(t,'/?subject=music',motion,chrome,async page=>{
+    await page.addInitScript(()=>{
+      const save=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(key,...args) {
+        if (key==='paper-arrival') throw new DOMException('Storage unavailable','SecurityError');
+        return save.call(this,key,...args);
+      };
+    });
+  });
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  await p.locator('[data-id=music] .subject-link').press('Enter');
+  await p.waitForURL('**/archive/brain-dj/');
+  await visible(p,'.project .byline');
+  assert.equal(await p.locator('[data-unfolding],.unfolding').count(),0);
+  assert.deepEqual(await js3d(p),[]);
+});
+
+test('a phone tap turns pages then releases them, and vertical touch still scrolls', async t => {
+  const p = await tab(t,'/',{...phone,...motion},chrome,async page=>{
+    await watchGL(page);
+    await page.clock.install();
+  });
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:20000});
+  await p.waitForFunction(()=>!document.documentElement.hasAttribute('data-assembly'));
+  assert.ok(await draws(p)>3);
+  await rest(p);
+  const clip={x:40,y:265,width:340,height:310};
+  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()) + 500));
+  const still = await p.screenshot({clip});
+  await p.touchscreen.tap(201,380);
+  for (let i=0;i<9;i++) await p.clock.fastForward(50);
+  assert.ok(!(await p.screenshot({clip})).equals(still));
+  await p.clock.resume();
+  await rest(p);
+  assert.ok((await p.screenshot({clip})).equals(still));
+  await swipe(p,[197,568],[196,296]);
+  await p.waitForFunction(()=>scrollY>30);
+});
+
+test('a tap on each illustrated page follows its link with and without WebGL', async t=>{
+  for(const pref of [motion, {reducedMotion:'reduce'}]) {
+    const p=await tab(t,'/',{...phone,...pref},chrome,watchTurn);
+    for (const [id,x,y,entry] of [
+      ['audiosweep',134,418,'honors-thesis'],
+      ['music',201,325,'brain-dj'],
+      ['attention',214,362,'visual-attention'],
+    ]) {
+      if (pref===motion) {
+        await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+        await p.waitForFunction(()=>!document.documentElement.hasAttribute('data-assembly'));
+      }
+      if (id!=='audiosweep') {
+        await p.locator('[data-id='+id+'] .subject-name').tap();
+        await selected(p,id);
+        if (pref===motion) await p.waitForTimeout(1000);
+        else await p.locator('.sculpture img').evaluate(img=>img.decode());
+      }
+      // Verify the colour under the fingertip as well as the event target.
+      const pixels=await sharp(await p.screenshot({clip:{x:x-24,y:y-24,width:48,height:48}}))
+        .removeAlpha().raw().toBuffer();
+      let orange=0;
+      for(let k=0;k<pixels.length;k+=3) {
+        if(pixels[k]>120 && pixels[k]>1.8*pixels[k+1] && pixels[k+2]<65) orange++;
+      }
+      assert.ok(orange>80,id+' page is away from its tap target');
+      await p.touchscreen.tap(x,y);
+      await p.waitForURL('**/archive/'+entry+'/');
+      await checkTurn(p, pref===motion);
+      if(id!=='attention') {
+        await p.goBack();
+        await selected(p,id);
+      }
+    }
+  }
+});
+
+test('the four-frame portrait tablet print settles on the interactive page', async t=>{
+  const p=await tab(t,'/?subject=attention',{...phone,...motion,
+    viewport:{width:820,height:1180},deviceScaleFactor:2},chrome,async page=>{
+      await watchTurn(page);
+      await page.clock.install();
+    });
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()) + 500));
+  await p.locator('[data-id=attention] .subject-link').press('Enter');
+  await p.waitForURL('**/archive/visual-attention/');
+  await visible(p,'[data-unfolding=paper] .unfolding');
+  await p.evaluate(()=>window.dispatchEvent(new Event('resize')));
+  await sampleUnfold(p);
+  await checkTurn(p);
+});
+
+test('actual viewport changes release the moving paper and preserve the page', async t=>{
+  const p=await tab(t,'/?subject=attention',motion);
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  await p.locator('[data-id=attention] .subject-link').press('Enter');
+  await p.waitForURL('**/archive/visual-attention/');
+  await visible(p,'[data-unfolding=paper] .unfolding');
+  await p.setViewportSize({width:980,height:1070});
+  await p.waitForFunction(()=>!document.querySelector('[data-unfolding],.unfolding'),null,{timeout:1250});
+  assert.equal(await p.locator('main').evaluate(el=>getComputedStyle(el).opacity),'1');
+  await p.locator('[data-action=align]').click();
+  await visible(p,'.experiment[data-aligned]');
+});
+
+test('a stalled paper asset releases the article and the temporary canvas', async t=>{
+  const p=await tab(t,'/?subject=attention',motion);
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  await p.route('**/relief.bin',async route=>{
+    await gate;
+    await route.continue();
+  });
+  const requested=p.waitForRequest('**/relief.bin');
+  try {
+    await p.locator('[data-id=attention] .subject-link').press('Enter');
+    await p.waitForURL('**/archive/visual-attention/');
+    await requested;
+    await p.waitForFunction(()=>!document.querySelector('[data-unfolding],.unfolding'),null,{timeout:3500});
+    assert.equal(await p.locator('main').evaluate(el=>getComputedStyle(el).opacity),'1');
+    await p.locator('[data-action=align]').click();
+    await visible(p,'.experiment[data-aligned]');
+  } finally {
+    release();
+  }
+  await p.waitForLoadState('networkidle');
+  assert.equal(await p.locator('[data-unfolding],.unfolding').count(),0);
+});
+
+async function swipe(p, start, end) {
+  const input = await p.context().newCDPSession(p);
+  const dispatch = (type, touchPoints) => input.send('Input.dispatchTouchEvent',{type,touchPoints});
+  await dispatch('touchStart',[{x:start[0],y:start[1]}]);
+  for (let i=1;i<=9;i++) {
+    const phase=.5-.5*Math.cos(Math.PI*i/9);
+    await dispatch('touchMove',[{
+      x:start[0]+(end[0]-start[0])*phase, y:start[1]+(end[1]-start[1])*phase,
+    }]);
+    await p.waitForTimeout(22);
+  }
+  await dispatch('touchEnd',[]);
+  await input.detach();
+}
+
+test('phone navigation, menu dismissal, footnote and chapter links',async t=>{
+  const p=await tab(t,'/',phone);
+  await p.locator('.menu summary').tap();
+  await visible(p,'.menu[open] nav');
+  await p.keyboard.press('Escape');
+  assert.equal(await p.locator('.menu summary').evaluate(el=>el===document.activeElement),true);
+  assert.equal(await p.locator('.menu[open]').count(),0);
+  await p.locator('.note-mark').tap();
+  await visible(p,'.note');
+  await p.locator('.note-mark').tap();
+  assert.equal(await p.locator('.note').isHidden(),true);
+  await p.locator('[data-id=music] .subject-name').tap();
+  await selected(p,'music');
+  await p.locator('[data-id=music] .subject-link').tap();
+  await p.waitForURL('**/archive/brain-dj/');
+  await p.locator('.menu summary').tap();
+  await p.locator('.menu a[href="/#library"]').tap();
+  await p.waitForURL('**/#library');
+  await p.waitForFunction(()=>Math.abs(document.querySelector('#library').getBoundingClientRect().top)<15);
+  assert.equal(await p.locator('.menu[open]').count(),0);
+});
+
+test('library views, back and forward, spine, real cover and linked coursework', async t=>{
+  const p=await tab(t,'/#library');
+  await p.locator('#show-spines').press('Enter');
+  await visible(p,'.spines');
+  const shelf=p.locator('.pull');
+  await shelf.first().press('End');
+  assert.ok(await shelf.last().evaluate(el=>el===document.activeElement));
+  const books=await shelf.evaluateAll(links=>links.map(a=>a.href).sort());
+  await p.locator('[data-view=timeline]').click();
+  const timeline=await p.locator('#books-timeline li').evaluateAll(items=>items.map(li=>({
+    href:li.querySelector('a').href, month:li.querySelector('time').dateTime,
+  })));
+  const dates=timeline.map(event=>event.month);
+  assert.deepEqual(dates,[...dates].sort().reverse());
+  assert.deepEqual([...new Set(timeline.map(event=>event.href))].sort(),books);
+  assert.ok(timeline.some(event=>event.href.endsWith('/when-breath-becomes-air/') && event.month==='2026-12'));
+  await p.locator('[data-view=list]').click();
+  await visible(p,'#books-list');
+  await p.goBack();
+  await visible(p,'#books-timeline');
+  await p.goForward();
+  await visible(p,'#books-list');
+  const list=p.locator('.book-line a');
+  assert.deepEqual(await list.evaluateAll(links=>links.map(a=>a.href).sort()),books);
+  await p.locator('.book-line a[href="/library/when-breath-becomes-air/"]').click();
+  await p.waitForURL('**/library/when-breath-becomes-air/');
+  const cover=await p.locator('.cover img').evaluate(async img=>{
+    await img.decode();
+    return [img.naturalWidth,img.naturalHeight];
+  });
+  assert.deepEqual(cover,[474,700]);
+  await p.locator('a[href="/#course-cogs-107b"]').click();
+  await p.waitForURL('**/#course-cogs-107b');
+  await visible(p,'#course-cogs-107b[open] .course-body');
+  await p.locator('#course-cogs-107b .course-more a').click();
+  await p.waitForURL('**/library/when-breath-becomes-air/');
+  await p.goBack();
+  await visible(p,'#course-cogs-107b[open]');
+});
+
+test('curriculum supports search, filters, clearing, publication status and anchors',async t=>{
+  const p=await tab(t,'/#curriculum');
+  const count=()=>p.locator('.course:visible').count();
+  const toggle=p.locator('.expand-courses');
+  assert.equal(await count(),6);
+  await toggle.click();
+  assert.equal(await count(),await p.locator('.course').count());
+  assert.ok(await count() > 40);
+  await p.locator('select[name=status]').selectOption('Audited');
+  assert.equal(await count(),2);
+  await p.locator('select[name=format]').selectOption('Online');
+  assert.equal(await count(),0);
+  assert.equal(await p.locator('.catalogue-footer [role=status]').innerText(),'No matches');
+  await toggle.click();
+  await p.locator('.find-course input').fill('cs   50');
+  assert.equal(await count(),1);
+  assert.equal(await attr(p,'#course-cs50','data-status'),'Coursework');
+  await p.locator('#course-cs50 summary').press('Space');
+  await visible(p,'#course-cs50[open]');
+  await p.locator('.find-course input').fill('Automation');
+  assert.equal(await count(),1);
+  await p.locator('#course-automation summary').click();
+  assert.equal(await p.locator('#course-automation li').count(),6);
+  await p.locator('.find-course input').fill('nonsense');
+  await p.evaluate(()=>{location.hash='#course-math-109';});
+  await visible(p,'#course-math-109[open]');
+  assert.equal(await p.locator('.find-course input').inputValue(),'');
+  assert.equal(await p.locator('#course-math-109 .course-status').textContent(),'Audited');
+  assert.equal(await p.locator('.course').filter({hasText:/libertarian/i}).count(),0);
+});
+
+test('follow each curated trail to the end and return to the index',async t=>{
+  const p=await tab(t,'/#thoughts');
+  const starters=await p.locator('.thoughts nav > a').evaluateAll(links=>links.map(a=>a.href));
+  assert.equal(starters.length,4);
+  for (const start of starters) {
+    await p.goto(start);
+    const id=new URL(start).searchParams.get('via');
+    const pages=new Set();
+    while(new URL(p.url()).searchParams.has('via')){
+      assert.ok(!pages.has(p.url()) && pages.size<8);
+      pages.add(p.url());
+      const nav=p.locator('.trail-nav:visible');
+      assert.equal(await nav.getAttribute('data-trail'),id);
+      const next=nav.locator('div a').last();
+      const target=await next.evaluate(a=>a.href);
+      await next.click();
+      await p.waitForURL(target);
+    }
+    assert.equal(new URL(p.url()).hash,'#thoughts');
+    assert.equal(pages.size,id==='echolocation'?3:2);
+  }
+});
+
+test('a compact trail shows the position and can go back one entry', async t=>{
+  const p=await tab(t,'/archive/sona/?via=echolocation',{...phone,viewport:{width:320,height:640}});
+  const nav=p.locator('.trail-nav:visible');
+  assert.match(await nav.innerText(),/2 \/ 3/);
+  assert.ok((await nav.boundingBox()).y < 100);
+  for (const el of await nav.locator('div a').all()) {
+    const {width,height}=await el.boundingBox();
+    assert.ok(width>=44 && height>=44);
+  }
+  await nav.locator('[rel=prev]').tap();
+  await p.waitForURL('**/archive/cogs-101a/?via=echolocation');
+  await p.locator('.related a').tap();
+  await p.waitForURL('**/archive/sona/?via=echolocation');
+  await nav.locator('.exit-path').tap();
+  await p.waitForURL('**/#thoughts');
+});
+
+test('cat frames align by keyboard or mouse, announce bounds and reset', async t=>{
+  const p=await tab(t,'/archive/visual-attention/');
+  const lower=p.locator('.lower');
+  const value=()=>lower.getAttribute('aria-valuenow');
+  assert.equal(await value(),'-2');
+  await lower.press('Home');
+  assert.equal(await value(),'-4');
+  assert.equal(await attr(p,'[data-action=left]','aria-disabled'),'true');
+  await lower.press('End');
+  assert.equal(await value(),'4');
+  await lower.press('ArrowLeft');
+  assert.equal(await value(),'3');
+  await p.locator('[data-action=align]').click();
+  assert.equal(await value(),'0');
+  await p.locator('[data-action=reset]').click();
+  const {x,y,width,height}=await lower.boundingBox();
+  await p.mouse.move(x+width*.28,y+height*.5);
+  await p.mouse.down();
+  await p.mouse.move(x+width*.53,y+height*.5,{steps:6});
+  await p.mouse.up();
+  assert.equal(await value(),'0');
+  await visible(p,'.experiment[data-aligned]');
+});
+
+test('horizontal touch can move the lower film strip',async t=>{
+  const p=await tab(t,'/archive/visual-attention/',phone);
+  const lower=p.locator('.lower');
+  await lower.scrollIntoViewIfNeeded();
+  const {x,y,width,height}=await lower.boundingBox();
+  await swipe(p,[x+width*.14,y+height/2],[x+width*.81,y+height/2]);
+  assert.equal(await lower.getAttribute('aria-valuenow'),'0');
+  // Give Chrome time to finish the drag before starting a distinct tap.
+  await p.waitForTimeout(400);
+  await p.locator('[data-action=reset]').tap();
+  assert.equal(await lower.getAttribute('aria-valuenow'),'-2');
+  await p.locator('[data-action=right]').tap();
+  assert.equal(await lower.getAttribute('aria-valuenow'),'-1');
+});
+
+test('sound only starts on request, stops, completes and respects reduced motion',async t=>{
+  const p=await tab(t,'/archive/sona/',motion);
+  const play=p.locator('.pulse button');
+  const status=p.locator('.pulse [role=status]');
+  const state=()=>attr(p,'.pulse .wave','visibility');
+  assert.equal(await play.textContent(),'Play with sound');
+  assert.equal(await state(),'hidden');
+  await play.click();
+  await p.waitForFunction(()=>document.querySelector('.pulse .wave').getAttribute('visibility')==='visible');
+  assert.match(await status.textContent(),/Playing/);
+  await play.click();
+  assert.equal(await status.textContent(),'Stopped');
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await play.press('Enter');
+  await p.waitForTimeout(420);
+  assert.equal(await state(),'hidden');
+  await p.waitForFunction(()=>document.querySelector('.pulse [role=status]').textContent.includes('Finished'));
+  assert.equal(await play.textContent(),'Play with sound');
+});
+
+test('contact includes the PDF, responsive cat, email fallback, colophon and return',async t=>{
+  const p=await tab(t,'/#contact',phone);
+  const email=await attr(p,'.email','href');
+  assert.match(email,/^mailto:/);
+  // Never write to the real system clipboard in a test.
+  await p.evaluate(()=>{ Object.defineProperty(navigator.clipboard,'writeText',{value:async()=>{throw Error('Denied');}}); });
+  await p.locator('.copy').click();
+  assert.equal(await p.locator('.copy').textContent(),email.slice(7));
+  await p.locator('.cat').tap();
+  assert.equal(await p.locator('.landing').textContent(),'Nailed it.');
+  await p.locator('.cat').tap();
+  assert.equal(await p.locator('.landing').textContent(),'');
+  await p.locator('.colophon summary').tap();
+  await visible(p,'.colophon[open] p');
+  const file=await p.request.get(base+await attr(p,'.contact-line a[href$=pdf]','href'));
+  assert.equal((await file.body()).subarray(0,4).toString(),'%PDF');
+  await p.locator('.closing a[href="#top"]').tap();
+  await p.waitForFunction(()=>scrollY===0);
+});
+
+test('no script still exposes the work, book, courses, topics, menu and links',async t=>{
+  const p=await tab(t,'/',{ ...phone,javaScriptEnabled:false });
+  assert.ok(await p.locator('.sculpture canvas').isHidden());
+  assert.ok(await p.locator('.book-views').isHidden());
+  assert.ok(await p.locator('.course:visible').count()>40);
+  await p.locator('.menu summary').click();
+  await visible(p,'.menu[open] nav');
+  await p.locator('.menu summary').click();
+  await p.locator('.subject[data-id=attention] .subject-name').click();
+  await p.waitForURL('**/archive/visual-attention/');
+  await visible(p,'.related a');
+  assert.ok(await p.locator('.sync-controls').isHidden());
+  await p.goBack();
+  await p.locator('#course-cogs-107b summary').click();
+  await p.locator('#course-cogs-107b .course-more a').click();
+  await p.waitForURL('**/library/when-breath-becomes-air/');
+  await visible(p,'.cover img');
+});

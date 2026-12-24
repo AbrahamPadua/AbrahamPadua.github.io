@@ -59,16 +59,12 @@ async function rest(p) {
   assert.fail('the sculpture kept drawing when idle');
 }
 
-test('keyboard, footnote, saved subject, chapter link and browser history', async t => {
+test('keyboard, saved subject, chapter link and browser history', async t => {
   const p = await tab(t);
   await p.keyboard.press('Tab');
   assert.equal(await p.locator(':focus').innerText(),'Skip to content');
   await p.keyboard.press('Enter');
   assert.equal(await attr(p,':focus','id'),'main');
-  await p.locator('.note-mark').press('Enter');
-  assert.equal(await attr(p,'.note-mark','aria-expanded'),'false');
-  await p.keyboard.press('Space');
-  await visible(p,'.note');
   await p.locator('[data-id=audiosweep] .subject-name').press('ArrowRight');
   await selected(p,'music');
   assert.equal(new URL(p.url()).searchParams.get('subject'),'music');
@@ -196,8 +192,8 @@ function difference(a,b) {
   return total/a.length;
 }
 for (const [label,config,clip] of [
-  ['desktop',motion,{x:360,y:108,width:929,height:642}],
-  ['phone',{...phone,...motion},{x:0,y:228,width:390,height:460}],
+  ['desktop',motion,{x:307,y:234,width:899,height:621}],
+  ['phone',{...phone,...motion},{x:0,y:211,width:390,height:396}],
 ]) {
   test('individual sheets join the original homepage on '+label,async t=>{
     const p=await tab(t,'/',config,chrome,async page=>{
@@ -206,7 +202,8 @@ for (const [label,config,clip] of [
     });
     const phase=()=>attr(p,'html','data-assembly');
     const frame=()=>p.screenshot({timeout:30000});
-    const brain=()=>p.screenshot({clip,timeout:30000});
+    // The name and the links share the frame with the paper.
+    const brain=()=>p.screenshot({clip,timeout:30000,style:'.display-name,.introduction,.subjects{visibility:hidden}'});
     assert.equal(await phase(),'waiting');
     // CSS runs on the compositor, outside Playwright's JS clock. Seek it
     // explicitly and let WebGL take over at the measured in-flight pose.
@@ -339,19 +336,59 @@ test('an active flight survives rotation and yields to touch, scroll or a lost c
   await selected(p,'audiosweep');
 });
 
-test('the resting brain leaves room for all three links at short screen heights',async t=>{
+test('the hero has one heading, a full-width name and paper that covers none of the type',async t=>{
   const p=await tab(t);
-  for (const [width,height] of [[320,568],[375,630],[667,375],[844,390],[1366,660],[1920,820]]) {
+  assert.deepEqual(await p.locator('h1').allTextContents(),['Abraham Padua']);
+  assert.equal(await p.locator('h1 a').count(),0,'A hidden heading must not hold a keyboard stop');
+  assert.equal(await attr(p,'.display-name','aria-hidden'),'true');
+  assert.equal(await p.getByText('I really love the brain').count(),0);
+  assert.equal(await p.locator('.opening').getByText('UC San Diego').count(),0);
+  assert.ok(await p.evaluate(()=>document.fonts.check('700 20px "Instrument Sans Variable"')));
+  for (const [width,height] of [[320,256],[320,568],[360,640],[375,630],[390,844],[540,810],[667,375],[740,740],
+    [768,1024],[820,700],[812,375],[844,390],[1024,500],[1280,1024],[1366,640],[1440,900],[1920,820],[1920,1080],[2560,1080]]) {
     await p.setViewportSize({width,height});
-    const bounds=await p.evaluate(()=>{
-      const box=sel=>document.querySelector(sel).getBoundingClientRect();
-      const index=box('.subjects'), sculpture=box('.sculpture');
-      return {bottom:index.bottom,paper:sculpture.bottom,top:index.top,
-        crown:sculpture.top+sculpture.height*.02,header:box('.masthead').bottom};
-    });
-    assert.ok(bounds.bottom<=height,width+'px cuts off the links');
-    assert.ok(bounds.header<=bounds.crown,width+'px clips the crown behind the name');
-    assert.ok(bounds.paper<=bounds.top,width+'px overlaps the subject index');
+    for (const id of ['music','attention','audiosweep']) {
+      await p.locator('[data-id='+id+'] .subject-name').click();
+      await selected(p,id);
+      const seen=await p.evaluate(async()=>{
+        const img=document.querySelector('.sculpture img');
+        await img.decode();
+        const {naturalWidth:w,naturalHeight:h}=img;
+        const context=Object.assign(document.createElement('canvas'),{width:w,height:h}).getContext('2d');
+        context.drawImage(img,0,0);
+        const {data}=context.getImageData(0,0,w,h);
+        const box=img.getBoundingClientRect();
+        // Anything lighter than the black ground of the still is paper.
+        const paper=(left,top,right,bottom)=>{
+          const column=x=>Math.max(0,Math.min(w,Math.round((x-box.left)*w/box.width)));
+          const row=y=>Math.max(0,Math.min(h,Math.round((y-box.top)*h/box.height)));
+          let n=0;
+          for (let y=row(top);y<row(bottom);y++) for (let x=column(left);x<column(right);x++) n+=data[4*(y*w+x)]>40;
+          return n;
+        };
+        const type=[...document.querySelectorAll('.introduction,.subject-name,.subject-link:not([hidden])')];
+        const name=[...document.querySelectorAll('.display-name svg')].map(el=>el.getBoundingClientRect());
+        const last=Math.max(...type.map(el=>el.getBoundingClientRect().bottom))+scrollY;
+        return {
+          covered:type.filter(el=>{
+            const {left,top,right,bottom}=el.getBoundingClientRect();
+            return paper(left,top,right,bottom);
+          }).map(el=>el.textContent),
+          crossed:name.some(({left,top,right,bottom})=>paper(left,top,right,bottom)),
+          wide:(name.at(-1).right-name[0].left)/innerWidth, tall:name[0].height/innerWidth,
+          brain:paper(box.left,box.top,box.right,box.bottom)/(w*h),
+          overflow:document.documentElement.scrollWidth-innerWidth,
+          last, hero:document.querySelector('.opening').getBoundingClientRect().bottom+scrollY,
+        };
+      });
+      const where=width+' x '+height+' '+id+' ';
+      t.diagnostic(where+JSON.stringify(seen));
+      assert.ok(seen.brain>.3,where+'the still was not sampled');
+      assert.deepEqual(seen.covered,[],where+'paper covers the type');
+      assert.equal(seen.crossed,false,where+'paper crosses the white letters');
+      assert.equal(seen.overflow,0,where+'scrolls sideways');
+      assert.ok(seen.last<=seen.hero && (height<570 || seen.last<=height),where+'cuts off the links');
+    }
   }
 });
 
@@ -419,12 +456,12 @@ test('paper assembly, stationary hover, parallax, release, scroll, idle, motion 
   assert.ok(await draws(p)>4);
   await rest(p);
   const pre = await draws(p);
-  const frame = () => p.screenshot({timeout:20000,clip:{x:465,y:118,width:658,height:427}});
+  const frame = () => p.screenshot({timeout:20000,clip:{x:408,y:243,width:637,height:414}});
   // Freeze the moving pose during screenshot readback. With software
   // rendering the readback itself can outlast the whole hover animation.
   await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()) + 500));
   const idle = await frame();
-  await p.mouse.move(800,354);
+  await p.mouse.move(733,472);
   await p.clock.runFor(305);
   const turning = await frame();
   await p.clock.resume();
@@ -433,7 +470,7 @@ test('paper assembly, stationary hover, parallax, release, scroll, idle, motion 
   const open = await frame();
   assert.ok(!open.equals(idle) && !open.equals(turning));
   assert.ok(await draws(p) >= pre+3);
-  await p.mouse.move(1000,420,{steps:6});
+  await p.mouse.move(926,536,{steps:6});
   await rest(p);
   assert.ok(!(await frame()).equals(open));
   await p.mouse.move(60,510);
@@ -559,13 +596,13 @@ test('a bookmark hovered during loading opens, dismisses and leaves keyboard nav
       await route.continue();
     });
   });
-  await p.mouse.move(510,302);
+  await p.mouse.move(452,421);
   await p.waitForTimeout(250);
   release();
   await p.locator('[data-renderer=three][data-expanded]').waitFor({timeout:22000});
   await p.keyboard.press('Escape');
   assert.equal(await attr(p,'.opening','data-expanded'),null);
-  await p.mouse.move(731,260);
+  await p.mouse.move(666,381);
   await selected(p,'music');
   await p.mouse.wheel(0,160);
   await selected(p,'audiosweep');
@@ -779,10 +816,10 @@ test('a phone tap turns pages then releases them, and vertical touch still scrol
   await p.waitForFunction(()=>!document.documentElement.hasAttribute('data-assembly'));
   assert.ok(await draws(p)>3);
   await rest(p);
-  const clip={x:40,y:265,width:340,height:310};
+  const clip={x:36,y:242,width:340,height:267};
   await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()) + 500));
   const still = await p.screenshot({clip});
-  await p.touchscreen.tap(201,380);
+  await p.touchscreen.tap(174,341);
   for (let i=0;i<9;i++) await p.clock.fastForward(50);
   assert.ok(!(await p.screenshot({clip})).equals(still));
   await p.clock.resume();
@@ -796,9 +833,9 @@ test('a tap on each illustrated page follows its link with and without WebGL', a
   for(const pref of [motion, {reducedMotion:'reduce'}]) {
     const p=await tab(t,'/',{...phone,...pref},chrome,watchTurn);
     for (const [id,x,y,entry] of [
-      ['audiosweep',134,418,'honors-thesis'],
-      ['music',201,325,'brain-dj'],
-      ['attention',214,362,'visual-attention'],
+      ['audiosweep',117,374,'honors-thesis'],
+      ['music',201,294,'brain-dj'],
+      ['attention',212,326,'visual-attention'],
     ]) {
       if (pref===motion) {
         await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
@@ -898,17 +935,13 @@ async function swipe(p, start, end) {
   await input.detach();
 }
 
-test('phone navigation, menu dismissal, footnote and chapter links',async t=>{
+test('phone navigation, menu dismissal and chapter links',async t=>{
   const p=await tab(t,'/',phone);
   await p.locator('.menu summary').tap();
   await visible(p,'.menu[open] nav');
   await p.keyboard.press('Escape');
   assert.equal(await p.locator('.menu summary').evaluate(el=>el===document.activeElement),true);
   assert.equal(await p.locator('.menu[open]').count(),0);
-  await p.locator('.note-mark').tap();
-  await visible(p,'.note');
-  await p.locator('.note-mark').tap();
-  assert.equal(await p.locator('.note').isHidden(),true);
   await p.locator('[data-id=music] .subject-name').tap();
   await selected(p,'music');
   await p.locator('[data-id=music] .subject-link').tap();

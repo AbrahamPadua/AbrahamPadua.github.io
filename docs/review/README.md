@@ -22,8 +22,8 @@ The [capture script](../../tests/record.mjs) runs the production build in instal
 
 | Screen | Approved study | Chrome |
 | --- | --- | --- |
-| Opening | [Design E](../../discovery/concepts/name-only/E-Paper-brain-footnote.png) | [1586 × 992](home-desktop.png) |
-| Opening on a phone | [Close crop](../../discovery/concepts/name-only/E-Paper-brain-mobile.png) | [390 × 844](home-phone.png) |
+| Opening | [Design E](../../discovery/concepts/name-only/E-Paper-brain-footnote.png), before the name filled the width | [1586 × 992](home-desktop.png) |
+| Opening on a phone | [Close crop](../../discovery/concepts/name-only/E-Paper-brain-mobile.png), before the name filled the width | [390 × 844](home-phone.png) |
 | Open bookmark | [Contact strip](../../discovery/concepts/name-only/E-Paper-brain-open.png) | [Three poses](attention-bookmark.png) |
 | Visual attention | [Two strips](../../discovery/concepts/name-only/E-Paper-brain-visual-attention.png) | [1586 × 992](attention-desktop.png) |
 | Visual attention on a phone | [Mobile study](../../discovery/concepts/name-only/E-Paper-brain-visual-attention-mobile.png) | [390 × 844](attention-phone.png) |

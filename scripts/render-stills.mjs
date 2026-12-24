@@ -15,7 +15,7 @@ try {
   const crop = `
     :root { --header: 100px; }
     .sculpture { width:1586px; height:992px; top:0; left:0; transform:none; }
-    .subjects,.introduction { visibility:hidden; }
+    .display-name,.subjects,.introduction { visibility:hidden; }
   `;
   const sculpture = page.locator('.sculpture canvas');
   const renders = new Map();

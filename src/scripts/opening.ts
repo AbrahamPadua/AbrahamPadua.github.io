@@ -8,9 +8,6 @@ export function setupOpening(opening: HTMLElement) {
   const arriving = () => !!entry && !entry.signal.aborted;
   const names = [...opening.querySelectorAll<HTMLAnchorElement>('.subject-name')];
   const links = [...opening.querySelectorAll<HTMLAnchorElement>('.subject-link')];
-  const footnote = opening.querySelector<HTMLButtonElement>('.note-mark')!;
-  const note = opening.querySelector<HTMLElement>('.note')!;
-  const compact = matchMedia('(max-width:760px)');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const area = opening.querySelector<HTMLElement>('.sculpture')!;
   const print = area.querySelector('template')!;
@@ -150,15 +147,6 @@ export function setupOpening(opening: HTMLElement) {
   window.addEventListener('pagehide', (e) => {
     if (!e.persisted) sculpture?.destroy();
   });
-
-  function showNote(visible: boolean) {
-    note.hidden = !visible;
-    footnote.setAttribute('aria-expanded', String(visible));
-  }
-  footnote.hidden = false;
-  showNote(!compact.matches);
-  compact.addEventListener('change', () => showNote(!compact.matches));
-  footnote.addEventListener('click', () => showNote(note.hidden));
 
   function choose(index: number, intent: 'select' | 'preview' | 'activate' | 'restore' = 'select') {
     clearTimeout(hoverTimer);

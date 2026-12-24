@@ -9,6 +9,7 @@
   --serif: 'Newsreader Variable', Georgia, serif;
   --sans: 'Geist Variable', Arial, sans-serif;
   --mono: 'IBM Plex Mono', monospace;
+  --display: 'Instrument Sans Variable', Arial, sans-serif;
   --ease: cubic-bezier(.23,1,.32,1);
   --edge: clamp(24px, 2.75vw, 84px);
   --header: clamp(76px, 6.25vw, 136px);
@@ -53,11 +54,12 @@ img, canvas { display: block; max-width: 100%; }
 .underline:hover { text-decoration-color: var(--fire); }
 .masthead {
   height: var(--header); display: flex; justify-content: space-between; align-items: center;
-  position: relative; z-index: 5; padding: 0 var(--edge) .3vw; background: #000; color: var(--paper);
+  position: relative; z-index: 5; padding: 0 var(--edge) .3vw; background: #000; color: var(--paper); font-family: var(--display);
 }
-.signature { font: 620 clamp(30px, 2.9vw, 60px)/1.1 var(--sans); letter-spacing: .018em; }
+.masthead p { font-size: var(--hero-size); }
+.signature { font: 620 clamp(30px, 2.9vw, 60px)/1.1 var(--display); letter-spacing: .018em; }
 .signature a, .primary a, .menu summary { display: flex; align-items: center; min-height: 44px; }
-.primary { display: flex; gap: 2.68vw; font-size: var(--hero-size); letter-spacing: .042em; margin-right: -.24em; }
+.primary { display: flex; gap: 2.68vw; font-size: var(--hero-size); letter-spacing: .01em; }
 .primary a:hover, .menu a:hover { text-decoration: underline var(--fire); text-underline-offset: .24em; }
 .menu { display: none; }
 .menu summary { font-size: clamp(16px, 4vw, 21px); justify-content: flex-end; min-width: 56px; }
@@ -68,11 +70,12 @@ img, canvas { display: block; max-width: 100%; }
   border-bottom: 1px solid #666;
 }
 .menu a {
-  display: flex; align-items: center; min-height: 48px; font: 390 clamp(23px, 3.9svh, 40px)/1 var(--serif);
-  padding: 12px 0 6px; border-top: 1px solid #383733;
+  display: flex; align-items: center; min-height: 48px; font: 400 clamp(23px, 3.9svh, 40px)/1 var(--display);
+  padding: 9px 0; border-top: 1px solid #383733;
 }
 @media (max-width: 760px) {
   :root { --edge: 5.15vw; --header: clamp(56px, 14vw, 80px); --body: clamp(17px, 4vw, 22px); }
+  .masthead p { font-size: clamp(15px, 3.9vw, 20px); }
   .signature { font-size: clamp(21px, 6.5vw, 34px); letter-spacing: .008em; }
   .primary { display: none; }
   .menu { display: block; }

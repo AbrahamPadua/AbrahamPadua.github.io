@@ -2,12 +2,13 @@
 import { person } from '../content/profile';
 interface Props { home: boolean }
 const { home } = Astro.props;
-const Name = home ? 'h1' : 'div';
 const main = [['Archive', 'archive'], ['Research','research'], ['Contact','contact']];
 const all = [['Home','top'], ['Archive','archive'], ['Currently','currently'], ['Library','library'], ['Curriculum','curriculum'], ['Selected works','work'], ['Research','research'], ['Toolbox','toolbox'], ['Contact','contact']];
 ---
 <header class="masthead" id="top">
-  <Name class="signature"><a href="/">{person.name}</a></Name>
+  {home
+    ? <p>{person.role}</p>
+    : <div class="signature"><a href="/">{person.name}</a></div>}
   <nav class="primary" aria-label="Main">
     {main.map(([label,id]) => <a href={`/#${id}`}>{label}</a>)}
   </nav>

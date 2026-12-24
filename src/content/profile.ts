@@ -3,7 +3,6 @@ export const person = {
   role: 'Undergraduate researcher',
   school: 'UC San Diego',
   interests: 'The brain, perception and consciousness.',
-  footnote: 'I really love the brain.',
   email: 'abpadua@ucsd.edu',
   github: 'https://github.com/AbrahamPadua',
   linkedin: 'https://www.linkedin.com/in/abraham-padua/',

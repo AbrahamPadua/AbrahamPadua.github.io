@@ -4,13 +4,21 @@ Paper Brain is the selected direction. The name stands alone. “See also” bel
 
 ## Visual contract
 
-[Desktop](discovery/concepts/name-only/E-Paper-brain-footnote.png) · [Phone](discovery/concepts/name-only/E-Paper-brain-mobile.png) · [Open](discovery/concepts/name-only/E-Paper-brain-open.png) · [Reading](discovery/concepts/name-only/E-Paper-brain-interior.png) · [Illustration](discovery/concepts/name-only/E-Paper-brain-visual-attention.png) · [Phone detail](discovery/concepts/name-only/E-Paper-brain-visual-attention-mobile.png)
+[Desktop](docs/review/home-desktop.png) · [Phone](docs/review/home-phone.png) · [Open](discovery/concepts/name-only/E-Paper-brain-open.png) · [Reading](discovery/concepts/name-only/E-Paper-brain-interior.png) · [Illustration](discovery/concepts/name-only/E-Paper-brain-visual-attention.png) · [Phone detail](discovery/concepts/name-only/E-Paper-brain-visual-attention-mobile.png)
 
-The sculpture acts as a book. The marker can move to any chapter and has no anatomical significance. On a 1586 × 992 screen the outer margin is 43 px, the name has a 32 px cap height and the three quiet links sit at the right. Leave the left fifth clear for Abraham’s role and interests. The paper occupies roughly two thirds of the width, centered a little right of the midpoint. The subjects sit along the lower edge. At phone widths the light grazes a close crop, with the name and Menu on one line above the bio and large touch targets below the image.
+The sculpture acts as a book. The marker can move to any chapter and has no anatomical significance.
+
+On the homepage the name fills the width between the margins, in white capitals on pure black. A second drawing of it in decorative letters lies behind as its shadow, 20% of the cap height to the right and 64% down. The shadow is one flat tone, #3B362F, with no light, gradient or blur. The crown of the brain stands just below the white letters and in front of their shadow. Whichever bookmark is open, no paper covers the white letters, the introduction or the links.
+
+On a 1586 × 992 screen the outer margin is 44 px, the capitals are 133 px high and the paper takes about 62% of the width, centered. Abraham’s role sits at the left of the masthead and three quiet links at the right. The interests are at the bottom left. The three subjects share a row at the bottom right, with a link to the entry below the current one. On an upright phone the name takes two lines, Menu replaces the three links and the interests move above the subjects. The brain comes closer there and runs off the right edge. Interior pages keep the name in the masthead.
+
+## Lettering
+
+The shadow letters are redrawn after [Baybayin New](https://www.behance.net/gallery/64858381/Baybayin-New-Decorative-Display-Typeface) by Team Manila Graphic Design Studio (2018). They spell the name in the Latin alphabet. Keep Latin display lettering distinct from text written in the Baybayin script, and never describe one as the other. Actual Baybayin, such as the word on the sheet in the archive, is set in Noto Sans Tagalog and marked with its language. The shadow is decoration, so screen readers get the name once, from the page heading.
 
 ## Type and color
 
-Set the name in Geist semibold, navigation and body in Geist regular. Use Newsreader for the interests, subject names, reading titles and a short italic aside. Reserve IBM Plex Mono for dates and course identifiers. Reading measure is 55–70 characters. Keep a 4 px spacing unit, 16–24 px gaps within a passage, 40–64 px between passages and more room at a change of subject.
+Set the masthead and everything in the hero in Instrument Sans. The large name is bold at 93% width. Body text is Geist regular. Use Newsreader for section headings, reading titles and entry names. Reserve IBM Plex Mono for dates and course identifiers. Reading measure is 55–70 characters. Keep a 4 px spacing unit, 16–24 px gaps within a passage, 40–64 px between passages and more room at a change of subject.
 
 Black #000000 holds the sculpture. Warm paper #F5F4F0 and ink #111111 carry the archive. The bookmark, underlines and active controls on black use #FF4D00. For small orange text on paper use #B63800. An underline, shape or word also communicates the selection.
 
@@ -24,7 +32,7 @@ Use the earlier study to judge the light. Aim for warm, uncoated stock. Give the
 
 Start a fresh visit on black. Let the tip of the orange bookmark cross the top edge immediately. Two banks of sheets enter from opposite sides in pairs, followed by the taller arcs from above. Give each cut edge a separate path and let the free end bow behind it. Bring the stem in from the left and the lower fan from the right. No sheet comes from below. Keep the ivory highlights, warm shadows and orange ink of the bound sculpture.
 
-The first leaf moves while the 3D renderer starts. Continue from the visible tip and take 3.32 seconds to settle the full sculpture. Start the name at 2.46 seconds, followed by the introduction and subject links at 120 ms intervals. Frame the phone entrance vertically and land in the closer crop.
+The first leaf moves while the 3D renderer starts. Continue from the visible tip and take 3.32 seconds to settle the full sculpture. Start the name and masthead at 2.46 seconds, followed by the introduction and subject links at 120 ms intervals. Frame the phone entrance vertically and land in the closer crop.
 
 Let a key, press, touch or scroll finish the entrance immediately. Skip it on Back, on a direct link to a subject or section, and for reduced motion or data saving. Keep the ordinary links and complete still available without WebGL.
 

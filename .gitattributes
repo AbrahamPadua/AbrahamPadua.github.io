@@ -6,3 +6,5 @@
 *.pdf binary
 *.mp4 binary
 *.jpg binary
+*.blend binary
+*.glb binary

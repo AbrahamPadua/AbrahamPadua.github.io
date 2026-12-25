@@ -1749,3 +1749,53 @@ test('anchors, a restored scroll and still editions show the sheet at rest', asy
     assert.equal(await still.locator('.falling-leaf').count(),0);
   }
 });
+
+test('a hero that goes still further down the page never moves what is being read', async t => {
+  // Do without scroll anchoring, which hides the jump in Chrome.
+  const loose = page => page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
+    document.documentElement.style.overflowAnchor = 'none';
+  }));
+  const place = p => p.locator('#currently').evaluate(el => Math.round(el.getBoundingClientRect().top + scrollY));
+  const up = async (p, distance) => {
+    await p.mouse.move(720, 450);
+    await p.mouse.wheel(0, -distance);
+  };
+  for (const where of ['falling','landed']) {
+    const p = await tab(t, '/?subject=audiosweep', motion, chrome, loose);
+    await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+    await p.locator('.turn[data-leaf=waiting]').waitFor({state:'attached'});
+    await p.evaluate(where => scrollTo(0, where === 'falling' ? innerHeight * .62
+      : document.querySelector('#currently').offsetTop), where);
+    await p.locator('.turn[data-leaf='+where+']').waitFor({state:'attached'});
+    const before = await place(p);
+    await p.locator('.sculpture canvas').evaluate(el => el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+    await p.locator('[data-renderer=still] picture').waitFor({state:'attached'});
+    assert.equal(await place(p), before, where);
+    assert.equal(await p.locator('.falling-leaf,.leaf-shade,[data-cascade],[data-leaf]').count(),0);
+    assert.equal(await p.locator('.leaf').evaluate(el => getComputedStyle(el).opacity),'1');
+    await p.close();
+  }
+  // Motion allowed again: the sculpture returns without its extra scroll.
+  const p = await tab(t, '/#currently', motion, chrome, loose);
+  await p.waitForFunction(() => scrollY);
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await p.locator('.turn[data-still]').waitFor({state:'attached'});
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  const before = await place(p);
+  await up(p, 2000);
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  assert.equal(await place(p), before);
+  await p.close();
+  const browser = await launch('--disable-webgl');
+  try {
+    const still = await tab(t, '/#archive', motion, browser, loose);
+    await still.waitForFunction(() => scrollY);
+    const before = await place(still);
+    await up(still, 450);
+    await still.locator('[data-renderer=still] picture').waitFor({state:'attached'});
+    assert.equal(await place(still), before);
+    // From the top the page is short, as nothing further down has been read.
+    const top = await tab(t, '/', motion, browser);
+    await top.locator('.turn[data-still]').waitFor({state:'attached'});
+  } finally { await browser.close(); }
+});

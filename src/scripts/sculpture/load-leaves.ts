@@ -4,7 +4,7 @@ import type { LeafCuts } from './sections';
 // The site cuts the paper in a worker, so the page keeps moving meanwhile.
 // Nothing here needs Three.js, so it can start before that arrives.
 export function loadLeaves(compact: boolean) {
-  const relief = loadRelief();
+  const relief = loadRelief(compact);
   return { relief, cuts: cut(relief, compact) };
 }
 export type Leaves = ReturnType<typeof loadLeaves>;

@@ -1,38 +1,45 @@
-// The outlines of the paper brain travel as differences between neighbouring
-// points, low bytes before high ones, inside gzip. That is half the size and
-// loses nothing, and it does not depend on how the host compresses a .bin.
-// Each part of the table repeats after a fixed number of columns.
-function parts([, rows, stems, fans]: Int16Array, length: number) {
-  const sheets = 126 + stems + fans;
-  const near = 4 + 8 * (rows + 1) * (sheets + 3);
-  // Seven numbers at 2 × 25 stations and at each row of the far side.
-  const far = near + 7 * (50 + rows + 1) * sheets;
-  return [[4, near, 8], [near, far, 7], [far, length, 1]];
-}
-const through = (data: BufferSource, stream: CompressionStream | DecompressionStream) =>
-  new Response(new Blob([data]).stream().pipeThrough(stream)).arrayBuffer();
+// The outlines of the paper brain travel as the difference between each number
+// and a guess made from its neighbours: the point before it, the same point on
+// the sheet before, and the point before that one. The differences are small,
+// so gzip packs them to less than half. It loses nothing, the browser unpacks
+// it by itself, and it does not depend on how the host compresses a .bin.
+// scripts/relief.mjs packs them.
+//
+// Each part of the table is a grid. A point is a fixed number of columns, and
+// a sheet a fixed number of values.
+export const magic = 0x36505250;
 
-export function packRelief(table: ArrayBuffer) {
-  const values = new Int16Array(table), n = values.length, bytes = new Uint8Array(2 * n);
-  const put = (at: number, value: number) => {
-    bytes[at] = value;
-    bytes[n + at] = value >> 8;
-  };
-  for (let i = 0; i < 4; i++) put(i, values[i]);
-  for (const [from, to, columns] of parts(values, n))
-    for (let i = from; i < to; i++) put(i, values[i] - (i < from + columns ? 0 : values[i - columns]));
-  return through(bytes, new CompressionStream('gzip'));
-}
+/* The file starts with the mark, how many values and how many parts there are,
+   then the end, columns and sheet length of each part. The low bytes and the
+   high bytes follow, one column of one part at a time. */
 export async function unpackRelief(packed: BufferSource) {
-  const bytes = new Uint8Array(await through(packed, new DecompressionStream('gzip')));
-  const n = bytes.length / 2, values = new Int16Array(n);
-  for (let i = 0; i < n; i++) values[i] = bytes[i] | (bytes[n + i] << 8);
-  for (const [from, to, columns] of parts(values, n))
-    for (let i = from + columns; i < to; i++) values[i] += values[i - columns];
+  const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const bytes = await new Response(stream).arrayBuffer();
+  const [mark, n, parts] = new Int32Array(bytes, 0, 3);
+  if (mark !== magic) throw Error('Invalid paper sections');
+  const grids = new Int32Array(bytes, 12, 3 * parts), start = 12 + 12 * parts;
+  const low = new Uint8Array(bytes, start, n), high = new Uint8Array(bytes, start + n, n);
+  const values = new Int16Array(n);
+  let from = 0;
+  for (let g = 0; g < grids.length; g += 3) {
+    const [to, columns, sheet] = grids.subarray(g, g + 3), rows = (to - from) / columns;
+    for (let c = 0; c < columns; c++)
+      for (let i = from + c, p = from + c * rows; i < to; i += columns, p++) {
+        const code = low[p] | (high[p] << 8);
+        let value = code & 1 ? ~(code >> 1) : code >> 1;
+        if (i >= from + columns) value += values[i - columns];
+        if (sheet && i >= from + sheet) value += values[i - sheet];
+        if (sheet && i >= from + sheet + columns) value -= values[i - sheet - columns];
+        values[i] = value;
+      }
+    from = to;
+  }
   return values.buffer;
 }
-export async function loadRelief() {
-  const response = await fetch('/art/relief.bin');
+// A phone draws every other row, so it has a smaller file of its own.
+export const reliefURL = (compact: boolean) => (compact ? '/art/relief-small.bin' : '/art/relief.bin');
+export async function loadRelief(compact: boolean) {
+  const response = await fetch(reliefURL(compact));
   if (!response.ok) throw Error('Page measurements unavailable');
   return response.arrayBuffer();
 }

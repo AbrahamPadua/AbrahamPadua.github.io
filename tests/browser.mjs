@@ -11,7 +11,7 @@ const phone = { viewport:{width:390,height:844}, hasTouch:true, isMobile:true };
 const motion = { reducedMotion:'no-preference' };
 const desktop = { viewport:{width:1440,height:900}, reducedMotion:'reduce' };
 const errors = [];
-const heavy = /(three-(?:core|renderer)\.|scene\.|unfold\.|spread\.|leaves\.|motion\.|relief\.bin|edges\.bin|folds\.bin|paper\.webp|light\.webp|fibre\.webp)/;
+const heavy = /(three-(?:core|renderer)\.|scene\.|unfold\.|spread\.|leaves\.|motion\.|relief(?:-small)?\.bin|edges\.bin|folds\.bin|paper\.webp|light\.webp|fibre\.webp)/;
 after(async () => { await chrome.close(); close(); assert.deepEqual(errors, []); });
 
 async function tab(t, path = '/', options = {}, browser = chrome, before) {
@@ -443,7 +443,7 @@ test('a slow geometry fetch keeps navigation available and yields to the still',
   const gate=new Promise(resolve=>{release=resolve;});
   const p=await tab(t,'/',motion,chrome,async page=>{
     await pauseEntry(page);
-    await page.route('**/relief.bin',async route=>{ await gate; await route.continue(); });
+    await page.route('**/relief*.bin',async route=>{ await gate; await route.continue(); });
   });
   try {
     await p.clock.runFor(1700);
@@ -553,7 +553,7 @@ test('the outlines have the connection to themselves before the pictures load', 
   const p=await tab(t,'/',motion,chrome,async page=>{
     // The library fetches leap.webp for itself, so watch the other two.
     page.on('request',req=>{ if (/art\/(light|fibre)\.webp/.test(req.url())) pictures.push(req.url()); });
-    await page.route('**/relief.bin',async route=>{ await gate; await route.continue(); });
+    await page.route('**/relief*.bin',async route=>{ await gate; await route.continue(); });
   });
   try {
     await p.waitForFunction(()=>performance.getEntriesByType('resource').some(e=>/scene\./.test(e.name)));
@@ -565,7 +565,7 @@ test('the outlines have the connection to themselves before the pictures load', 
 });
 
 test('a paper worker that will not load or cannot read the outlines keeps the still', async t => {
-  for (const [file, answer] of [['**/leaves.worker*',{status:404,body:''}],['**/relief.bin',{body:'not paper'}]]) {
+  for (const [file, answer] of [['**/leaves.worker*',{status:404,body:''}],['**/relief*.bin',{body:'not paper'}]]) {
     // Both failures log to the console, which tab() would report as an error.
     const context=await chrome.newContext({...desktop,...motion});
     t.after(()=>context.close());
@@ -602,7 +602,7 @@ test('a bookmark hovered during loading opens, dismisses and leaves keyboard nav
   const gate=new Promise(resolve=>{ release=resolve; });
   const p=await tab(t,'/',motion,chrome,async page=>{
     await watchTurn(page);
-    await page.route('**/relief.bin',async route=>{
+    await page.route('**/relief*.bin',async route=>{
       await gate;
       await route.continue();
     });
@@ -911,11 +911,11 @@ test('a stalled paper asset releases the article and the temporary canvas', asyn
   await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
   let release;
   const gate=new Promise(resolve=>{release=resolve;});
-  await p.route('**/relief.bin',async route=>{
+  await p.route('**/relief*.bin',async route=>{
     await gate;
     await route.continue();
   });
-  const requested=p.waitForRequest('**/relief.bin');
+  const requested=p.waitForRequest('**/relief*.bin');
   try {
     await p.locator('[data-id=attention] .subject-link').press('Enter');
     await p.waitForURL('**/archive/visual-attention/');
@@ -1952,5 +1952,37 @@ test('forced colors keep the introduction out of the archive and the drawing on 
     // The sheet keeps its own paper, or the pencil is dark on dark.
     const {channels} = await sharp(await p.screenshot({clip:drawing})).stats();
     assert.ok(channels[1].mean > 120, 'The drawing has no paper');
+  }
+});
+
+test('a phone fetches only its own paper, and the end of the entrance moves nothing', async t => {
+  const p = await tab(t, '/', {...phone,...motion}, chrome, page => page.addInitScript(() => {
+    window.moved = 0;
+    new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) if (!entry.hadRecentInput) window.moved += entry.value;
+    }).observe({ type:'layout-shift', buffered:true });
+  }));
+  await p.locator('.opening[data-renderer=three]').waitFor({timeout:30000});
+  await p.waitForFunction(() => !document.documentElement.dataset.assembly, null, {timeout:30000});
+  await p.waitForTimeout(600);
+  const files = (await js3d(p)).filter(url => url.includes('relief')).map(url => url.split('/').at(-1));
+  assert.deepEqual([...new Set(files)].filter(name => name.endsWith('.bin')), ['relief-small.bin']);
+  const moved = await p.evaluate(() => window.moved);
+  assert.ok(moved < .05, 'layout shift of ' + moved);
+});
+
+test('nothing holds up the first paint, and the page lists every module it starts with', async t => {
+  for (const path of ['/','/archive/sona/','/library/immune/']) {
+    const p = await tab(t, path);
+    const { sheets, late } = await p.evaluate(() => {
+      const listed = new Set([...document.querySelectorAll('link[rel=modulepreload],script[type=module]')].map(e => e.href || e.src));
+      return {
+        sheets: [...document.querySelectorAll('link[rel=stylesheet]:not([media=print])')].length,
+        // Before the room or the brain asks for anything, all scripts were in the page.
+        late: performance.getEntriesByType('resource').filter(e => e.initiatorType === 'other' && /\.js$/.test(e.name) && !listed.has(e.name)).map(e => e.name),
+      };
+    });
+    assert.equal(sheets, 0, path);
+    assert.deepEqual(late, [], path);
   }
 });

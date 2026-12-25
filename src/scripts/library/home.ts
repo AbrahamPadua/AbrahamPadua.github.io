@@ -181,9 +181,13 @@ export function setupNight(section: HTMLElement) {
     switchOn();
     for (const key of ['lamp', 'rise']) drive.cancel(key);
     state.lamp = state.rise = 1;
-    state.torch = slide ? 1 : 0.45;
-    drive.aim.beamX = state.beam.x = stage.plan.bays[slide].x + drive.lens.inner - 1.4;
+    state.torch = 1;
+    // By the lamp the torch is on the cat, as in the photograph.
+    const { x, y } = place();
+    drive.aim.beamX = state.beam.x = slide ? stage.plan.bays[slide].x + drive.lens.inner - 1.4 : x + 0.9;
+    if (!slide) drive.aim.beamY = state.beam.y = y + 0.95;
     stage.lampShadow();
+    antics.settle(slide);
   }
   async function arrive() {
     if (lit || section.dataset.stage !== 'ready' || !half) return;
@@ -251,7 +255,6 @@ export function setupNight(section: HTMLElement) {
         state.slide = slide;
         settled();
         mark();
-        antics.settle(slide);
       }
       drive.kick();
       requestAnimationFrame(prepare);

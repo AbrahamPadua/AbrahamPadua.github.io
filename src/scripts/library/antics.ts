@@ -52,8 +52,9 @@ export function createAntics(drive: Drive, moved: (rect: Rect) => void) {
     leaping = acting = wound = false;
     here = stage().perches[at][0];
     inside = piece()?.kind === 'box';
-    // He hides until the lamp has been on for a while.
-    depth = here.nook ? 1 : inside ? 0.1 : 0;
+    // He hides until the lamp has been on for a while. If it already was, as in
+    // the photograph, he is looking out.
+    depth = here.nook ? 1 - stage().state.lamp : inside ? 0.1 : 0;
     gaze = 0;
     wary = sleepy = met = false;
     pet().way = here.way ?? 1;

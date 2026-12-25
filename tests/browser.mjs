@@ -1127,6 +1127,55 @@ test('a swipe has a threshold, moves one bookcase and never brings out the book 
   assert.equal(await current(p),0);
 });
 
+test('the page follows the keyboard to a book below the window, and only then',async t=>{
+  for (const options of [{},phone]) {
+    const p=await tab(t,'/#library',{...options,...motion});
+    await p.locator('.library[data-stage=ready]').waitFor(staged);
+    // Stand the room so that its lower part is below the window, as Tab from above does.
+    const stand=share=>p.evaluate(share=>{
+      const {top}=document.querySelector('.library').getBoundingClientRect();
+      scrollBy(0,top-innerHeight*share);
+      return scrollY;
+    },share);
+    // The page moves at the key press. The view may slide on after it.
+    const press=async key=>{
+      await p.keyboard.press(key);
+      const y=await p.evaluate(()=>[scrollX,scrollY]);
+      await p.waitForFunction(()=>{
+        const {left,right}=document.activeElement.getBoundingClientRect(), settled=window.lastLeft===left;
+        window.lastLeft=left;
+        return settled && left>0 && right<innerWidth;
+      },undefined,{...staged,polling:500});
+      const book=await p.evaluate(()=>{
+        const {top,bottom}=document.activeElement.getBoundingClientRect();
+        return {top,bottom,h:innerHeight,y:[scrollX,scrollY]};
+      });
+      assert.deepEqual(book.y,y);
+      assert.ok(book.top>0 && book.bottom<book.h,key+' '+JSON.stringify(book));
+      return book;
+    };
+    const first=p.locator('.library .hits [role=group] button').first();
+    const low=await stand(.42);
+    await first.evaluate(button=>button.focus({preventScroll:true}));
+    const last=await press('End');
+    assert.ok(last.y[1]>low,'The page did not follow');
+    assert.ok(last.h-last.bottom<60,'The page went further than it had to');
+    // Back at the top of the room the first book is above the window.
+    const high=await stand(-.6);
+    const top=await press('Home');
+    assert.ok(top.y[1]<high && top.top<60,JSON.stringify(top));
+    // With the whole room in view the page keeps its place, at any book.
+    const whole=await stand(0);
+    for (const key of ['ArrowDown','ArrowDown','End','ArrowUp','Home']) assert.equal((await press(key)).y[1],whole,key);
+    // A pointer never moves the page.
+    const y=await stand(.42);
+    await p.locator('.paws button').last().evaluate(button=>button.click());
+    await p.locator('.library .hits [role=group] button').last().evaluate(button=>button.click());
+    await p.waitForTimeout(1500);
+    assert.equal(await p.evaluate(()=>scrollY),y);
+  }
+});
+
 // Wait for a slide to end, then use the mouse by hand. A Playwright click can
 // scroll the book to the very edge of the window first.
 const spine=async(p,slug)=>{

@@ -253,7 +253,9 @@ export function createDrive(view: HTMLElement, { pose, looks, extras, focused, r
       }
       if (next === undefined) return;
       event.preventDefault();
-      choose(clamp(next, 0, targets.length - 1));
+      next = clamp(next, 0, targets.length - 1);
+      choose(next);
+      bring(books[next], plan);
     });
     // The nightstand stands forward of the shelf, so project it back.
     stage.place(lens.home());
@@ -282,6 +284,14 @@ export function createDrive(view: HTMLElement, { pose, looks, extras, focused, r
   function choose(i: number, focus = true) {
     for (const [n, button] of targets.entries()) button.tabIndex = n === i ? 0 : -1;
     if (focus) targets[i].focus({ preventScroll: true });
+  }
+  // The page moves just enough to show the book, with room for its jacket. The
+  // view may still be on its way there, so measure from where it will rest.
+  function bring({ row, rect: [, up, , tall] }: Mover, { bays }: Plan) {
+    const k = bays.findIndex(({ to }) => row < to), { ppu, y } = lens.home(k), room = 0.25;
+    const top = view.getBoundingClientRect().top + lens.h / 2 - (bays[k].y + up + room - y) * ppu;
+    const below = top + (tall + 2 * room) * ppu - innerHeight;
+    scrollBy(0, Math.min(top, Math.max(0, below)));
   }
   const plan = () => arrange(lens.inner, lens.high, lens.lead, lens.apart);
   const suits = ({ inner, bays }: Plan) => inner === lens.inner && Math.max(...bays.map(({ from, to }) => to - from)) === lens.high;

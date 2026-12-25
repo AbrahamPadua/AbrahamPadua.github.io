@@ -1815,3 +1815,28 @@ test('a hero that goes still further down the page never moves what is being rea
     await top.locator('.turn[data-still]').waitFor({state:'attached'});
   } finally { await browser.close(); }
 });
+
+test('forced colors keep the introduction out of the archive and the drawing on its sheet', async t => {
+  for (const options of [{colorScheme:'light'}, {...phone, colorScheme:'dark'}]) {
+    const p = await tab(t, '/#archive', {...options, ...motion, forcedColors:'active'});
+    await p.locator('.opening[data-renderer]').waitFor(staged);
+    await p.locator('.turn[data-leaf=waiting]').waitFor({state:'detached'});
+    const [clip, drawing] = await p.evaluate(() => {
+      const page = document.querySelector('.archive-intro').getBoundingClientRect();
+      const top = Math.max(0, Math.ceil(document.querySelector('.paper-edge').getBoundingClientRect().bottom));
+      const {x, y, width, height} = document.querySelector('.leaf img').getBoundingClientRect();
+      return [{x:0, y:top, width:innerWidth, height:Math.floor(Math.min(innerHeight, page.bottom)) - top}, {x, y, width, height}];
+    });
+    assert.ok(clip.height > 300);
+    // The page looks the same whether or not anything lies underneath it.
+    // Chrome may draw the slanted sheet again, a shade or two apart.
+    const pixels = async () => sharp(await p.screenshot({clip})).raw().toBuffer();
+    const over = await pixels();
+    await p.locator('.opening').evaluate(el => { el.style.visibility = 'hidden'; });
+    const alone = await pixels();
+    assert.ok(over.every((v, i) => Math.abs(v - alone[i]) < 9), 'The introduction shows through the archive');
+    // The sheet keeps its own paper, or the pencil is dark on dark.
+    const {channels} = await sharp(await p.screenshot({clip:drawing})).stats();
+    assert.ok(channels[1].mean > 120, 'The drawing has no paper');
+  }
+});

@@ -6,5 +6,7 @@
 .loose::before {
   background: linear-gradient(90deg,#fff 30%,#ece8e2 49.6%,#fff 50.4%,#f8f6f3), #fff url(/art/stock.webp) 0 0 / 720px;
   background-blend-mode: multiply;
+  /* High contrast mode would turn the paper as dark as the pencil. */
+  forced-color-adjust: none;
 }
 .loose img { mix-blend-mode: multiply; }

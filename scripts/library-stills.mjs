@@ -10,6 +10,8 @@ try {
   for (const [name, width, height, scale, out] of [['night', 1600, 1200, 1, 1600], ['night-small', 390, 844, 2, 780]]) {
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: scale > 1, isMobile: scale > 1 });
     page.on('pageerror', console.error);
+    // Without the last photograph the room opens in the dark and wakes its lamp.
+    await page.route('**/art/night*', (route) => route.abort());
     await page.goto(server.base + '/#library');
     await page.addStyleTag({ content: '.library > h2, .night-foot { visibility: hidden; }' });
     await page.locator('.library[data-stage=ready]').waitFor({ timeout: 60000 });

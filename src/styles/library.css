@@ -44,11 +44,16 @@
 .night-still { position: absolute; inset: 0; overflow: clip; }
 .night-still img { width: 100%; height: auto; }
 .library:not([data-stage]) .night-view, .library[data-stage=still] .night-view,
-.library[data-stage=dark] .night-still, .library[data-stage=ready] .night-still,
+.library[data-stage=dark]:not([data-photo]) .night-still, .library[data-stage=ready] .night-still,
 .library:not([data-stage=ready]) .night-pager,
 .library[data-stage=ready] .shelf-list { display: none; }
 .library .night-view { transition: opacity .7s; }
 .library[data-stage=dark] .night-view { opacity: 0; }
+/* The room comes up over the photograph, which goes once it is covered. */
+.library[data-photo] .night-still { transition: opacity .5s, display .7s allow-discrete; }
+@starting-style {
+  .library[data-stage=dark] .night-still, .library[data-stage=ready] .night-view { opacity: 0; }
+}
 
 @media (max-width: 759px), (max-aspect-ratio: 9/10) {
   .night-foot { right: 0; display: flex; justify-content: center; padding-inline: var(--edge); mask: none; }

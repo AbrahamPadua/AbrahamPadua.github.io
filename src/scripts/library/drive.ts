@@ -27,6 +27,8 @@ interface Options {
   // Opens a book at its notes, from its place in the window. Resolves once it
   // is shut.
   read: (book: Book, from: DOMRect, button: HTMLElement) => Promise<void>;
+  // The graphics card dropped the room, or can draw it again.
+  dropped: () => void;
   // Whatever moves by itself. True asks for another frame, a number for one
   // after that many milliseconds.
   live?: (now: number) => boolean | number;
@@ -56,7 +58,7 @@ export function cover<T extends HTMLElement>(node: T, [x, y, w, h]: Rect) {
   return node;
 }
 
-export function createDrive(view: HTMLElement, { pose, looks, extras, focused, read, live }: Options) {
+export function createDrive(view: HTMLElement, { pose, looks, extras, focused, read, dropped, live }: Options) {
   const canvas = element('canvas', { 'aria-hidden': 'true' });
   const hits = view.querySelector<HTMLElement>('.hits')!, boards = view.querySelector<HTMLElement>('.boards')!;
   const lens = new Lens(), tweens = new Map<string, Tween>();
@@ -319,9 +321,15 @@ export function createDrive(view: HTMLElement, { pose, looks, extras, focused, r
       clearTimeout(timer);
       timer = window.setTimeout(size, 60);
     });
+    canvas.addEventListener('webglcontextlost', () => {
+      // A book on its way out would open by itself on the return.
+      pull(null);
+      dropped();
+    });
     canvas.addEventListener('webglcontextrestored', () => {
       stage!.lampShadow();
       kick();
+      dropped();
     });
     await stage.rehearse(pose());
     return stage;

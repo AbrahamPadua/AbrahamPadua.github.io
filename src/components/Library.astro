@@ -6,11 +6,12 @@ import '../styles/library.css';
 <!-- The same stack of cut sheets as the top of the archive, on both sides. -->
 <div class="hem over" aria-hidden="true"><svg><use href="#paper-edge" /></svg></div>
 <section class="library dark" id="library" aria-labelledby="library-title">
-  <!-- The settled room, for a visit without motion, WebGL or scripting. -->
+  <!-- The settled room, for a visit without motion, WebGL or scripting, and
+       for a visitor who is here before the room. -->
   <div class="night-still" aria-hidden="true">
     <picture>
       <source media="(max-width: 760px)" srcset="/art/night-small.webp" width="780" height="1688" />
-      <img src="/art/night.webp" alt="" width="1600" height="1200" loading="lazy" decoding="async" />
+      <img src="/art/night.webp" alt="" width="1600" height="1200" loading="lazy" fetchpriority="high" decoding="async" />
     </picture>
   </div>
   <div class="night-view">

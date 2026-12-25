@@ -1375,6 +1375,96 @@ test('reduced motion chosen before the library is ready keeps the photograph',as
   assert.ok(await p.locator('.hits [data-book]').count()>90);
 });
 
+// How bright the lamp and the books under it are on the screen, from 0 to 255.
+const bright=async p=>{
+  const {channels}=await sharp(await p.screenshot({clip:{x:150,y:200,width:420,height:400},...slow})).removeAlpha().stats();
+  return channels.reduce((sum,{mean})=>sum+mean,0)/3;
+};
+const photographed=async p=>{
+  await p.waitForFunction(()=>{
+    const still=document.querySelector('.night-still'), img=still.querySelector('img');
+    return img.checkVisibility() && img.complete && img.naturalWidth && getComputedStyle(still).opacity==='1';
+  },undefined,staged);
+  assert.ok(await bright(p)>40,'The photograph is not on the screen');
+};
+// Until the room has covered the photograph.
+const covered=p=>p.locator('.night-still').waitFor({...staged,state:'hidden'});
+test('a visitor who is there before the room sees the photograph, then the room with its lamp on',async t=>{
+  for (const back of [false,true]) {
+    // A slow connection.
+    let release;
+    const gate=new Promise(resolve=>{ release=resolve; });
+    const p=await tab(t,back?'/library/the-firm/':'/#library',motion,chrome,page=>page.route('**/covers/sheet.webp',async route=>{
+      await gate;
+      await route.continue();
+    }));
+    if (back) await p.locator('.back-shelf').click(slow);
+    await photographed(p);
+    assert.equal(await attr(p,'.library','data-stage'),'dark');
+    assert.ok(await p.locator('.night-pager').isHidden(),'The pager has nothing to turn yet');
+    release();
+    await p.locator('.library[data-stage=ready]').waitFor(staged);
+    // Neither the change nor the lamp leaves the section dark for a moment.
+    const seen=[];
+    for (const until=Date.now()+2200;Date.now()<until;) seen.push(await bright(p));
+    if (!back) assert.ok(Math.min(...seen)>40,'It went dark: '+seen.map(Math.round));
+    assert.equal(await attr(p,'[aria-label=Lamp]','aria-pressed'),'true');
+    await covered(p);
+    if (back) await inView(p,'the-firm');
+    await p.context().close();
+  }
+});
+
+test('a room that is ready first is dark until the visitor gets there',async t=>{
+  const p=await tab(t,'/',motion);
+  await p.evaluate(()=>{
+    scrollTo({top:document.querySelector('.library').offsetTop-innerHeight*1.5,behavior:'instant'});
+  });
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  assert.equal(await attr(p,'[aria-label=Lamp]','aria-pressed'),'false');
+  await p.locator('#library').evaluate(el=>el.scrollIntoView({behavior:'instant'}));
+  await p.locator('[aria-label=Lamp][aria-pressed=true]').waitFor(staged);
+  await p.waitForTimeout(2600);
+  assert.ok(await bright(p)>40,'The lamp did not wake');
+  assert.equal(await attr(p,'.library','data-photo'),null,'The photograph was there first');
+});
+
+test('the photograph stands in while the graphics card has dropped the room',async t=>{
+  const p=await tab(t,'/#library',motion,chrome,noted);
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  await p.evaluate(()=>{ window.card=document.querySelector('.library canvas').getContext('webgl2').getExtension('WEBGL_lose_context'); });
+  const lose=()=>p.evaluate(()=>window.card.loseContext()), restore=()=>p.evaluate(()=>window.card.restoreContext());
+  const open=p.locator('.open-book');
+  // With a book open in front of the room.
+  await p.mouse.click(...await spine(p,'the-craft-of-research-fifth-edition'));
+  await open.waitFor(staged);
+  await lose();
+  await p.locator('.library[data-stage=still]').waitFor(staged);
+  await p.keyboard.press('Escape');
+  await open.waitFor({...staged,state:'detached'});
+  await photographed(p);
+  assert.ok(await p.locator('.night-pager').isHidden(),'The pager has nothing to turn');
+  await p.locator('.shelf-list').waitFor(staged);
+  await restore();
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  await covered(p);
+  assert.ok(await bright(p)>40,'The room did not come back');
+  // On the way to another bookcase, and with a book on its way out.
+  await p.locator('[data-step="1"]').click(slow);
+  await lose();
+  await photographed(p);
+  await restore();
+  await inView(p,'a-thousand-brains');
+  await p.locator('[data-step="-1"]').click(slow);
+  await p.mouse.click(...await spine(p,'the-craft-of-research-fifth-edition'));
+  await lose();
+  await photographed(p);
+  await restore();
+  await p.locator('.library[data-stage=ready]').waitFor(staged);
+  await p.waitForTimeout(1500);
+  assert.equal(await open.count(),0);
+});
+
 test('no WebGL leaves the photograph and the list',async t=>{
   const browser=await launch('--disable-webgl');
   try {

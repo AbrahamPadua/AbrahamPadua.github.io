@@ -63,10 +63,6 @@
 .turn[data-leaf=landed] .falling-leaf { opacity: 0; transition: opacity .16s linear; }
 .leaf-shade { z-index: 2; will-change: transform; }
 .leaf-shade::before { background: rgb(38 30 20 / var(--fill, 0)); }
-@media print {
-  .turn[data-leaf] .leaf { opacity: 1; }
-  .falling-leaf, .leaf-shade { display: none; }
-}
 .mind p {
   font: 388 clamp(40px,5.03vw,122px)/1.045 var(--serif);
   letter-spacing: -.038em; text-wrap: pretty; max-width: 24ch; margin-left: -.052em;

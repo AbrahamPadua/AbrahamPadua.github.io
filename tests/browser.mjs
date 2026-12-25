@@ -1717,6 +1717,42 @@ test('contact includes the PDF, responsive cat, email fallback, colophon and ret
   await p.waitForFunction(()=>scrollY===0);
 });
 
+test('printing gives dark words on white with nothing over them, also after scrolling',async t=>{
+  const p=await tab(t,'/?subject=audiosweep',motion);
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  await p.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+  await p.emulateMedia({media:'print'});
+  // The hero is neither pinned nor followed by the empty stretch it is pinned for.
+  assert.equal(await p.locator('.opening').evaluate(el=>getComputedStyle(el).position),'static');
+  assert.equal(await p.locator('.archive-intro').evaluate(el=>getComputedStyle(el).marginTop),'0px');
+  for (const selector of ['.masthead p','.display-name','.introduction','.mind p','.closing a[href$=pdf]','.closing a[href*=github]'])
+    assert.ok(await p.locator(selector).isVisible(),selector);
+  assert.equal(await p.locator('canvas:visible,button:visible,input:visible,.cat:visible,.shelf-list:visible').count(),0);
+  await p.locator('.email').scrollIntoViewIfNeeded();
+  const covered=await p.locator('.email').evaluate(email=>{
+    const {left,top,width,height}=email.getBoundingClientRect();
+    return Array.from({length:60},(_,i)=>document.elementFromPoint(left+width*(i%20+.5)/20,top+height*(Math.floor(i/20)+.5)/3))
+      .filter(hit=>!hit?.closest('.email')).length;
+  });
+  assert.equal(covered,0,'Something lies over the email address');
+  for (const path of ['','archive/sona/','archive/visual-attention/','archive/cogs-189/','library/when-breath-becomes-air/']) {
+    if (path) await p.goto(base+'/'+path);
+    const pale=await p.evaluate(()=>{
+      const light=color=>{ const [r,g,b]=color.match(/[\d.]+/g).map(Number); return (.2126*r+.7152*g+.0722*b)/255; };
+      const solid=el=>{ for (;el;el=el.parentElement) { const {backgroundColor}=getComputedStyle(el); if (backgroundColor!=='rgba(0, 0, 0, 0)') return light(backgroundColor); } return 1; };
+      const words=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT), found=[];
+      while (words.nextNode()) {
+        const el=words.currentNode.parentElement;
+        if (!words.currentNode.data.trim() || el.closest('.sr-only') || !el.checkVisibility({opacityProperty:true,visibilityProperty:true})) continue;
+        const style=getComputedStyle(el);
+        if (light(el.closest('svg') ? style.fill : style.color)>.4 || solid(el)<.9) found.push(words.currentNode.data.trim());
+      }
+      return found;
+    });
+    assert.deepEqual(pale,[],'Pale words or a dark ground on /'+path);
+  }
+});
+
 test('no script still exposes the work, book, courses, topics, menu and links',async t=>{
   const p=await tab(t,'/',{ ...phone,javaScriptEnabled:false });
   assert.ok(await p.locator('.sculpture canvas').isHidden());

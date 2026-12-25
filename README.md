@@ -54,6 +54,10 @@ Run `npm run build` for the static files alone. Set `SITE_URL` to the site origi
 
 Before merging, review the [CV](public/abraham-padua-cv.pdf), public links, submission statuses and current term. The design studies and review films stay outside the build.
 
+## The cats
+
+Two small animated cats, ready for any page or another project. [How to use and redraw them](assets/kitties/README.md)
+
 ## The paper brain
 
 [Open the Blender model](assets/sculpture/Paper-Brain.blend) · [Edit and export a sheet](assets/sculpture/README.md) · [Review the browser captures](docs/review/README.md)

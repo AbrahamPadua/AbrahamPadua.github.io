@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Kitties</title>
+<link rel="stylesheet" href="../../public/kitties/kitties.css">
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #111; background: #F5F4F0; }
+  section { padding: 32px max(24px, 6vw); }
+  .night { color: #F5F4F0; background: #000; }
+  h2 { margin: 0 0 16px; font-size: 18px; }
+  .row { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; }
+  .path { container-type: inline-size; overflow: hidden; }
+  .stroll { display: inline-block; animation: stroll 12s linear infinite; }
+  @keyframes stroll { from { translate: -128px; } to { translate: 100cqw; } }
+  @media (prefers-reduced-motion: reduce) { .stroll { animation: none; } }
+  .card { position: relative; width: 280px; margin-top: 90px; padding: 24px; border: 1px solid #111; }
+  .card .kitty { position: absolute; right: 12px; bottom: calc(100% - 9px); }
+</style>
+<section>
+  <h2>Every action</h2>
+  <div class="row">
+    <span class="kitty moustache"></span><span class="kitty moustache walk"></span><span class="kitty moustache sleep"></span>
+    <span class="kitty tuxedo"></span><span class="kitty tuxedo walk"></span><span class="kitty tuxedo sleep"></span>
+  </div>
+</section>
+<section class="night">
+  <h2>On black</h2>
+  <div class="row"><span class="kitty moustache"></span><span class="kitty tuxedo"></span><span class="kitty tuxedo walk left"></span><span class="kitty moustache sleep"></span></div>
+</section>
+<section>
+  <h2>Crossing the page</h2>
+  <div class="path"><span class="stroll"><span class="kitty tuxedo walk"></span></span></div>
+</section>
+<section>
+  <h2>Asleep on a card, and small beside text</h2>
+  <div class="card"><span class="kitty moustache sleep" style="--kitty: 112px"></span>Any box with a top edge works.</div>
+  <p><span class="kitty tuxedo" style="--kitty: 48px; vertical-align: middle"></span> Loading…</p>
+</section>
+</html>

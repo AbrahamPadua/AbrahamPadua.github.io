@@ -13,7 +13,7 @@ const pages = { '.leaf, .leaf-shade': utakPage, '.trident': 22 };
 
 /** Each page as it looks once it is out of the binding. */
 export async function outlines() {
-  const { sheets, cutUV } = cutLeaves(await unpackRelief(await readFile(file('public/art/relief.bin'))), false);
+  const { sheets, cutUV } = cutLeaves(await unpackRelief(await readFile(file('assets/sculpture/relief.bin'))), false);
   const rules = Object.entries(pages).map(([name, id]) => {
     const { base, ribs, segments } = sheets[id];
     const at = (row, rib) => {

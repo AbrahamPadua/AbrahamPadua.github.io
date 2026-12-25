@@ -1,5 +1,5 @@
 // Trace the light on the resting sculpture, draw the paper fibres and pack
-// both for the browser. Run after any change to public/art/relief.bin. Needs
+// both for the browser. Run after any change to assets/sculpture/relief.bin. Needs
 // Python with NumPy, and Blender 5.3 on the path or in BLENDER. Takes about
 // ten minutes without a graphics card.
 //

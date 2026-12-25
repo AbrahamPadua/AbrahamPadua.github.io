@@ -8,7 +8,7 @@ import { unpackRelief } from '../src/scripts/sculpture/relief.ts';
 
 const path = '.impeccable/build/';
 await mkdir(path, { recursive: true });
-const table = await unpackRelief(await readFile('public/art/relief.bin'));
+const table = await unpackRelief(await readFile('assets/sculpture/relief.bin'));
 const stack = makeLeaves(table, false);
 const source = makeLeaves(table, false, undefined, false);
 const basis = source.model.attributes.position;

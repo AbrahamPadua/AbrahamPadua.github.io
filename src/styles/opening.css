@@ -57,7 +57,8 @@
 [data-assembly] .sculpture picture { visibility: hidden; }
 [data-assembly] .plate-links a { pointer-events: none; }
 [data-assembly] .sculpture canvas, .opening:is([data-pulling],[data-cascade]) .sculpture canvas {
-  left: var(--stage-x); top: var(--stage-y);
+  /* A translation, because a change of left or top counts as a layout shift. */
+  translate: var(--stage-x) var(--stage-y);
   width: var(--stage-w); height: var(--stage-h); max-width: none;
 }
 /* Both drawings of the name sit behind the sculpture. The shadow is as flat

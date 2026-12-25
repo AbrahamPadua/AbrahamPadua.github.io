@@ -3,7 +3,7 @@
 //   node scripts/sculpt-paper.mjs --base           the solid from solid_brain.py
 //   node scripts/sculpt-paper.mjs --from-blender   the cuts edited in Blender
 //
-// Both write public/art/relief.bin. The outlines are copied unchanged. This
+// Both write assets/sculpture/relief.bin. The outlines are copied unchanged. This
 // step adds the normals of the folded surface, the light that reaches each
 // groove and the depth of the three inserts among their neighbours.
 import { readFile } from 'node:fs/promises';

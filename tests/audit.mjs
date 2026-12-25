@@ -37,7 +37,7 @@ try {
       await Promise.all(images.map(async img => { img.loading='eager'; await img.decode().catch(()=>{}); }));
       const broken = images.filter(img => !img.naturalWidth).map(img => img.src);
       const heavy = performance.getEntriesByType('resource').map(r => r.name)
-        .filter(url=>/(relief.bin|edges.bin|paper.webp|light.webp|fibre.webp|three-core\.|three-renderer\.|scene\.|motion\.)/.test(url));
+        .filter(url=>/(relief.bin|relief-small.bin|edges.bin|paper.webp|light.webp|fibre.webp|three-core\.|three-renderer\.|scene\.|motion\.)/.test(url));
       return { ids, hrefs, h1, broken, heavy, title: document.title,
         desc: document.querySelector('meta[name=description]')?.content };
     });

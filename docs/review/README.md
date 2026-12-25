@@ -114,4 +114,4 @@ node tests/record.mjs --phone
 node tests/record.mjs
 ```
 
-[Traced edges](traced-edges.png) documents the original picture study. The mesh uses the [Blender profiles](../../public/art/relief.bin).
+[Traced edges](traced-edges.png) documents the original picture study. The mesh uses the [Blender profiles](../../assets/sculpture/relief.bin).

@@ -9,7 +9,7 @@ import { stations } from '../src/scripts/sculpture/insert.ts';
 import { makeSpreads } from '../src/scripts/sculpture/spread.ts';
 import { unpackRelief } from '../src/scripts/sculpture/relief.ts';
 
-const table = await unpackRelief(await readFile(new URL('../public/art/relief.bin', import.meta.url)));
+const table = await unpackRelief(await readFile(new URL('../assets/sculpture/relief.bin', import.meta.url)));
 const { measure } = makeSpreads();
 const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));

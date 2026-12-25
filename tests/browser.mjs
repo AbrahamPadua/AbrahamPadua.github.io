@@ -550,7 +550,7 @@ test('the outlines have the connection to themselves before the pictures load', 
   const gate=new Promise(resolve=>{release=resolve;});
   const pictures=[];
   const p=await tab(t,'/',motion,chrome,async page=>{
-    // The library fetches leap.webp for itself, so watch the other two.
+    // The page also uses leap.webp elsewhere, so watch the other two.
     page.on('request',req=>{ if (/art\/(light|fibre)\.webp/.test(req.url())) pictures.push(req.url()); });
     await page.route('**/relief.bin',async route=>{ await gate; await route.continue(); });
   });
@@ -1235,7 +1235,7 @@ test('a book with notes opens at them and goes back to its place',async t=>{
   assert.equal(await p.locator('.hits [aria-haspopup=dialog]').count(),2);
   const open=p.locator('.open-book'), gone={...staged,state:'detached'};
   const book=await spine(p,'the-craft-of-research-fifth-edition'), y=await p.evaluate(()=>scrollY);
-  // This book leans beside the cat. The pointer can leave its narrow spine while the book is on its way out.
+  // This book leans at the end of its shelf. The pointer can leave its narrow spine while the book is on its way out.
   await p.mouse.click(...book);
   await p.mouse.move(700,20);
   await open.waitFor(staged);
@@ -1285,6 +1285,14 @@ test('the cat follows along and can be teased',async t=>{
     return left>=-4 && right<=innerWidth+4 && top>0 && bottom<innerHeight;
   },undefined,staged);
   await inside();
+  // His box has its place on the shelf to itself.
+  assert.deepEqual(await p.evaluate(()=>{
+    const cat=document.querySelector('.library .cat').getBoundingClientRect();
+    return [...document.querySelectorAll('.hits [role=group] [data-book]')].filter(book=>{
+      const {left,right,top,bottom}=book.getBoundingClientRect();
+      return left<cat.right && right>cat.left && top<cat.bottom && bottom>cat.top;
+    }).map(book=>book.dataset.book);
+  }),[]);
   for (let k=1;k<await p.locator('.paws button').count();k++) {
     await p.locator('[data-step="1"]').click(slow);
     await p.waitForTimeout(1500);

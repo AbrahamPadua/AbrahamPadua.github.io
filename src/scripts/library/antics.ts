@@ -1,9 +1,9 @@
-// What the cat does on the homepage. It keeps an eye on the torch, winds up
+// What Pierre does on the homepage. He trusts nothing. He watches the torch
+// from the hole in his box, and is gone at the first quick move. He winds up
 // while a swipe is undecided, and leaps to the next case along with the view.
-// Between times it finds something to do, then sits still.
 import { linear, type Drive } from './drive';
-import { catSize, clamp, mix, type Rect } from './layout';
-import { RIM, leap, sitting, type Perch } from './pose';
+import { BOX, catSize, clamp, mix, type Rect } from './layout';
+import { CROUCH, FACE, RIM, leap, sitting, type Perch } from './pose';
 import type { Piece } from './props';
 
 const wait = (from: number, to: number) => from + Math.random() * (to - from);
@@ -16,6 +16,9 @@ export function createAntics(drive: Drive, moved: (rect: Rect) => void) {
   let at = 0, goal = 0, spot = 0, here: Perch = { x: 0, y: 0, z: 0 };
   let leaping = false, acting = false, wound = false, inside = false, depth = 0;
   let next = 0, touched = 0, before = 0;
+  // In his box, where he looks from -2 to 2, and what is on his face.
+  let gaze = 0, wary = false, sleepy = false, met = false, shaken = 0;
+  const light = { x: 0, y: 0, at: 0 };
   // The yarn, as a pendulum, and the moth.
   const yarn = { angle: 0, speed: 0 }, moth = { x: 0, y: 0, up: 0, until: 0, on: false };
 
@@ -24,11 +27,20 @@ export function createAntics(drive: Drive, moved: (rect: Rect) => void) {
   const free = () => !leaping && !acting && !wound;
   function report() {
     const s = size(), { x, y } = here;
+    if (here.nook) return moved([x - 0.8, y + 1.85, 1.6, 1.6]);
     moved(inside ? [x - 1.45, y + RIM + 0.6, 3.7, RIM + 0.6] : [x - s * 0.42, y + s * 0.36, s * 0.84, s * 0.36]);
   }
   // Down in the box it also crouches, or its feet would come through the bench.
   const low = (d: number) => ({ y: here.y + Math.max(d, -0.4), squash: clamp((-0.4 - d) * 0.55, 0, 0.2) });
   function rest() {
+    if (here.nook) {
+      const front = Math.abs(gaze) < 0.6, { blink, ear } = pet();
+      Object.assign(pet(), sitting({ ...here, way: 1, y: here.y - 0.62 - depth * 0.22, z: here.z - depth * 0.8 }), {
+        frame: wary ? FACE.scared : front && blink > 0.5 ? FACE.shut : front && sleepy ? FACE.sleepy : FACE.front + Math.round(gaze),
+        sway: gaze / 2, dark: Math.min(1, depth * 1.25) ** 0.7, blink, ear,
+      });
+      return;
+    }
     Object.assign(pet(), { ...sitting({ ...here, way: pet().way }), nod: pet().nod });
     if (inside) Object.assign(pet(), { frame: 2, tuck: 1, ...low(depth), x: here.x + (pet().way < 0 ? 0.84 : 0) });
   }
@@ -40,7 +52,10 @@ export function createAntics(drive: Drive, moved: (rect: Rect) => void) {
     leaping = acting = wound = false;
     here = stage().perches[at][0];
     inside = piece()?.kind === 'box';
-    depth = inside ? 0.1 : 0;
+    // He hides until the lamp has been on for a while.
+    depth = here.nook ? 1 : inside ? 0.1 : 0;
+    gaze = 0;
+    wary = sleepy = met = false;
     pet().way = here.way ?? 1;
     const insect = piece()?.moth;
     if (insect) Object.assign(moth, { x: insect.group.position.x, y: insect.group.position.y, on: false });
@@ -54,20 +69,25 @@ export function createAntics(drive: Drive, moved: (rect: Rect) => void) {
     goal = k;
     if (leaping) return;
     leaping = true;
-    for (const key of ['cat', 'tail', 'ear', 'depth']) drive.cancel(key);
-    acting = wound = false;
+    for (const key of ['cat', 'tail', 'ear', 'eye', 'depth']) drive.cancel(key);
+    acting = wound = wary = sleepy = false;
     while (at !== goal) {
       const to = stage().perches[goal][0], way = to.x > here.x ? 1 : -1, apart = stage().plan.bays[1]?.x ?? 1;
-      const from = { ...here, y: here.y + (inside ? 0.5 : 0) };
+      const from = { ...here, y: here.y + (inside ? 0.5 : here.nook ? 0.3 : 0), z: here.nook ? 0.35 : here.z };
+      // Out of the hole he is already pushing off.
+      const start = here.nook ? 0.2 : quick ? 0.16 : 0, end = to.nook ? 0.82 : 1;
+      if (here.nook) void jolt();
       // Too far behind to be seen. Join in at the edge of the view.
       if (Math.abs(to.x - from.x) > apart * 1.7) from.x = to.x - way * apart * 0.95;
       const boxed = goal > 0 && stage().pieces[goal - 1]?.kind === 'box', land = goal;
-      const target = boxed ? { ...to, y: to.y + 1.15 } : to;
+      const target = boxed ? { ...to, y: to.y + 1.15 } : to.nook ? { ...to, y: to.y + 0.2, z: 0.35 } : to;
+      // On a phone the way up from his box is long, and the top of the view is near.
+      const arc = drive.lens.tall ? -0.6 - 0.28 * Math.max(0, target.y - from.y) : 0;
       const ms = (drive.lens.tall ? 760 : 1020) * (quick ? 0.86 : 1);
       // From a run-up it is already on its toes.
       if (!(await play('leap', ms, (t) => {
-        const u = quick ? 0.16 + t * 0.84 : t;
-        Object.assign(pet(), leap(boxed ? Math.min(u, 0.86) : u, from, target, boxed ? 1.1 : drive.lens.tall ? -0.6 : 0));
+        const u = start + t * (end - start);
+        Object.assign(pet(), { dark: 0, blink: 0 }, leap(boxed ? Math.min(u, 0.86) : u, from, target, boxed ? 1.1 : arc));
         if (boxed) pet().tuck = clamp((u - 0.62) / 0.2, 0, 1);
       }))) return void (leaping = false);
       at = land;
@@ -75,8 +95,19 @@ export function createAntics(drive: Drive, moved: (rect: Rect) => void) {
       here = to;
       inside = boxed;
       if (boxed && !(await plunge())) return void (leaping = false);
+      if (to.nook) {
+        void jolt();
+        // Behind the front of the box only the hole shows him.
+        if (!(await play('leap', 110, (t) => { Object.assign(pet(), { frame: 6, y: here.y + 0.2 - t * 0.5, z: -0.9, tuck: 1, dark: t }); }))) return void (leaping = false);
+        depth = 1;
+      }
     }
     leaping = false;
+    if (here.nook) {
+      rest();
+      report();
+      return void emerge(700);
+    }
     rest();
     report();
     drive.kick();
@@ -106,6 +137,12 @@ export function createAntics(drive: Drive, moved: (rect: Rect) => void) {
     wound = progress > 0;
     acting = false;
     const cat = pet();
+    if (here.nook) {
+      depth = 0;
+      gaze = way * 2 * Math.min(1, progress * 2);
+      wary = progress > 0.5;
+      return rest();
+    }
     if (inside) {
       depth = mix(0.1, 0.55, progress);
       cat.way = way;
@@ -119,11 +156,12 @@ export function createAntics(drive: Drive, moved: (rect: Rect) => void) {
   }
   function unwind() {
     if (!wound) return;
-    wound = false;
+    wound = wary = false;
+    if (here.nook) return void emerge(300);
     if (inside) return void sink(0.1, 260);
     const { frame, tail } = pet();
     void play('cat', 240, (t) => {
-      pet().frame = t < 0.5 ? Math.min(frame, 1) : 0;
+      pet().frame = t < 0.5 ? Math.min(frame, 1) : CROUCH;
       pet().tail = tail * (1 - t);
       pet().sway = 0;
     }).then((done) => done && rest());
@@ -132,40 +170,38 @@ export function createAntics(drive: Drive, moved: (rect: Rect) => void) {
   /* Small things to do. Each one ends as it began. */
   const swish = (strength = 1, ms = 1500) => play('tail', ms, (t) => {
     const k = wave(t) * strength;
-    pet().tail = 0.22 * k * Math.sin(t * 13);
-    pet().curl = 0.5 * k * Math.sin(t * 13 - 1.1);
+    // Only up, since it rests just above what he sits on.
+    pet().tail = 0.24 * k * Math.sin(t * 6.5) ** 2;
+    pet().curl = 0.5 * k * Math.sin(t * 6.5 - 0.55) ** 2;
   });
   const flick = () => play('ear', 340, (t) => { pet().ear = -0.55 * wave((t * 2) % 1); }).then(() => { pet().ear = 0; });
-  const blink = () => play('eye', 260, (t) => { pet().blink = wave(t) ** 0.4; }).then(() => { pet().blink = 0; });
+  const lids = (shut: number) => {
+    pet().blink = shut;
+    if (here.nook && !leaping) rest();
+  };
+  const blink = () => play('eye', 260, (t) => lids(wave(t) ** 0.4)).then(() => lids(0));
   async function turn(way: 1 | -1) {
     if (pet().way === way) return true;
     if (!(await play('cat', 90, () => { pet().frame = 7; }))) return false;
     pet().way = way;
     if (!(await play('cat', 90, () => {}))) return false;
-    pet().frame = 0;
+    pet().frame = CROUCH;
     return true;
   }
-  // Up on its hind legs for a moment.
-  const reach = (ms = 420) => play('cat', ms, (t) => {
-    pet().frame = t < 0.14 || t > 0.84 ? 0 : 1;
-    pet().nod = mix(pet().nod, 0.22, 0.2);
-  }).then((done) => {
-    if (done) pet().frame = 0;
-    return done;
-  });
-  // The tail meets the last book on the shelf.
-  async function topple() {
-    const shelf = stage().plan.rowY.indexOf(here.y);
-    const book = stage().books.findLast(({ row, item }) => row === shelf && !('face' in item && item.face));
-    void swish(1.8, 1300);
-    if (!book) return;
-    await play('book', 1500, (t) => {
-      const u = clamp((t - 0.12) / 0.88, 0, 1);
-      book.tip = -0.24 * Math.sin(u * 15) * Math.exp(-4 * u) * (1 - u);
-      stage().move(book);
-    });
-    book.tip = 0;
-    stage().move(book);
+  // The books beside the box feel it when he comes or goes.
+  async function jolt() {
+    const { plan, books } = stage(), row = plan.rowY.indexOf(plan.nook.y);
+    // On a phone the box stands behind the lamp, away from the books.
+    const beside = books.filter((b) => b.row === row && row < plan.bays[0].to && !b.out && Math.abs(b.item.x - plan.nook.x) < BOX / 2 + 0.4)
+      .map((book) => ({ book, way: Math.sign(book.item.x - plan.nook.x) }));
+    const lean = (t: number) => {
+      for (const { way, book } of beside) {
+        book.tip = way * -0.09 * Math.abs(Math.sin(t * 9)) * Math.exp(-4 * t) * (1 - t);
+        stage().move(book);
+      }
+    };
+    await play('book', 900, lean);
+    lean(1);
   }
   const sink = (to: number, ms: number) => {
     const from = depth;
@@ -183,6 +219,41 @@ export function createAntics(drive: Drive, moved: (rect: Rect) => void) {
     acting = false;
     next = performance.now() + wait(3000, 5200);
   }
+  const ease = (from: number, to: number, ms: number, look = gaze) => {
+    const was = gaze;
+    return play('depth', ms, (t) => {
+      const k = t * t * (3 - 2 * t);
+      depth = mix(from, to, k);
+      gaze = mix(was, look, k);
+      rest();
+    });
+  };
+  /** He looks out again, a little at a time, once it has been quiet. */
+  async function emerge(ms: number) {
+    acting = true;
+    wary = sleepy = false;
+    const quiet = async (pause: number) => {
+      do if (!(await play('cat', pause, () => {}))) return false;
+      while (performance.now() - shaken < 900);
+      return true;
+    };
+    if (!(await quiet(ms)) || !(await ease(depth, Math.min(depth, 0.5), 520, 0)) || !(await play('cat', 380, () => {}))) return;
+    void blink();
+    const side = Math.random() < 0.5 ? -1 : 1;
+    for (const look of [side, -side]) if (!(await ease(depth, depth * 0.8, 240, look)) || !(await play('cat', 300, () => {}))) return;
+    if (!(await ease(depth, 0, 460, 0))) return;
+    acting = false;
+    next = performance.now() + wait(2400, 4200);
+  }
+  async function duck() {
+    acting = true;
+    wary = true;
+    for (const key of ['eye', 'ear', 'cat', 'depth']) drive.cancel(key);
+    pet().blink = 0;
+    rest();
+    if (!(await play('cat', 90, () => {})) || !(await ease(depth, 1, 130))) return;
+    void emerge(wait(1100, 2000));
+  }
   async function pounce() {
     acting = true;
     if (!(await sink(-0.6, 260))) return;
@@ -192,7 +263,7 @@ export function createAntics(drive: Drive, moved: (rect: Rect) => void) {
     if (!(await play('cat', 640, (t) => {
       const up = 4 * t * (1 - t), cat = pet();
       Object.assign(cat, sitting({ ...here, way: 1 }), {
-        frame: t < 0.1 ? 2 : t < 0.62 ? 3 : 2, tuck: 1, ...low(up * 2.05 - 0.6),
+        frame: t < 0.1 ? 2 : t < 0.62 ? 3 : 2, tuck: 1, ...low(up * 2.05 - 0.6), x: here.x + up * 0.45,
       });
       if (!struck && t > 0.42) {
         struck = true;
@@ -228,36 +299,24 @@ export function createAntics(drive: Drive, moved: (rect: Rect) => void) {
   }
   let climb = 1;
 
-  /** Someone taps the cat. */
+  /** Someone reaches for him. */
   function tease() {
-    if (!free()) return;
-    touched = performance.now();
-    const kind = piece()?.kind;
-    if (kind === 'box') void pounce();
-    else if (kind === 'window') {
-      moth.until = touched + 6000;
-      void swat();
-    } else if (kind === 'steps' || drive.lens.tall) void hop();
-    else {
-      void reach(560);
-      void topple();
-    }
-  }
-  async function swat() {
-    acting = true;
-    const cat = pet();
-    if (!(await turn(moth.x + piece()!.group.position.x > cat.x ? 1 : -1)) || !(await reach(520))) return;
-    moth.up = 1.5;
-    acting = false;
-    next = performance.now() + wait(1500, 2800);
+    touched = shaken = performance.now();
+    if (here.nook && !leaping && !wound && !wary && depth < 0.8) return void duck();
+    if (here.nook || !free()) return;
+    if (piece()?.moth) moth.until = touched + 6000;
+    void (inside ? hide() : hop());
   }
   function idle(now: number) {
-    const kind = piece()?.kind, dice = Math.random();
+    const dice = Math.random(), alone = now - touched > 8000;
     void blink();
-    if (kind === 'box') void (dice < 0.55 ? pounce() : hide());
-    else if (kind === 'window' && moth.on) void swat();
-    else if (kind === 'steps' && dice < 0.5) void hop();
-    else if (!at && !drive.lens.tall && dice < 0.3) void topple();
+    if (here.nook) {
+      sleepy = now - touched > 24000;
+      if (dice < 0.5) void flick();
+    }
+    // He only plays when he thinks nobody is looking.
+    else if (inside) void (alone && dice < 0.6 ? pounce() : hide());
+    else if (moth.on || (piece()?.kind === 'steps' && dice < 0.5)) void hop();
     else {
       void swish();
       if (dice > 0.6) void flick();
@@ -284,7 +343,19 @@ export function createAntics(drive: Drive, moved: (rect: Rect) => void) {
       hung.rotation.z = yarn.angle;
       busy ||= swinging;
     }
-    if (free()) {
+    if (here.nook && free()) {
+      if (!met) {
+        met = true;
+        void emerge(1500);
+      }
+      const dx = beam.x - here.x, far = Math.hypot(dx, beam.y - here.y - 1), to = clamp(dx / 1.5, -2, 2) * (far < 9 ? 1 : 0.5);
+      if (Math.abs(to - gaze) > 0.02) {
+        gaze += (to - gaze) * 0.14;
+        busy = true;
+      }
+      rest();
+      if (now > next) idle(now);
+    } else if (free()) {
       // What it is looking at: the moth, the yarn or the light.
       const [ex, ey] = stage().cat.eyeAt(cat, size());
       const watching = thing?.moth && moth.on ? { x: moth.x + left, y: moth.y }
@@ -331,7 +402,19 @@ export function createAntics(drive: Drive, moved: (rect: Rect) => void) {
       const now = performance.now(), thing = piece();
       if (now - touched > 30000) next = Math.min(next, now + 900);
       touched = now;
+      sleepy = false;
+      const speed = Math.hypot(aim.beamX - light.x, aim.beamY - light.y) / Math.max(8, now - light.at) * 1000;
+      Object.assign(light, { x: aim.beamX, y: aim.beamY, at: now });
       if (!drive.stage || leaping) return;
+      // Anything quick and close is danger. A slow light is only suspicious.
+      const s = here.nook ? 1.05 : size() * 0.3, close = Math.hypot(aim.beamX - here.x, aim.beamY - here.y - s) < s + 0.5;
+      if (close && speed > 5) {
+        const again = now - shaken > 2500;
+        shaken = now;
+        // Also when he was only just looking out again.
+        if (here.nook && !wound && !wary && depth < 0.8) void duck();
+        else if (!here.nook && !inside && free() && again) void hop();
+      }
       if (thing?.moth) moth.until = now + 4500;
       if (thing?.yarn) {
         const x = thing.group.position.x + thing.yarn.position.x + yarn.angle * 7.4;

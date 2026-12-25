@@ -4,6 +4,8 @@ import { reading, shelves as log, type Book, type Section } from '../../content/
 import { covers } from '../../content/covers';
 
 export const PITCH = 2.95, BOARD = 0.24, DEPTH = 1.75, FOV = 20;
+// The box that Pierre hides in is this wide and high.
+export const BOX = 2.1;
 export type Rect = [left: number, top: number, width: number, height: number];
 export interface Volume {
   book: Book;
@@ -30,6 +32,7 @@ export interface Plan {
   bays: Bay[];
   rowY: number[];
   bedside: Bedside[];
+  nook: { x: number; y: number }; // The middle of the foot of Pierre’s box.
 }
 export interface Pose { ppu: number; x: number; y: number }
 
@@ -54,8 +57,9 @@ export function measure(book: Book): Volume {
 
 /* Years run down the case, books along the shelf. */
 type Loose = Omit<Placed, 'row' | 'rect'>;
-type Row = { label: string; first: boolean; items: Loose[]; end: number };
-function shelve({ label, sets }: Section, inner: number, current: boolean) {
+type Row = { label: string; first: boolean; items: Loose[]; end: number; box?: number };
+// Pierre’s box stands among the books of one shelf, counting from the first here.
+function shelve({ label, sets }: Section, inner: number, current: boolean, held: number) {
   let row: Row = { label, first: true, items: [], end: 0 };
   let x = 0.16;
   const rows = [row];
@@ -66,6 +70,12 @@ function shelve({ label, sets }: Section, inner: number, current: boolean) {
     x = 0.16;
   };
   const sized = sets.flat().map(measure);
+  const box = BOX + 0.06;
+  const settle = (from: number) => {
+    if (rows.length - 1 !== held || row.box || x < from) return;
+    row.box = x + box / 2;
+    x += box;
+  };
   // Spare room at the end of a shelf goes to a few jackets, facing out. This
   // year keeps its gap for the books to come.
   const wide = (list: Volume[]) => list.reduce((n, b) => n + b.w + 0.02, 0.3);
@@ -73,7 +83,7 @@ function shelve({ label, sets }: Section, inner: number, current: boolean) {
   if (!current && inner > 6)
     while (
       out.length < 3 && sized.length > 1 &&
-      wide(sized) + [...out, sized.at(-1)!].reduce((n, b) => n + b.d + 0.22, 0) < inner - 0.1
+      wide(sized) + [...out, sized.at(-1)!].reduce((n, b) => n + b.d + 0.22, held ? 0 : box) < inner - 0.1
     )
       out.unshift(sized.splice(out.length ? Math.floor(sized.length / 2) : -1, 1)[0]);
   const pile = inner > 6 && sized.length > 7 && Number(label) % 8 === 4
@@ -82,16 +92,20 @@ function shelve({ label, sets }: Section, inner: number, current: boolean) {
   const starts = new Map(sets.filter((set) => set.length > 1)
     .map((set) => [set[0], wide(set.map(measure)) - 0.3]));
   // A shelf ends early rather than leave one or two books alone on the next.
-  const room = inner - 0.28, full = wide(sized) - 0.3, count = Math.ceil(full / room);
+  const room = inner - 0.28, books = sized.reduce((n, b) => n + b.w + 0.012, 0);
+  const full = books + (held >= 0 && held < Math.ceil(books / room) ? box : 0), count = Math.ceil(full / room);
   const limit = count > 1 && full - (count - 1) * room < room * 0.35 && !starts.size ? 0.16 + full / count + 0.35 : inner - 0.12;
   sized.forEach((b, i) => {
     const run = starts.get(b.book) ?? 0;
+    settle(0.16 + Math.min(books, room - box) / 2);
     if (x + b.w > limit || (x > 1 && run < inner - 0.3 && x + run > inner - 0.12)) next();
     const last = i === sized.length - 1 && !pile.length && !out.length;
     const lean = last && x + 1 < inner ? 0.13 : 0;
     row.items.push({ ...b, x: x + b.w / 2 + (lean ? b.h * Math.sin(lean) * 0.5 + 0.05 : 0), y: 0, lean });
     x += b.w + 0.012;
   });
+  if (rows.length - 1 === held && !row.box) x = Math.max(x, (inner - box) / 2);
+  settle(0);
   // The pile needs room beside the jackets that face out.
   if (pile.length && x + 2.8 + out.reduce((n, b) => n + b.d, 0) < inner) {
     let y = 0;
@@ -137,8 +151,9 @@ function nightstand(): Bedside[] {
 // How many shelves to a case, how many of the first case stay clear of the
 // nightstand, and how far one case stands from the next.
 export function arrange(inner: number, high: number, lead: number, apart: number): Plan {
-  const rows = log.flatMap((section, i) => shelve(section, inner, i === 0));
-  const rowY = rows.map((_, i) => -(i + 1) * PITCH + BOARD);
+  const rows: Row[] = [], boards = (i: number) => -(i + 1) * PITCH + BOARD;
+  log.forEach((section, i) => rows.push(...shelve(section, inner, i === 0, (lead > 1 ? 1 : -1) - rows.length)));
+  const rowY = rows.map((_, i) => boards(i));
   const shelves = rows.map((row, i): Shelf => ({
     ...row,
     items: row.items.map((it) => {
@@ -155,10 +170,12 @@ export function arrange(inner: number, high: number, lead: number, apart: number
     bays.push({ from, to, x: k * apart, y: from * PITCH });
     from = to;
   }
-  return { inner, shelves, bays, rowY, bedside: nightstand() };
+  // On a phone the box stands on the empty shelf behind the lamp.
+  const nook = { x: (lead > 1 && rows[1]?.box) || inner - BOX / 2 - 0.1, y: boards(1) };
+  return { inner, shelves, bays, rowY, bedside: nightstand(), nook };
 }
 // The square frame of the cat, which fills three quarters of its width.
-export const catSize = (inner: number) => (inner > 8 ? 4.2 : inner > 6 ? 3.5 : 2.9);
+export const catSize = (inner: number) => (inner > 8 ? 4.6 : inner > 6 ? 3.8 : 3.2);
 
 /* The lens. A pose gives the pixels in one unit on the shelf plane, and the
    point of that plane in the middle of the view. */

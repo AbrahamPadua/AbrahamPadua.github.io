@@ -1,5 +1,6 @@
 // What stands on the wall between the cases, for the cat to use.
 import * as THREE from 'three';
+import { BOX } from './layout';
 import { dice, sheet } from './paper';
 import { RIM, type Perch } from './pose';
 
@@ -198,6 +199,23 @@ function stepsPiece(tools: Tools, low: number, rise: number): Piece {
     return { x, y, z: 0, turns: true };
   });
   return { kind: 'steps', group, images: [], perches };
+}
+
+/** Pierre’s own box, of black card with a round hole. It stands on a shelf. */
+export function nook({ solid, ivory, card }: Tools) {
+  const group = new THREE.Group(), half = BOX / 2, hole = BOX * 0.345, deep = 1.4;
+  const black = new THREE.MeshStandardMaterial({ color: '#2b2927', map: (ivory as THREE.MeshStandardMaterial).map, roughness: 0.9, dithering: true });
+  const front = new THREE.Shape([[-half, 0], [half, 0], [half, BOX], [-half, BOX]].map(([x, y]) => new THREE.Vector2(x, y)));
+  front.holes.push(new THREE.Path().absarc(0, half, hole, 0, Math.PI * 2, true));
+  const plate = new THREE.ExtrudeGeometry(front, { depth: 0.07, bevelEnabled: false, curveSegments: 48 });
+  // The texture counts in units of the shape, so one sheet covers the front.
+  solid(plate, black, group, 0, 0, -0.07);
+  for (const s of [-1, 1]) solid(new THREE.BoxGeometry(0.05, BOX, deep), black, group, s * (half - 0.025), half, -0.07 - deep / 2);
+  for (const y of [0.025, BOX - 0.025]) solid(new THREE.BoxGeometry(BOX - 0.1, 0.05, deep), black, group, 0, y, -0.07 - deep / 2);
+  solid(new THREE.PlaneGeometry(BOX, BOX), black, group, 0, half, -deep);
+  // The card is pale where it was cut.
+  solid(new THREE.TorusGeometry(hole, 0.011, 8, 96), card, group, 0, half, 0);
+  return group;
 }
 
 /** The piece to the left of a case, counting from the second one. */

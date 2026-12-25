@@ -1,26 +1,27 @@
 // The poses of the cat, and a leap between two places. Numbers only, so the
 // page can plan them before anything is drawn.
 import { clamp, mix } from './layout';
+import landmarks from './frames.json';
 
 export type Point = [x: number, y: number];
-// Landmarks in the 400 px square of each frame.
-export interface Frame { ground: number; eye: Point; base: Point; tip: Point }
-export const frames: Frame[] = [
-  { ground: 302, eye: [331, 200], base: [150, 252], tip: [42, 268] },
-  { ground: 302, eye: [316, 157], base: [135, 245], tip: [26, 270] },
-  { ground: 304, eye: [324, 114], base: [135, 205], tip: [38, 224] },
-  { ground: 304, eye: [334, 87], base: [140, 152], tip: [30, 163] },
-  { ground: 304, eye: [346, 104], base: [160, 137], tip: [28, 130] },
-  { ground: 304, eye: [339, 149], base: [135, 133], tip: [28, 138] },
-  { ground: 307, eye: [339, 197], base: [130, 152], tip: [32, 178] },
-  { ground: 310, eye: [342, 209], base: [138, 230], tip: [25, 256] },
-];
+// Landmarks in the 400 px square of each frame. scripts/cats.mjs writes them.
+export interface Frame {
+  ground: number;
+  eyes: Point[];
+  ear: [root: Point, tip: Point];
+  base?: Point; // Of the tail, in profile.
+  tip?: Point;
+}
+// Eight frames of a leap, Pierre’s face in his box, then how he sits elsewhere.
+export const frames = landmarks as unknown as Frame[];
+export const FACE = { left: 8, front: 10, right: 12, shut: 13, sleepy: 14, scared: 15 }, CROUCH = 16;
 export interface Perch {
   x: number;
   y: number; // Under its feet.
   z: number;
   way?: 1 | -1; // The way it faces there.
   turns?: boolean; // Room to look behind it.
+  nook?: boolean; // His box, with a round hole to look out of.
 }
 export interface CatPose {
   x: number; y: number; z: number;
@@ -30,15 +31,16 @@ export interface CatPose {
   curl: number;
   nod: number;
   ear: number;
-  sway: number; // The wiggle before a leap.
+  sway: number; // The wiggle before a leap, or how far the face leans.
   tuck: number; // 1 draws the tail in.
   squash: number;
   roll: number;
   blink: number; // 1 with the eye shut.
+  dark: number; // 1 at the back of his box, where only the eyes show.
 }
 export const sitting = (at: Perch): CatPose => ({
-  x: at.x, y: at.y, z: at.z, way: at.way ?? 1, frame: 0, tail: 0, curl: 0, nod: 0, ear: 0,
-  sway: 0, tuck: 0, squash: 0, roll: 0, blink: 0,
+  x: at.x, y: at.y, z: at.z, way: at.way ?? 1, frame: CROUCH, tail: 0, curl: 0, nod: 0, ear: 0,
+  sway: 0, tuck: 0, squash: 0, roll: 0, blink: 0, dark: 0,
 });
 export const smooth = (a: number, b: number, t: number) => {
   const k = clamp((t - a) / (b - a), 0, 1);

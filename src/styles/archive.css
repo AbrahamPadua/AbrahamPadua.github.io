@@ -25,9 +25,11 @@
   --cut: max(74px, 7.625vw);
   position: relative; z-index: 1;
   padding-block: calc(var(--cut) + clamp(14px,1.7vw,40px)) clamp(84px,10vw,225px);
-  background: linear-gradient(var(--paper),var(--paper)) 0 calc(var(--cut) - 1px) no-repeat;
+  background: none;
   scroll-margin-top: calc(-1 * var(--cut) + 6px);
 }
+/* A box, since high contrast mode drops a gradient. */
+.archive-intro::before { content: ''; position: absolute; inset: calc(var(--cut) - 1px) 0 0; z-index: -1; background: var(--paper); }
 .opening-range { position: absolute; left: 0; bottom: calc(100% - .7 * var(--cut)); width: 1px; height: 140vh; pointer-events: none; }
 .paper-edge { position: absolute; inset: 0 0 auto; width: 100%; height: var(--cut); pointer-events: none; }
 /* The sheets part a little as the page comes up, driven by the scroll
@@ -61,10 +63,6 @@
 .turn[data-leaf=landed] .falling-leaf { opacity: 0; transition: opacity .16s linear; }
 .leaf-shade { z-index: 2; will-change: transform; }
 .leaf-shade::before { background: rgb(38 30 20 / var(--fill, 0)); }
-@media print {
-  .turn[data-leaf] .leaf { opacity: 1; }
-  .falling-leaf, .leaf-shade { display: none; }
-}
 .mind p {
   font: 388 clamp(40px,5.03vw,122px)/1.045 var(--serif);
   letter-spacing: -.038em; text-wrap: pretty; max-width: 24ch; margin-left: -.052em;

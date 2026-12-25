@@ -1,0 +1,76 @@
+/* The pages on paper: words and pictures in reading order, dark on white,
+   with or without printed backgrounds. Page.astro links this file last and
+   for print only. The margins in the print dialog decide whether the phone
+   or the desktop rules apply, so settle here whatever differs between them. */
+@page { margin: 16mm; }
+:root { --paper: #fff; --edge: 0px; --body: 20px; --small: 17px; --caption: 15px; background: #fff; }
+body { zoom: .75; }
+canvas, button, .skip, .primary, .menu, .trail-nav, .open-book,
+.arrival-tip, .sculpture, .subjects, .shadow, .archive-heading, .opening-range, .falling-leaf, .leaf-shade,
+.paper-edge, .hem, .trident, .night-view, .night-foot, .shelf-list, .catalogue-controls, .course summary svg,
+.cat-run, .closing header a, .colophon:not([open]), .colophon summary span,
+.binding, .return, .route-line > a, .back-shelf, .sync-controls, .leaf::before, .headphones .plate::before {
+  display: none !important;
+}
+.dark, .sheet, .reader, .headphones, .masthead, .jacket, .colophon div { background: none !important; color: var(--ink) !important; }
+/* A visitor may print during the entrance or while the sheets fall. */
+.masthead, main, .display-name, .introduction, .leaf { opacity: 1 !important; mix-blend-mode: normal !important; }
+.opening, .display-name, .introduction, .library, .library > h2, .night-still, .mind .leaf, .context, .project-image > figure { position: static !important; }
+.masthead, .opening, .library, .closing, .reader, .project, .book-detail { height: auto !important; min-height: 0 !important; }
+
+.masthead, .sheet, .works, .library { padding-block: 0 48px !important; }
+.closing { padding-block: 0 !important; }
+.chapter.chapter { font-size: 60px; padding: .1em 0 .4em; }
+.meta.meta { font-size: var(--caption); }
+.masthead p, .introduction { font-size: var(--body); }
+.masthead { padding-bottom: 24px !important; }
+.display-name { display: flex; gap: 2.7vw; }
+.display-name svg { width: auto; }
+.introduction { margin-block: 20px 48px; }
+.archive-intro { margin-top: 0; }
+.mind, .now, .library, .interests-line, .appointments article { display: grid; grid-template-columns: 32.3% 1fr; gap: 0; }
+.mind .leaf { rotate: none; filter: none; width: 80%; aspect-ratio: auto; margin: 0; padding: 0; gap: 16px; }
+.mind p, .interests-line p { font-size: 40px; }
+.now > div { display: block; margin: 0; }
+.now time { margin-top: 0; }
+.thoughts nav > a { grid-template-columns: 32.3% 1fr auto; padding-block: 14px; }
+.thoughts nav > a > *, .course-name { grid-area: auto !important; }
+.library > h2 { grid-area: 1 / 1; }
+.night-still { display: block !important; grid-area: 1 / 2; }
+.night-still img { aspect-ratio: 2; object-fit: cover; object-position: 0 22%; }
+.curriculum header { display: flex; margin-bottom: 0; }
+.curriculum header p { padding: 0; }
+.course summary { grid-template-columns: 22% 1fr 17%; }
+.work.work { grid-template-columns: 1fr 1.6fr; gap: 40px; padding: 0 0 40px; }
+.work .work-plate.work-plate { grid-area: 1 / 1; margin: 0; padding: 0; }
+.work .work-word.work-word { padding: 0; }
+.work.work h3 { font-size: 50px; }
+.thoughts h3, .appointments h3 { font-size: 34px; }
+.course-name, .now dd a { font-size: 27px; }
+.materials { grid-template-columns: 32.3% 1fr 1fr; }
+.toolbox dl > div { grid-template-columns: 27% 50% 1fr; gap: 0; padding-block: 20px; }
+.toolbox dd + dd { justify-self: end; }
+.closing .email { font-size: 64px; margin-block: .3em; }
+.closing .email > span { display: inline; }
+.contact-line { margin: 0; }
+.contact-line a[href^=http]::after { content: attr(href); }
+
+.project h1, .reading h1, .book-copy h1 { font-size: 60px !important; }
+.project { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+.project-intro { display: block; padding: 0; }
+.project .plate img { max-height: 560px !important; }
+.reader .leaf { margin: 0; padding: 0; }
+.reader .leaf-top { justify-content: space-between; }
+.reader .reading.reading { margin: 24px 0 40px; }
+.reader .related { padding-left: 0 !important; }
+/* Browsers leave backgrounds out by default, and these are the picture. */
+.films, .cover { print-color-adjust: exact; }
+/* Chrome shrinks the page to fit a positioned box beyond its edge, even a
+   clipped one. Paint each frame on the strip itself. */
+.track span::before { display: none; }
+.track span { background: url('/art/leap.webp') calc(var(--col) * 33.333%) calc(9.6% + var(--row) * 80.9%) / 400% auto; }
+
+h1, h2, .research-title, .curriculum header { break-after: avoid; }
+.library > h2 { break-after: auto; }
+.catalogue-footer { break-before: avoid; }
+.leaf, .now dl > div, .thoughts nav > a, .library, .course, .work, .interests-line, .appointments article, .materials, .toolbox dl > div, .closing, .plate, .pulse, .films { break-inside: avoid; }

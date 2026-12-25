@@ -40,9 +40,11 @@ export function setupOpening(opening: HTMLElement) {
   }
   const turn = opening.parentElement;
   // A hero that will not move needs no extra scroll before the archive.
+  // Later on, change that only at the very top, or what is being read would jump.
   turn?.toggleAttribute('data-still', !!connection?.saveData);
   function fallback() {
-    turn?.setAttribute('data-still', '');
+    // Reduced motion has already taken the extra scroll away.
+    if (!scrollY || reduced.matches) turn?.setAttribute('data-still', '');
     entry?.abort();
     closePreview();
     sculpture?.destroy();
@@ -118,7 +120,7 @@ export function setupOpening(opening: HTMLElement) {
         fallback();
         return;
       }
-      turn?.removeAttribute('data-still');
+      if (!scrollY) turn?.removeAttribute('data-still');
       sculpture.visible(inView);
       // A pointer may already be resting on the first bookmark when
       // the optional renderer finishes loading over the still.

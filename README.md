@@ -48,6 +48,8 @@ The tests build the static site, start a temporary server and use Playwright wit
 
 Run `npm run build` for the static files alone. Set `SITE_URL` to the site origin to include canonical URLs and the social preview image. The paths assume the site sits at the root of its domain.
 
+Printed pages and PDFs show dark text on white, without the 3D scenes, menus and buttons ([print.css](src/styles/print.css)).
+
 ## Publish
 
 [The workflow](.github/workflows/site.yml) runs the type check, the reading import test and all three test suites on every pull request. A push to `master` runs them again, then builds with the public address and deploys `dist/` to GitHub Pages. If a test fails, the live site stays as it was. A newer push cancels the run before it, so only the latest version is deployed. The tests run on macOS because the rendering ones need a GPU and the Linux runners have none.

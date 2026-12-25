@@ -15,6 +15,7 @@ export function setupNight(section: HTMLElement) {
   const [visit] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
   const from = document.referrer.startsWith(location.origin) ? /\/library\/([^/]+)\/$/.exec(document.referrer)?.[1] : undefined;
   const returning = visit?.type === 'back_forward' || !!from;
+  const photo = section.querySelector<HTMLImageElement>('.night-still img')!;
   const pager = section.querySelector<HTMLElement>('.night-pager')!, paws = pager.querySelector<HTMLElement>('.paws')!;
   const [before, after] = pager.querySelectorAll<HTMLButtonElement>('[data-step]');
   const paw = pager.querySelector('template')!;
@@ -28,6 +29,7 @@ export function setupNight(section: HTMLElement) {
     // Dark, under the lamp, with the torch, and by the moon at the next case.
     looks: [[0, 0], [1, 0], [1, 1], [1, 1, 1]],
     read,
+    dropped: prepare,
     live: (now) => (started ? antics.live(now) : false),
     extras(overlay, lamp) {
       lampButton = cover(element('button', { type: 'button', 'aria-label': 'Lamp', 'aria-pressed': String(lit) }), lamp);
@@ -173,9 +175,19 @@ export function setupNight(section: HTMLElement) {
     lit = true;
     lampButton?.setAttribute('aria-pressed', 'true');
   }
+  // The lamp is on already, after a book or in the photograph.
+  function settled() {
+    const stage = drive.stage!, { state } = stage;
+    switchOn();
+    for (const key of ['lamp', 'rise']) drive.cancel(key);
+    state.lamp = state.rise = 1;
+    state.torch = slide ? 1 : 0.45;
+    drive.aim.beamX = state.beam.x = stage.plan.bays[slide].x + drive.lens.inner - 1.4;
+    stage.lampShadow();
+  }
   async function arrive() {
-    if (lit || !started || !drive.stage || !half) return;
-    const { stage, aim } = drive;
+    if (lit || section.dataset.stage !== 'ready' || !half) return;
+    const { aim } = drive, stage = drive.stage!;
     switchOn();
     await wake();
     // Once the lights are steady, link the torch alone and the moonlit cases.
@@ -234,24 +246,29 @@ export function setupNight(section: HTMLElement) {
       const { state, plan } = await drive.start();
       started = true;
       if (returning) {
-        switchOn();
         const book = from ? drive.find(from) : undefined;
         slide = clamp(Number(history.state?.shelf ?? (book ? bayOf(book) : 0)), 0, plan.bays.length - 1);
         state.slide = slide;
-        state.lamp = state.rise = 1;
-        state.torch = slide ? 1 : 0.45;
-        drive.aim.beamX = state.beam.x = plan.bays[slide].x + drive.lens.inner - 1.4;
+        settled();
         mark();
         antics.settle(slide);
       }
       drive.kick();
       requestAnimationFrame(prepare);
-      void arrive();
     } catch (error) {
       if (import.meta.env.DEV) console.warn('Using the still nightstand', error);
       failed = true;
       prepare();
     }
+  }
+  // The visitor is here before the room. The photograph stands in, unless the
+  // room is only a moment away.
+  async function standIn() {
+    photo.loading = 'eager';
+    try {
+      await Promise.all([photo.decode(), new Promise((resolve) => setTimeout(resolve, 500))]);
+    } catch { return; /* It stays dark until the room is ready. */ }
+    if (!started) section.dataset.photo = '';
   }
   // Start well before it is needed. The books are printed between frames.
   // A jump to this section can report both sides of it at once. The last one counts.
@@ -267,14 +284,20 @@ export function setupNight(section: HTMLElement) {
   // change event.
   function prepare() {
     approach.disconnect();
-    if (failed || !capable()) {
+    if (failed || !capable() || drive.stage?.lost) {
       section.dataset.stage = 'still';
+      section.dataset.photo = '';
       return look();
     }
+    // The room comes up over the photograph with its lamp on.
+    if (started && near && 'photo' in section.dataset && drive.stage!.state.lamp < 1) settled();
     section.dataset.stage = started ? 'ready' : 'dark';
     look();
     if (!loading) approach.observe(section);
-    if (started) void drive.size();
+    if (started) {
+      void drive.size();
+      void arrive();
+    }
     if (watching) return;
     watching = true;
     new IntersectionObserver((entries) => {
@@ -282,6 +305,7 @@ export function setupNight(section: HTMLElement) {
       half = entry.intersectionRatio > 0.5;
       near = entry.isIntersecting;
       look();
+      if (near && !started) void standIn();
       void arrive();
     }, { threshold: [0, 0.52] }).observe(section);
   }

@@ -460,6 +460,7 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
     state, books, bedside, nightstand, lampAt: lamp.position, cat, pet, pieces, perches,
     build, move, resize, place, draw, lampShadow, warm, rehearse,
     get plan() { return plan; },
+    get lost() { return context.isContextLost(); },
     // The jacket of a pulled book, as a rectangle on the screen.
     jacket({ mesh, item }: Mover) {
       mesh.updateWorldMatrix(true, false);

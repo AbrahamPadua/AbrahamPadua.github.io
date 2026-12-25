@@ -6,11 +6,12 @@ import '../styles/library.css';
 <!-- The same stack of cut sheets as the top of the archive, on both sides. -->
 <div class="hem over" aria-hidden="true"><svg><use href="#paper-edge" /></svg></div>
 <section class="library dark" id="library" aria-labelledby="library-title">
-  <!-- The settled room, for a visit without motion, WebGL or scripting. -->
+  <!-- The settled room, for a visit without motion, WebGL or scripting, and
+       for a visitor who is here before the room. -->
   <div class="night-still" aria-hidden="true">
     <picture>
       <source media="(max-width: 760px)" srcset="/art/night-small.webp" width="780" height="1688" />
-      <img src="/art/night.webp" alt="" width="1600" height="1200" loading="lazy" decoding="async" />
+      <img src="/art/night.webp" alt="" width="1600" height="1200" loading="lazy" fetchpriority="high" decoding="async" />
     </picture>
   </div>
   <div class="night-view">
@@ -33,13 +34,16 @@ import '../styles/library.css';
       </svg></template>
     </div>
   </div>
-  <!-- The same shelves for a screen reader while the room is a photograph. -->
-  <div class="shelf-list sr-only">
-    {groups.map(({ label, books }) => <Fragment>
-      <h3>{label}</h3>
-      <ul>{books.map((book) => <li><a href={bookPath(book)} tabindex="-1">{book.title}</a>, {book.author}</li>)}</ul>
-    </Fragment>)}
-  </div>
+  <!-- The same shelves as a list while the room is a photograph. -->
+  <details class="shelf-list">
+    <summary>All books <span aria-hidden="true">+</span></summary>
+    <div>
+      {groups.map(({ label, books }) => <section>
+        <h3>{label}</h3>
+        <ul>{books.map((book) => <li><a href={bookPath(book)}>{book.title}</a>, {book.author}</li>)}</ul>
+      </section>)}
+    </div>
+  </details>
 </section>
 <div class="hem" aria-hidden="true"><svg><use href="#paper-edge" /></svg></div>
 <script>

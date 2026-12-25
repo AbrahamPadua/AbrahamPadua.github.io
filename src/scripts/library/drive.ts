@@ -27,6 +27,8 @@ interface Options {
   // Opens a book at its notes, from its place in the window. Resolves once it
   // is shut.
   read: (book: Book, from: DOMRect, button: HTMLElement) => Promise<void>;
+  // The graphics card dropped the room, or can draw it again.
+  dropped: () => void;
   // Whatever moves by itself. True asks for another frame, a number for one
   // after that many milliseconds.
   live?: (now: number) => boolean | number;
@@ -39,7 +41,7 @@ export const still = matchMedia('(prefers-reduced-motion: reduce)');
 export const linear: Curve = (t) => t;
 export const ease: Curve = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 // The room needs motion, WebGL and a connection that can spare it. A
-// photograph and a plain list for screen readers stand in for it.
+// photograph and a plain list of the books stand in for it.
 export const capable = () => {
   const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
   return !still.matches && !connection?.saveData && 'WebGL2RenderingContext' in window;
@@ -56,7 +58,7 @@ export function cover<T extends HTMLElement>(node: T, [x, y, w, h]: Rect) {
   return node;
 }
 
-export function createDrive(view: HTMLElement, { pose, looks, extras, focused, read, live }: Options) {
+export function createDrive(view: HTMLElement, { pose, looks, extras, focused, read, dropped, live }: Options) {
   const canvas = element('canvas', { 'aria-hidden': 'true' });
   const hits = view.querySelector<HTMLElement>('.hits')!, boards = view.querySelector<HTMLElement>('.boards')!;
   const lens = new Lens(), tweens = new Map<string, Tween>();
@@ -251,7 +253,9 @@ export function createDrive(view: HTMLElement, { pose, looks, extras, focused, r
       }
       if (next === undefined) return;
       event.preventDefault();
-      choose(clamp(next, 0, targets.length - 1));
+      next = clamp(next, 0, targets.length - 1);
+      choose(next);
+      bring(books[next], plan);
     });
     // The nightstand stands forward of the shelf, so project it back.
     stage.place(lens.home());
@@ -280,6 +284,14 @@ export function createDrive(view: HTMLElement, { pose, looks, extras, focused, r
   function choose(i: number, focus = true) {
     for (const [n, button] of targets.entries()) button.tabIndex = n === i ? 0 : -1;
     if (focus) targets[i].focus({ preventScroll: true });
+  }
+  // The page moves just enough to show the book, with room for its jacket. The
+  // view may still be on its way there, so measure from where it will rest.
+  function bring({ row, rect: [, up, , tall] }: Mover, { bays }: Plan) {
+    const k = bays.findIndex(({ to }) => row < to), { ppu, y } = lens.home(k), room = 0.25;
+    const top = view.getBoundingClientRect().top + lens.h / 2 - (bays[k].y + up + room - y) * ppu;
+    const below = top + (tall + 2 * room) * ppu - innerHeight;
+    scrollBy(0, Math.min(top, Math.max(0, below)));
   }
   const plan = () => arrange(lens.inner, lens.high, lens.lead, lens.apart);
   const suits = ({ inner, bays }: Plan) => inner === lens.inner && Math.max(...bays.map(({ from, to }) => to - from)) === lens.high;
@@ -319,9 +331,15 @@ export function createDrive(view: HTMLElement, { pose, looks, extras, focused, r
       clearTimeout(timer);
       timer = window.setTimeout(size, 60);
     });
+    canvas.addEventListener('webglcontextlost', () => {
+      // A book on its way out would open by itself on the return.
+      pull(null);
+      dropped();
+    });
     canvas.addEventListener('webglcontextrestored', () => {
       stage!.lampShadow();
       kick();
+      dropped();
     });
     await stage.rehearse(pose());
     return stage;

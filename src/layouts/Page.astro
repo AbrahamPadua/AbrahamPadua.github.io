@@ -5,6 +5,7 @@ import '@fontsource-variable/newsreader/standard.css';
 import '@fontsource-variable/newsreader/standard-italic.css';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import '../styles/core.css';
+import print from '../styles/print.css?url';
 import { person } from '../content/profile';
 import type { Entry } from '../content/entries';
 import Header from '../components/Header.astro';
@@ -44,5 +45,7 @@ const canonical = !noindex && Astro.site && new URL(Astro.url.pathname, Astro.si
     <Header home={!title} />
     <main id="main" tabindex="-1"><slot /></main>
     <slot name="after" />
+    <!-- After the styles Astro adds to the head, so that paper has the last word. -->
+    <link rel="stylesheet" href={print} media="print" />
   </body>
 </html>

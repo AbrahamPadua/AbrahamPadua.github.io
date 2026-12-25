@@ -22,6 +22,8 @@ const gatherAt = 0.5;
 const gatherTime = 1.15;
 // The loose sheet hangs here, just clear of the stack, until its place is in view.
 const hover = 0.2 * fallTime;
+// Seconds after the last scroll until it stops moving there.
+const patience = 3;
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 const lanes = [-620, 420, 880, -260, 640];
 
@@ -81,6 +83,8 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
     time = 0,
     total = 0,
     flown = 0,
+    calm = 0,
+    breath = 1,
     pushed = -Infinity,
     landed = true;
   // A hard flick can cross the whole hero in one step, just as a link does.
@@ -90,6 +94,13 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
     pushed = performance.now();
   };
   for (const type of ['wheel', 'touchmove', 'keydown']) window.addEventListener(type, push, { passive: true, signal });
+  // The hero's own progress ends before the page has brought the sheet's place.
+  const wake = () => {
+    if (landed) return;
+    calm = time + patience;
+    request();
+  };
+  window.addEventListener('scroll', wake, { passive: true, signal });
   let fallingSheet: PaperSheet | undefined;
   let origin = { x: 0, y: 0, width: 1, height: 1 };
   let paths: ReturnType<typeof makePaths> = [];
@@ -322,6 +333,8 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
     armed = false;
     landed = false;
     flown = 0;
+    calm = patience;
+    breath = 1;
     prepare();
     const box = area.getBoundingClientRect();
     fallingSheet = sheets[utakPage];
@@ -400,10 +413,8 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
         paths = makePaths(fallingSheet);
         total = Math.max(fallTime, ...paths.map((p) => p.delay + p.duration));
       }
-      if (Number.isNaN(start)) {
-        start = now;
-        time = 0;
-      }
+      // The clock stands still while nothing is drawn.
+      if (Number.isNaN(start)) start = now - time * 1000;
       const step = (now - start) / 1000 - time;
       time += step;
       if (state === 'gathering') {
@@ -416,6 +427,7 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
         request();
         return;
       }
+      let still = false;
       if (!landed) {
         flown += step;
         const waits = !!leaf && flown > hover && leaf.getBoundingClientRect().top > innerHeight * 0.7;
@@ -430,8 +442,11 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
           gather();
           return;
         }
-        // It breathes while it waits, so it does not look stuck.
-        steer(Math.min(1, flown / fallTime + (waits ? 0.012 * Math.sin(2 * time) : 0)));
+        // It breathes while it waits, so it does not look stuck. With nobody
+        // scrolling the breath dies away, and nothing is drawn until they do.
+        breath = Math.min(1, Math.max(0, breath + (time < calm ? step : -step)));
+        still = waits && !breath && time >= calm;
+        steer(Math.min(1, flown / fallTime + (waits ? 0.012 * breath * Math.sin(2 * time) : 0)));
         if (flown >= fallTime) land();
       }
       if (landed && (time >= total || covered)) {
@@ -443,7 +458,8 @@ export function createCascade({ host, area, book, renderer, camera, scene, volum
         return;
       }
       if (!covered) disperse(time);
-      request();
+      if (still) start = NaN;
+      else request();
     },
     paint,
     /** The page has covered the hero, or uncovered it. Returns true while a

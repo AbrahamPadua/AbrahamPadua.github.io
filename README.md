@@ -50,6 +50,12 @@ Run `npm run build` for the static files alone. Set `SITE_URL` to the site origi
 
 Printed pages and PDFs show dark text on white, without the 3D scenes, menus and buttons ([print.css](src/styles/print.css)).
 
+## Keep it fast
+
+- After changing `assets/sculpture/relief.bin`, run `node --experimental-strip-types scripts/relief.mjs`. It writes the file for each device to `public/art`. The other sculpture scripts do this themselves.
+- Newsreader is cut to weights from 360 to 480 and sizes from 10 px, and Instrument Sans to widths from 90%. To use anything outside that, change the ranges in [fonts.py](scripts/fonts.py) and run it.
+- Styles are written into each page, and [preload.mjs](scripts/preload.mjs) lists every module a page starts with. Neither needs any care.
+
 ## Publish
 
 [The workflow](.github/workflows/site.yml) runs the type check, the reading import test and all three test suites on every pull request. A push to `master` runs them again, then builds with the public address and deploys `dist/` to GitHub Pages. If a test fails, the live site stays as it was. A newer push cancels the run before it, so only the latest version is deployed. The tests run on macOS because the rendering ones need a GPU and the Linux runners have none.
@@ -60,7 +66,7 @@ Before merging, review the [CV](public/abraham-padua-cv.pdf), public links, subm
 
 [Open the Blender model](assets/sculpture/Paper-Brain.blend) · [Edit and export a sheet](assets/sculpture/README.md) · [Review the browser captures](docs/review/README.md)
 
-The 184 individual sheets comprise 126 across the cortex, 27 in the stem, 28 in the cerebellum and three printed bookmarks. Together they form a whole brain with two hemispheres, folded on every face. Each white sheet is a complete section from the left side to the right. [The sculptor](scripts/solid_brain.py) cuts the sections and [the mesh builder](src/scripts/sculpture/sections.ts) constructs each two-sided surface from their outlines in `public/art/relief.bin`. Every sheet has its own grid of triangles, coordinates on the paper, identity and pivot. The resting surfaces share a vertex buffer and a single draw call.
+The 184 individual sheets comprise 126 across the cortex, 27 in the stem, 28 in the cerebellum and three printed bookmarks. Together they form a whole brain with two hemispheres, folded on every face. Each white sheet is a complete section from the left side to the right. [The sculptor](scripts/solid_brain.py) cuts the sections and [the mesh builder](src/scripts/sculpture/sections.ts) constructs each two-sided surface from their outlines in `assets/sculpture/relief.bin`. [The packer](scripts/relief.mjs) sends each device only the numbers it reads, `public/art/relief.bin` to a desktop and `relief-small.bin` to a phone, and the paper comes out identical. Every sheet has its own grid of triangles, coordinates on the paper, identity and pivot. The resting surfaces share a vertex buffer and a single draw call.
 
 On a fresh visit the first frame is black. A small moving crop of the orange tip bridges the time before WebGL starts. [The entrance](src/scripts/sculpture/arrival.ts) measures its live position. Airborne sheets flex along two axes as they arrive through the sides and top. The animation lasts 3.32 seconds and yields to a press, tap, key or scroll. Back, site links and direct links to a subject or section skip it.
 

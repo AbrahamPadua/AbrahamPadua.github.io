@@ -6,11 +6,17 @@ import { stations, resting, turns } from '../src/scripts/sculpture/insert.ts';
 import { makeAssembly } from '../src/scripts/sculpture/assembly.ts';
 import { makePoses } from '../src/scripts/sculpture/pieces.ts';
 import { paperUniforms, takeSheet } from '../src/scripts/sculpture/paper-spring.ts';
-import { packRelief, unpackRelief } from '../src/scripts/sculpture/relief.ts';
+import { unpackRelief } from '../src/scripts/sculpture/relief.ts';
+import { cutLeaves } from '../src/scripts/sculpture/sections.ts';
+import { packRelief } from '../scripts/relief.mjs';
 import { outlines } from '../scripts/loose-pages.mjs';
 
-const table = await unpackRelief(await readFile(new URL('../public/art/relief.bin', import.meta.url)));
+const table = await unpackRelief(await readFile(new URL('../assets/sculpture/relief.bin', import.meta.url)));
 assert.deepEqual(new Uint8Array(await unpackRelief(await packRelief(table))), new Uint8Array(table), 'The outlines change when they are packed');
+for (const [name, compact] of [['relief', false], ['relief-small', true]]) {
+  const sent = await unpackRelief(await readFile(new URL('../public/art/' + name + '.bin', import.meta.url)));
+  assert.deepEqual(cutLeaves(sent, compact), cutLeaves(table.slice(0), compact), name + '.bin draws different paper. Run scripts/relief.mjs');
+}
 const written = await readFile(new URL('../src/styles/outlines.css', import.meta.url), 'utf8');
 assert.equal(written.replaceAll('\r', ''), await outlines(), 'The loose sheets no longer match the brain. Run scripts/loose-pages.mjs');
 const profiles = new Int16Array(table);

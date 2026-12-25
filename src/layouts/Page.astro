@@ -1,8 +1,6 @@
 ---
 import '@fontsource-variable/geist/wght.css';
-import '@fontsource-variable/instrument-sans/wdth.css';
-import '@fontsource-variable/newsreader/standard.css';
-import '@fontsource-variable/newsreader/standard-italic.css';
+import '../styles/fonts.css';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import '../styles/core.css';
 import print from '../styles/print.css?url';
@@ -38,6 +36,11 @@ const canonical = !noindex && Astro.site && new URL(Astro.url.pathname, Astro.si
     {canonical && <meta property="og:image:alt" content="A brain sculpted from folded paper with an orange bookmark." />}
     {noindex && <meta name="robots" content="noindex" />}
     <link rel="icon" href="/bookmark.svg" type="image/svg+xml" />
+    <!-- Chrome fetches a page when the pointer rests on its link. Nothing runs
+         until the visit. Other browsers ignore this, and so does data saver. -->
+    <script is:inline type="speculationrules">
+      {"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/*.pdf"}}]},"eagerness":"moderate"}]}
+    </script>
     <slot name="head" />
   </head>
   <body>

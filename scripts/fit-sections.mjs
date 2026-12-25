@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { bookmarks, count, makeLeaves } from '../src/scripts/sculpture/geometry.ts';
 import { surface } from './surface.mjs';
-import { packRelief } from '../src/scripts/sculpture/relief.ts';
+import { master, packRelief, writeRelief } from './relief.mjs';
 import { packFit, attachFit } from './section-data.mjs';
 
 function fit(table, compact) {
@@ -112,6 +112,6 @@ function fit(table, compact) {
 
 const raw = readFileSync(0);
 const table = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
-const out = await packRelief(attachFit(table, fit(table, false), fit(table, true)));
-writeFileSync('public/art/relief.bin', new Uint8Array(out));
-console.log('Seated both sizes in', out.byteLength, 'bytes');
+const seated = attachFit(table, fit(table, false), fit(table, true));
+writeFileSync(master, await packRelief(seated));
+await writeRelief(seated);

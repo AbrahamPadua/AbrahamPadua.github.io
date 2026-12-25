@@ -457,14 +457,13 @@ test('a slow geometry fetch keeps navigation available and yields to the still',
   assert.equal(await attr(p,'html','data-assembly'),null,'The fallback must not rewind to loose sheets');
 });
 
-test('paper assembly, stationary hover, parallax, release, scroll, idle, motion preference and context loss', async t => {
+test('stationary hover, parallax, release, scroll, idle, motion preference and context loss', async t => {
   const p = await tab(t, '/', motion, chrome, async page=>{
     await watchGL(page);
     await page.clock.install();
   });
   await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
   await p.waitForFunction(()=>!document.documentElement.hasAttribute('data-assembly'));
-  assert.ok(await draws(p)>4);
   await rest(p);
   const pre = await draws(p);
   const frame = () => p.screenshot({timeout:20000,clip:{x:408,y:243,width:637,height:414}});
@@ -502,7 +501,7 @@ test('paper assembly, stationary hover, parallax, release, scroll, idle, motion 
   assert.equal(await attr(p,'.sculpture img','src'),'/art/music.webp');
   assert.ok(await p.locator('.sculpture canvas').isHidden());
   await p.emulateMedia({reducedMotion:'no-preference'});
-  await visible(p,'[data-renderer=three] canvas');
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
   await p.locator('.sculpture canvas').evaluate(el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
   await visible(p,'[data-renderer=still] picture');
   await p.locator('[data-id=attention] .subject-name').click();

@@ -1,0 +1,18 @@
+/* Two cats as sprites. No script needed.
+     <span class="kitty tuxedo walk" role="img" aria-label="A tuxedo cat"></span>
+   Cat: moustache or tuxedo. Action: sit (default), walk or sleep.
+   Size: --kitty, sharp up to 128px on a 2x screen. Add .left to face the other way. */
+.kitty {
+  display: inline-block;
+  width: var(--kitty, 128px);
+  aspect-ratio: 1;
+  background: 0 0 / 1200% 300% no-repeat;
+  animation: kitty 2.4s steps(12, jump-none) infinite;
+}
+.kitty.moustache { background-image: url("moustache.webp"); }
+.kitty.tuxedo { background-image: url("tuxedo.webp"); }
+.kitty.walk { background-position-y: 50%; animation-duration: 0.9s; }
+.kitty.sleep { background-position-y: 100%; animation-duration: 4s; }
+.kitty.left { scale: -1 1; }
+@keyframes kitty { to { background-position-x: 100%; } }
+@media (prefers-reduced-motion: reduce) { .kitty { animation: none; } }

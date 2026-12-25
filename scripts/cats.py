@@ -28,6 +28,7 @@ args = args.parse_args(sys.argv[sys.argv.index("--") + 1:])
 # Blender takes a relative path from the root of the drive.
 args.out = os.path.abspath(args.out)
 PIERRE = args.name == "pierre"
+OTHER = 1  # -1 paints each side with the coat of the other one.
 rng = np.random.default_rng(7)
 V = lambda *v: np.array(v, np.float32)
 unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-6)
@@ -141,6 +142,7 @@ def oval(u, v, cu, cv, ru, rv, turn=0.0):
 
 def face_coat(p):
     """Where the head is white. Seen from the front, u is to the viewer's right."""
+    p = lifted(p) * V(1, OTHER, 1)
     q = p + noise(p * 1.7 + 9) * 0.20 + noise(p * 5) * 0.07
     x, u, v = q.T
     if PIERRE:
@@ -149,35 +151,70 @@ def face_coat(p):
         right = np.interp(v, [-9, -0.2, 0.8, 1.5, 2.2, 2.9, 3.5], [9, 9, 2.75, 2.45, 2.00, 1.40, 0.75])
         # Black comes down behind the cheek on that side.
         white = (u > left) & (u < right) & (v < 3.5) & (x > np.where(u > 1.2, 0.9, -0.9) - 0.9 * v)
-        smudge = oval(u, v, 0.66, 1.72, 0.60, 1.12, 0.26) & (x > 1)
-        lip = (oval(u, v, -0.92, -1.08, 0.42, 0.40, 0.5) | oval(u, v, 0.98, -1.16, 0.62, 0.40, -0.75)) & (x > 3)
-        chin = oval(u, v, -0.30, -2.70, 0.86, 1.15, 0.2) & (x > 0.3)
+        smudge = oval(u, v, 0.66, 1.72, 0.44, 1.12, 0.26) & (x > 1)
+        lip = (oval(u, v, -0.98, -0.98, 0.36, 0.20, 0.6) | oval(u, v, -0.78, -1.26, 0.20, 0.24, 0.3) | oval(u, v, 0.98, -1.12, 0.54, 0.33, -0.75)) & (x > 3)
+        chin = oval(u, v, -0.30, -2.62, 0.60, 0.95, 0.2) & (x > 0.3)
         return white & ~smudge & ~lip & ~chin
     half = np.interp(v, [-9, -2.6, -1.4, -0.75, -0.2, 0.5, 1.3, 2.2, 3.2], [3.6, 3.4, 2.7, 1.9, 1.05, 0.62, 0.42, 0.28, 0.10])
     return (np.abs(u - 0.05) < half) & (v < 3.2) & (x > -1.5)
 
 
-def body_coat(part, t, around, side, p):
-    """Where the body is white. t runs down each part and around is 0 on the back, 180 on the belly."""
-    q = noise(p * 0.45 + 3) * 0.7 + noise(p * 1.6) * 0.3
-    t, around = t + q[:, 0] * 0.035, around + q[:, 1] * 11
-    trunk, fore, hind = part == 0, part == 1, part == 2
+def body_coat(part, t, side, front, spine, around, hand, p):
+    """Where the body is white. t runs down each part. On a leg side is 1 outside and front is 1 ahead.
+    spine and around place every hair on the trunk: 0 is the hip and the back, 1 the head, 180 the belly.
+    hand is 1 on the cat's left."""
+    q = noise(p * V(1, OTHER, 1) * 0.45 + 3) * 0.7 + noise(p * 1.6) * 0.3
+    t, spine, around = t + q[:, 0] * 0.035, spine + q[:, 0] * 0.022, around + q[:, 1] * 9
+    side, front = side + q[:, 2] * 0.18, front + q[:, 1] * 0.25
+    trunk, fore, hind, left = part == 0, part == 1, part == 2, hand * OTHER > 0
+    below = lambda at, edge: around > np.interp(spine, at, edge)
+    within = lambda c, r, d, s: ((spine - c) / r) ** 2 + ((around - d) / s) ** 2 < 1
     if PIERRE:
-        under = trunk & (around > np.interp(t, [0, 0.12, 0.3, 0.6, 0.78, 0.9, 1], [160, 135, 118, 122, 104, 80, 84]))
-        band = trunk & (np.abs(t - 0.17 - around * 0.0011) < 0.030) & (around > 32) & (around < 150)
-        sleeve = fore & (t > 0.24) & ~((t > 0.40) & (t < 0.63) & (side > -0.35))
-        sock = hind & ((t > 0.60) | ((side < -0.45) & (t > 0.15)))
-        return under | band | sleeve | sock
-    bib = trunk & (around > np.interp(t, [0, 0.74, 0.80, 0.90, 1], [400, 400, 158, 108, 84]))
-    belly = trunk & (t < 0.26) & (around > 152)
-    return bib | belly | (fore & (t > 0.90)) | (hind & (t > 0.66)) | (fore & (side < -0.6) & (t > 0.10) & (t < 0.24))
+        # Few cats have two sides so different. Both are from a film of him.
+        thigh, inside = hind & (t < 0.12), side < -0.25
+        # Right: the white climbs over the shoulder, and there is a patch high on the hip.
+        white = below([0, 0.12, 0.22, 0.30, 0.38, 0.45, 0.52, 0.57, 0.60, 0.65, 0.71, 0.77, 0.83, 0.90, 1],
+                      [165, 148, 122, 118, 142, 130, 138, 84, 46, 34, 42, 60, 58, 68, 84])
+        patch = (np.abs(spine - 0.125) < np.interp(around, [18, 40, 85], [0.050, 0.075, 0.070])) & (around > 20) & (around < 86)
+        tongue = (np.abs(spine - np.interp(around, [70, 125], [0.185, 0.275])) < 0.020) & (around > 66)
+        elbow = within(0.575, 0.030, 122, 28)
+        right = (trunk & (white | tongue) & ~elbow) | ((trunk | thigh) & patch)
+        arm = fore & ((t > 0.36) | white)
+        arm &= ~((oval(t, front, 0.25, -0.95, 0.13, 0.75) | (elbow & (t < 0.3))) & (side > -0.5))
+        arm &= ~(oval(t, front, 0.50, 0.75, 0.105, 0.75) | ((np.abs(t - 0.62) < 0.10) & (front < -0.55)))
+        arm &= ~(inside & (t > 0.12) & (t < 0.84))
+        leg = hind & ((t > 0.85) | ((np.abs(t - 0.40) < 0.022) & (front > -0.6)) | (inside & ((t > 0.62) | (t < 0.34) & (t > 0.12))))
+        right |= arm | leg
+        # Left: the shoulder is dark, a white tongue rises behind it, and a long sweep climbs to the rump.
+        white = below([0, 0.12, 0.24, 0.34, 0.42, 0.50, 0.58, 0.64, 0.72, 0.80, 0.86, 0.91, 0.95, 1],
+                      [168, 158, 144, 132, 136, 142, 132, 150, 150, 136, 98, 54, 36, 58])
+        tongue = (np.abs(spine - 0.565) < np.interp(around, [46, 95, 140], [0.008, 0.026, 0.042])) & (around > 46)
+        sweep = (np.abs(spine - np.interp(around, [30, 70, 135], [0.045, 0.15, 0.34])) < np.interp(around, [30, 70, 135], [0.028, 0.042, 0.056])) & (around > 30)
+        other = (trunk & (white | tongue)) | ((trunk | thigh | (hind & (t < 0.18) & (front > 0))) & sweep)
+        arm = fore & (t > 0.30) & ~((t > 0.39) & (t < 0.76) & (front > 0.05) & (side > -0.6)) & ~(inside & (t > 0.38) & (t < 0.86))
+        leg = hind & ((t > 0.84) | ((np.abs(t - 0.39) < 0.020) & (front > 0.1) & (side > -0.25)) | (inside & ((t > 0.62) | (t < 0.34) & (t > 0.12))))
+        return np.where(left, other | arm | leg, right)
+    bib = trunk & below([0, 0.63, 0.69, 0.78, 0.90, 1], [400, 400, 150, 120, 96, 84])
+    # Wide between his hind legs, a thin stem, then one small spot.
+    belly = trunk & (below([0.02, 0.05, 0.15, 0.24, 0.38, 0.42], [400, 148, 146, 166, 171, 400]) | within(0.51, 0.035, 180, 13))
+    paw = fore & (t > np.where(left, 0.965, 0.90))
+    return bib | belly | paw | (hind & (t > 0.66)) | (fore & (side < -0.6) & (t > 0.10) & (t < 0.24))
 
 
 # ---------------------------------------------------------------- head
 EYE = V(2.62, 1.72, 0.72)
 GAZE = unit(V(1, 0.27, 0.07))
-OPEN = 0.86 if PIERRE else 1.0  # How large the eyes are between the lids.
-MUZZLE = V(5.5, 0, -0.55)
+WIDE, HIGH = (0.86, 0.86) if PIERRE else (0.98, 0.84)  # How large the eyes are between the lids.
+LONG, JAW = (0.60, 0.20) if PIERRE else (0.80, 0.60)  # How much lower than a kitten's the nose and the chin are.
+MUZZLE = V(5.5, 0, -0.55 - LONG)
+
+
+def lifted(p):
+    """The same place on a face with a short muzzle, which is how the face is described below."""
+    p = np.array(p, np.float32)
+    z = p[:, 2]
+    p[:, 2] += (LONG * step(0.6, -0.5 - LONG, z) - (LONG - JAW) * step(-0.5 - LONG, -2.9 - JAW, z)) * step(0.5, 3.2, p[:, 0])
+    return p
 
 
 def eye_frame(side):
@@ -196,7 +233,7 @@ def aperture(p, side, lid):
     x, y, depth = q @ across, q @ up, q @ out
     if lid <= 0.02:
         return np.full(len(p), 9, np.float32)
-    top, low, half = (0.16 + 0.68 * lid) * OPEN, 0.60 * OPEN, 1.04 * OPEN
+    top, low, half = (0.16 + 0.68 * lid) * HIGH, 0.60 * HIGH, 1.04 * WIDE
     arc = clamp(1 - (x / half) ** 2)
     ceiling, floor = -0.16 + (top + 0.0) * arc ** 0.62, -0.16 - (low - 0.16) * arc ** 0.75
     return np.maximum.reduce([y - ceiling, floor - y, np.abs(x) - half, -depth])
@@ -206,7 +243,7 @@ def head_field(lids, both=True):
     male = 0.97 if PIERRE else 1.15
 
     def field(p):
-        m = p * V(1, 1, 1)
+        m = lifted(p)
         m[:, 1] = np.abs(m[:, 1])
         d = ball(m, V(-1.1, 0, 0.75), V(4.1, 3.45, 3.25))
         d = melt(d, ball(m, V(0.7, 2.05 * male, -0.45), V(2.4, 1.55, 1.65)), 1.3)
@@ -350,14 +387,15 @@ def build_head(lids=(0.8, 0.8), ears=((6, 24, -34), (6, 24, -34)), pupil=0.6, lo
     lids = lids if both else (lids[0], 0)
     field, coat, parts = head_field(lids, both), Coat(detail), []
     points, quads = surface(field, V(-6.2, -5.2, -4.2), V(6.6, 5.2, 5.0), 0.085)
-    white = face_coat(points)
-    bridge = step(0.75, 0.25, np.abs(points[:, 1])) * step(3.9, 4.7, points[:, 0]) * step(-0.5, 0.0, points[:, 2])
+    white, (x, y, z) = face_coat(points), lifted(points).T
+    bridge = step(0.75, 0.25, np.abs(y)) * step(3.9, 4.7, x) * step(-0.5, 0.0, z)
     pale = V(0.74, 0.66, 0.60) + (V(0.62, 0.38, 0.33) - V(0.74, 0.66, 0.60)) * bridge[:, None]
     skin = np.where(white[:, None], pale, BLACK * 1.3)
-    leather = oval(points[:, 1], points[:, 2], 0, -0.36, 0.62, 0.40) & (points[:, 0] > 5.0)
-    leather |= (np.abs(points[:, 1]) < 0.13) & (points[:, 2] < -0.5) & (points[:, 2] > -1.2) & (points[:, 0] > 5.0)
+    leather = oval(y, z, 0, -0.36, 0.62, 0.40) & (x > 5.0)
+    leather |= (np.abs(y) < 0.13) & (z < -0.5) & (z > -1.2) & (x > 5.0)
     pink, dark = V(0.52, 0.20, 0.17), V(0.022, 0.016, 0.015)
-    nose = np.where((points[:, 2:] > -0.16) & (np.abs(points[:, 1:2]) < 0.5), V(0.20, 0.09, 0.075), dark) if PIERRE else np.broadcast_to(pink, points.shape)
+    # Pierre's is a black triangle between pink wings.
+    nose = np.where((PIERRE & (np.abs(y + 0.05 * OTHER) < 0.48 * clamp((z + 0.80) / 0.64)))[:, None], dark, pink)
     skin = np.where(leather[:, None], nose, skin)
     rim = np.minimum(*(np.abs(aperture(points, s, l)) for s, l in zip((-1, 1), lids)))
     skin = np.where((rim < 0.16)[:, None], V(0.012, 0.009, 0.008), skin)
@@ -365,7 +403,7 @@ def build_head(lids=(0.8, 0.8), ears=((6, 24, -34), (6, 24, -34)), pupil=0.6, lo
 
     roots = scatter(points, quads, int(95000 * detail))
     up = slope(field, roots)
-    x, y, z = roots.T
+    x, y, z = lifted(roots).T
     bare = oval(y, z, 0, -0.36, 0.60, 0.38) & (x > 5.0)
     lid_gap = np.minimum(aperture(roots, -1, lids[0]), aperture(roots, 1, lids[1]))
     bare |= lid_gap < 0.09
@@ -377,8 +415,9 @@ def build_head(lids=(0.8, 0.8), ears=((6, 24, -34), (6, 24, -34)), pupil=0.6, lo
     length = length * (0.45 + 0.55 * step(0.05, 0.9, lid_gap))
     color = tinted(face_coat(roots), roots)
     # The mouth and the edges of the lids are dark.
-    groove = np.minimum(bone(roots * V(1, 0, 1) + np.abs(roots) * V(0, 1, 0), V(5.35, 0.05, -1.35), V(4.4, 1.05, -1.84), 0, 0)[0],
-                        bone(roots, V(5.6, 0, -0.62), V(5.42, 0, -1.25), 0, 0)[0])
+    short = lifted(roots)
+    groove = np.minimum(bone(short * V(1, 0, 1) + np.abs(short) * V(0, 1, 0), V(5.35, 0.05, -1.35), V(4.4, 1.05, -1.84), 0, 0)[0],
+                        bone(short, V(5.6, 0, -0.62), V(5.42, 0, -1.25), 0, 0)[0])
     color = color * (0.30 + 0.70 * step(0.08, 0.22, groove))[:, None]
     for side, lid in zip((-1, 1), lids):
         if lid <= 0.02:
@@ -437,7 +476,7 @@ def build_head(lids=(0.8, 0.8), ears=((6, 24, -34), (6, 24, -34)), pupil=0.6, lo
         px, py = np.sin(r) * np.cos(angle), np.sin(r) * np.sin(angle)
         slit = (px / (0.62 * pupil + 0.06)) ** 2 + (py / (0.42 + 0.30 * pupil)) ** 2
         streak = 0.86 + 0.14 * np.sin(angle * 23 + 2 * np.sin(angle * 5)) + 0.10 * np.sin(angle * 61)
-        warm, cool = (V(0.36, 0.235, 0.050), V(0.27, 0.26, 0.075)) if PIERRE else (V(0.36, 0.40, 0.07), V(0.24, 0.40, 0.12))
+        warm, cool = (V(0.44, 0.210, 0.036), V(0.35, 0.235, 0.055)) if PIERRE else (V(0.44, 0.44, 0.13), V(0.34, 0.45, 0.19))
         iris = (cool + (warm - cool) * step(0.35, 0.85, np.sin(r))[:, None]) * streak[:, None]
         iris = iris * (1 - 0.75 * step(0.80, 0.93, np.sin(r)))[:, None]
         paintwork = iris * step(0.92, 1.12, slit)[:, None] + 0.0015
@@ -451,7 +490,7 @@ def build_head(lids=(0.8, 0.8), ears=((6, 24, -34), (6, 24, -34)), pupil=0.6, lo
         # Whiskers and brows.
         count = 13
         row, col = np.arange(count) % 4, np.arange(count) // 4
-        base = np.stack([4.55 - col * 0.42 + rng.normal(0, 0.05, count), side * (1.45 + col * 0.12), -0.78 - row * 0.21 + rng.normal(0, 0.04, count)], 1)
+        base = np.stack([4.55 - col * 0.42 + rng.normal(0, 0.05, count), side * (1.45 + col * 0.12), -0.78 - LONG - row * 0.21 + rng.normal(0, 0.04, count)], 1)
         go = unit(np.stack([-0.10 - 0.20 * col + rng.normal(0, 0.08, count), np.full(count, side * 1.0), 0.20 - 0.20 * row + rng.normal(0, 0.06, count)], 1))
         brow = np.stack([2.7 + rng.normal(0, 0.1, 5), side * (1.55 + np.arange(5) * 0.13), np.full(5, 2.15)], 1)
         rise = unit(np.stack([0.25 + rng.normal(0, 0.1, 5), side * (0.15 + 0.16 * np.arange(5)), np.ones(5)], 1))
@@ -507,7 +546,7 @@ def skeleton(pose):
     spine = spline(pose["spine"], 13)
     radii = np.interp(np.linspace(0, 1, 13), [0, 0.12, 0.3, 0.5, 0.68, 0.82, 0.92, 1], [3.2, 3.9, 3.7, 3.9, 4.5, 3.9, 3.1, 2.9] if PIERRE else [4.8, 6.6, 8.0, 8.2, 7.3, 5.4, 4.0, 3.4])
     if pose["view"] == "side":
-        radii = radii * np.interp(np.linspace(0, 1, 13), [0, 0.6, 0.86, 1], [1, 0.96, 0.74, 0.76])
+        radii = radii * np.interp(np.linspace(0, 1, 13), [0, 0.3, 0.45, 0.62, 0.72, 0.86, 1], [1, 1, 1.09, 1.08, 0.98, 0.83, 0.80])
     for i in range(12):
         bones.append((0, spine[i], spine[i + 1], radii[i], radii[i + 1], 0.86 if PIERRE else 1.12, i / 12, (i + 1) / 12, 0))
     for side, leg in zip((-1, 1), pose["hind"]):
@@ -571,10 +610,10 @@ def build_body(pose, detail=1.0, matrix=None):
     def read(p):
         """Which bone each point belongs to, and where on it."""
         near = np.full(len(p), 1e9, np.float32)
-        part, along, side = np.zeros(len(p), int), np.zeros(len(p), np.float32), np.zeros(len(p), np.float32)
+        part, along, side, front, spine, hand = np.zeros(len(p), int), *np.zeros((5, len(p)), np.float32)
         flow, total = np.zeros_like(p), np.zeros((len(p), 1), np.float32)
         around = np.full(len(p), 90, np.float32)
-        for kind, a, b, ra, rb, flat, u, v, hand in bones:
+        for kind, a, b, ra, rb, flat, u, v, of in bones:
             d, t = bone(p, a, b, ra, rb, flat)
             axis = unit(b - a)
             # The coat runs from the head to the tail, and down every leg.
@@ -589,17 +628,22 @@ def build_body(pose, detail=1.0, matrix=None):
                 back = unit(np.cross(axis, V(0, 1, 0)) * -1)
                 back = back if back @ V(-axis[2], 0, axis[0]) > 0 else -back
                 angle = np.degrees(np.arctan2(np.abs(off[:, 1]), off @ back))
-                around = np.where(mine, angle, around)
-                side = np.where(mine, 0, side)
+                # The trunk comes first, so a hair on a leg keeps its place beside it.
+                around, spine = np.where(mine, angle, around), np.where(mine, along, spine)
+                hand = np.where(mine, np.sign(off[:, 1]), hand)
             else:
-                side = np.where(mine, unit(off)[:, 1] * (hand or 1), side)
-        return part, along, around, side, flow / total
+                off = unit(off)
+                side = np.where(mine, off[:, 1] * (of or 1), side)
+                front = np.where(mine, off @ unit(np.cross(axis, V(0, 1, 0))), front)
+                hand = np.where(mine & (of != 0), of, hand)
+        return (part, along, side, front, spine, around, hand), flow / total
 
-    white = body_coat(*read(points)[:4], points)
+    white = body_coat(*read(points)[0], points)
     solid("Body", points, quads, np.where(white[:, None], CREAM * 1.1, BLACK * 1.2), SKIN, matrix)
     roots = scatter(points, quads, int(210000 * detail))
     up = slope(field, roots, 0.15)
-    part, along, around, side, flow = read(roots)
+    place, flow = read(roots)
+    part, along, *_, around, _ = place
     length = np.select([part == 0, part == 1, part == 2, part == 3], [
         1.45 + (0.7 * step(110, 170, around) + 0.5 * step(0.80, 0.95, along)) * (1 if pose["view"] == "front" else 0.35),
         np.interp(along, [0, 0.36, 0.6, 0.85, 1], [1.5, 1.10, 0.62, 0.34, 0.22]),
@@ -607,7 +651,7 @@ def build_body(pose, detail=1.0, matrix=None):
         np.interp(along, [0, 0.2, 0.9, 1], [1.4, 1.5, 1.5, 1.2] if PIERRE else [1.4, 1.5, 1.2, 0.8]),
     ])
     keep = roots[:, 2] > (0.10 if pose.get("floor", True) else -99)
-    color = tinted(body_coat(part, along, around, side, roots), roots)
+    color = tinted(body_coat(*place, roots), roots)
     for toe, way, across, top, long in paws:
         q = roots - toe
         a, b, c = q @ way, q @ across, q @ top
@@ -673,13 +717,14 @@ def camera(direction, center, width, size):
 CELL, CM = 400, 0.2  # Pixels to a frame, centimetres to a pixel.
 
 
-def leap(ground, eye, spine, hip, hind, slant, shoulder, fore, bent, tail, pitch=0.0, yaw=-26.0, knee=(1, 0.22, 0.25), elbow=(-1, 0.1, 0), ears=(8, 30, -34)):
-    """A pose in profile, traced over a frame of the attention film in its own pixels."""
-    at = lambda xy, y=0.0: V((xy[0] - 200) * CM, y, (ground - xy[1]) * CM)
+def leap(ground, eye, spine, hip, hind, slant, shoulder, fore, bent, tail, pitch=0.0, yaw=-26.0, knee=(1, 0.22, 0.25), elbow=(-1, 0.1, 0), ears=(8, 30, -34), turn=0, bow=0.0):
+    """A pose in profile, traced over a frame of the attention film in its own pixels.
+    turn swings him toward the room by some degrees, and bow bends his front end further round."""
+    at = lambda xy, y=0.0: V((xy[0] - 200) * CM, (xy[2] if len(xy) > 2 else y) - bow * max(0, (xy[0] - 190) / 100) ** 2, (ground - xy[1]) * CM)
     side = lambda way, v: V(v[0], v[1] * way, v[2])
     return dict(
-        view="side", ground=ground, eye=at(eye), pitch=pitch, yaw=yaw, floor=False, ears=(ears, ears),
-        spine=[at(p) for p in spine], tail=[at(p) for p in tail], base=tail[0], tip=tail[-1],
+        view="side", ground=ground, eye=at(eye), pitch=pitch, yaw=yaw, floor=False, ears=(ears, ears), turn=turn,
+        spine=[at(p) for p in spine], tail=[at(p) for p in tail],
         hind=[(at(hip, s * 3.3), at(toe, s * 3.0), slant, side(s, knee)) for s, toe in zip((-1, 1), hind)],
         fore=[(at(shoulder, s * 2.9), at(toe, s * 2.2), bent, side(s, elbow)) for s, toe in zip((-1, 1), fore)],
     )
@@ -704,8 +749,18 @@ LEAPS = [
          (274, 230), [(284, 304), (264, 304)], -76, [(138, 230), (112, 232), (82, 240), (52, 252), (25, 256)], -4),
 ]
 # Low on all fours, ready to go: how he sits anywhere but in his box.
-CROUCH = leap(304, (328, 213), [(150, 254), (168, 231), (204, 219), (240, 222), (270, 232), (294, 228)], (176, 246), [(216, 297), (200, 297)], 0,
+CROUCH = leap(304, (328, 213), [(150, 254), (168, 231), (204, 219), (240, 222), (270, 232), (294, 228)], (176, 246), [(234, 297), (218, 297)], 0,
               (266, 246), [(292, 297), (276, 297)], -30, [(142, 254), (122, 270), (98, 282), (74, 285), (54, 278)], -3, yaw=-34, ears=(22, 40, -62))
+# Up on straight forelegs with his hind legs folded, staring: how he watches anything new.
+WATCH = leap(304, (315, 145), [(158, 227), (174, 210), (206, 198), (238, 189), (264, 180), (281, 166)], (184, 221), [(226, 297), (209, 297)], 0,
+             (264, 199), [(284, 297), (268, 297)], -82, [(149, 233), (127, 256), (100, 275), (72, 281), (50, 271)], 0, yaw=-38, ears=(4, 26, -28))
+# Round to the other way. The head goes first and the far foreleg crosses in front.
+TURNS = [
+    leap(304, (312, 184), [(150, 250), (168, 229), (204, 216), (240, 211), (268, 208), (288, 196)], (177, 243), [(218, 297), (201, 297)], 0,
+         (266, 224), [(284, 297), (286, 289)], -74, [(142, 253), (121, 269), (96, 281), (72, 284), (52, 276)], -2, yaw=-84, turn=-34, bow=3.5),
+    leap(304, (306, 176), [(150, 246), (168, 225), (204, 211), (240, 204), (268, 202), (288, 191)], (177, 240), [(212, 297), (196, 297)], 0,
+         (266, 218), [(268, 297, -2.6), (294, 297, -7.2)], -76, [(142, 250), (121, 266), (96, 278), (72, 282), (52, 274)], -4, yaw=-128, turn=-82, bow=3.5),
+]
 
 
 def bust(yaw=0, lids=(0.86, 0.86), pupil=0.45, ears=None, pitch=0, roll=0, up=0.0, look=(0, 0)):
@@ -722,7 +777,7 @@ def bust(yaw=0, lids=(0.86, 0.86), pupil=0.45, ears=None, pitch=0, roll=0, up=0.
 
 BUSTS = [
     bust(-40, look=(0, 0)), bust(-19), bust(0), bust(19), bust(40),
-    bust(0, lids=(0, 0), pitch=-3), bust(4, lids=(0.42, 0.42), pitch=-4, roll=-3),
+    bust(0, lids=(0, 0), pitch=-3), bust(4, lids=(0.20, 0.20), pitch=-10, roll=-3, up=-0.9),
     bust(0, lids=(1, 1), pupil=0.68, ears=(-72, -17, 127), up=-1.6, pitch=2),
 ]
 
@@ -733,21 +788,24 @@ def lie(eye, yaw=-62, pitch=0, roll=0, lids=(0.62, 0.62), pupil=0.4, ears=(6, 30
     pose = dict(view="ledge", eye=V(*eye), yaw=yaw, pitch=pitch, roll=roll, lids=lids, pupil=pupil, ears=(ears, ears))
     if flop is None:
         return dict(
-            pose, spine=[(-18, 0, 6.6), (-13.5, 0, 8.6), (-6, 0, 8.8), (1.5, 0, 8.8), (8, 0, 10.4), (12.5, 0, 13.4)],
+            pose, spine=[(-18, 0, 6.6), (-13.5, 0, 8.6), (-6, 0, 8.8), (1.5, 0, 8.6), (8, 0, 9.2), (12.5, 0, 12.0)],
             tail=tail or [(-20, 0, 5), (-25, -3, 2.6), (-25.5, -9, 1.7), (-19, -13, 1.6), (-11, -14.2, 1.6), (-5, -14, 1.6)],
             hind=[((-11.5, s * 6.2, 7.4), (-2.5, s * 9.4, 1.3), -6) for s in (-1, 1)],
             fore=[((7, -3.4, 8.4), (22, -3.4, 1.4), -3, (-1, -0.5, -0.5)), ((7, 3.4, 8.4), (19, 2.2, 1.4), -3, (-1, 0.4, -0.5))],
         )
+    # His tail stays on the ledge while the rest of him goes over.
+    c, s = math.cos(math.radians(flop)), math.sin(math.radians(flop))
+    ground = [(-24.5, -1.5, 5.5), (-27.5, -6, 2.2), (-25, -11.5, 1.6), (-18.5, -13.4, 1.5), (-12.5, -12.8, 2.0), (-8.5, -13.6, 3.4)]
     return dict(
         pose, flop=flop, lift=9.4, floor=False,
         spine=[(-19, 0, -0.5), (-13.5, 0, 1), (-6, 0, 2), (2, 0, 2), (8.5, 0, 1.5), (12.5, 0, 0.5)],
-        tail=[(-20, 0, 1), (-25, 1.5, 4), (-28, 3, 5.2), (-29.5, 6, 4.3)], hind=hind, fore=fore,
+        tail=[(-20, 0, 1), *((x, y * c + (z - 9.4) * s, (z - 9.4) * c - y * s) for x, y, z in ground)], hind=hind, fore=fore,
     )
 
 
 LIES = [
-    lie((17.5, -2.5, 21)),
-    lie((17.5, -2.5, 21), lids=(0, 0)),
+    lie((17.5, -2.5, 19.5)),
+    lie((17.5, -2.5, 19.5), lids=(0, 0)),
     lie((17.0, -2.0, 22.4), yaw=-48, pitch=20, roll=-10, lids=(0, 0), ears=(12, 40, -44)),
     lie((17.5, -2.5, 21.6), yaw=-74, pitch=9, lids=(0.9, 0.9), pupil=0.75, tail=[(-20, 0, 5), (-25, -2, 4), (-29, -4, 8), (-29.5, -5, 14), (-26.5, -5.5, 18)]),
     # On the way over, then on his back with his paws folded, then asking for more.
@@ -758,21 +816,40 @@ LIES = [
         hind=[((-12.5, -4, -1), (-21, -8, -8.5), (-0.75, -0.2, -0.65)), ((-12.5, 4, -1), (-18.5, 9, -11), (-0.7, 0.25, -0.65))],
         fore=[((7.5, -3, -2), (12.5, -4.5, -11.5), (0.75, 0, 0.55)), ((7.5, 3, -2), (10.5, 5, -11), (0.7, 0.1, 0.65))]),
     lie((21.5, -4.0, 5.6), yaw=-70, pitch=14, roll=-112, lids=(0, 0), flop=-158,
-        hind=[((-12.5, -4, -1), (-22, -8, -7.5), (-0.85, -0.2, -0.5)), ((-12.5, 4, -1), (-20, 9, -10), (-0.8, 0.25, -0.55))],
-        fore=[((7.5, -3, -2), (15.5, -6, -13.5), (0.55, -0.1, -0.8)), ((7.5, 3, -2), (10.5, 5, -11), (0.7, 0.1, 0.65))]),
+        hind=[((-12.5, -4, -1), (-24, -8, -8.5), (-0.85, -0.2, -0.5)), ((-12.5, 4, -1), (-21, 9, -10.5), (-0.8, 0.25, -0.55))],
+        fore=[((7.5, -3, -2), (17.5, -6, -14.5), (0.6, -0.1, -0.75)), ((7.5, 3, -2), (10.5, 5, -11), (0.7, 0.1, 0.65))]),
+    # The first and the last part of rolling over.
+    lie((19.5, -3.6, 14.2), yaw=-66, pitch=6, roll=-24, lids=(0.2, 0.2), flop=-40,
+        hind=[((-12, -4, 0), (-5, -5.5, -11), (0.75, -0.2, -0.6)), ((-12, 4, 0), (-4, 5, -6.5), (0.9, 0.1, -0.3))],
+        fore=[((7.5, -3, -1.5), (17, -4, -9.5), (0.85, 0, -0.5)), ((7.5, 3, -1.5), (19, 4.2, -5), (0.95, 0, -0.2), (-0.5, -0.4, 0.6))]),
+    lie((21.2, -4.4, 6.8), yaw=-71, pitch=6, roll=-78, lids=(0.3, 0.3), flop=-120,
+        hind=[((-12.2, -4, -0.5), (-15, -6.5, -13.5), (-0.2, -0.2, -0.95)), ((-12.2, 4, -0.5), (-11, 7, -13.5), (0, 0.25, -0.97))],
+        fore=[((7.5, -3, -1.8), (14.5, -4.2, -12.5), (0.9, 0, -0.3)), ((7.5, 3, -1.8), (12, 4.2, -13), (0.8, 0, -0.5))]),
 ]
-POSES = {"tommy": {f"lie-{i}": p for i, p in enumerate(LIES)}, "pierre": {**{f"leap-{i}": p for i, p in enumerate(LEAPS)}, **{f"bust-{i}": p for i, p in enumerate(BUSTS)}, "crouch": CROUCH}}
+# Blinks, while he hopes for food and on his back.
+LIES += [{**LIES[i], "lids": (0, 0)} for i in (3, 5)]
+SIDES = {**{f"leap-{i}": p for i, p in enumerate(LEAPS)}, "crouch": CROUCH, "watch": WATCH, **{f"turn-{i}": p for i, p in enumerate(TURNS)}}
+POSES = {
+    "tommy": {f"lie-{i}": p for i, p in enumerate(LIES)},
+    # The site mirrors him when he faces left. These wear the coat of his other side, so it comes out right.
+    "pierre": {**SIDES, **{f"{name}-left": {**p, "other": -1} for name, p in SIDES.items()}, **{f"bust-{i}": p for i, p in enumerate(BUSTS)}},
+}
 
 
-def collar(over, low, high):
-    """A black strap with a bell and a blank tag."""
+def collar(over, low, high, field):
+    """A black strap with a bell and a blank tag. It lies in the fur all the way round."""
     axis = (high - low).normalized()
     front = (Vector((0.5, 0, -1)) - axis * axis.dot(Vector((0.5, 0, -1)))).normalized()
     near = (over.inverted().to_3x3() @ Vector((0.15, -1, 0))).normalized()
     near = (near - axis * near.dot(axis)).normalized()
     hang = (front + near * 1.4).normalized()
-    across, middle = axis.cross(hang), low.lerp(high, 0.42)
-    ring = [middle + (hang * math.cos(a) + across * math.sin(a)) * 5.0 for a in np.linspace(0, 2 * math.pi, 64, endpoint=False)]
+    across, middle = axis.cross(hang), low.lerp(high, 0.54)
+    ways = [np.array(hang * math.cos(a) + across * math.sin(a), np.float32) for a in np.linspace(0, 2 * math.pi, 64, endpoint=False)]
+    reach = np.linspace(2, 5.4, 60, dtype=np.float32)
+    # From the middle outward to just above the skin. A strap has no dents.
+    snug = np.array([reach[np.argmax(np.append(field(np.array(middle, np.float32) + reach[:-1, None] * way) > 0.25, True))] for way in ways])
+    snug = np.mean([np.roll(snug, k) for k in range(-3, 4)], 0)
+    ring = [middle + Vector(way.tolist()) * float(r) for way, r in zip(ways, snug)]
     points, faces = [], []
     for i, p in enumerate(ring):
         out = (p - middle).normalized()
@@ -783,42 +860,53 @@ def collar(over, low, high):
     a, b = np.meshgrid(np.linspace(0, math.pi, 14), np.linspace(0, 2 * math.pi, 20, endpoint=False), indexing="ij")
     ball = np.stack([np.sin(a) * np.cos(b), np.sin(a) * np.sin(b), np.cos(a)], -1).reshape(-1, 3)
     quads = [[i * 20 + j, (i + 1) * 20 + j, (i + 1) * 20 + (j + 1) % 20, i * 20 + (j + 1) % 20] for i in range(13) for j in range(20)]
-    for where, radii in ((hang * 5.5 + down * 0.6, (0.62, 0.62, 0.62)), (hang * 5.6 + down * 1.9, (0.16, 0.95, 0.62))):
+    for where, radii in ((hang * float(snug[0] + 0.5) + down * 0.6, (0.62, 0.62, 0.62)), (hang * float(snug[0] + 0.6) + down * 1.9, (0.16, 0.95, 0.62))):
         solid("Silver", (ball * V(*radii) + np.array(middle + where, np.float32)).astype(np.float32), quads, V(0.55, 0.55, 0.56), SILVER, over)
+
+
+PIVOT = Matrix.Translation((4, 0, 0))
 
 
 def build(pose, detail):
     turn = Matrix.Rotation(math.radians(pose.get("yaw", 0)), 4, "Z") @ Matrix.Rotation(-math.radians(pose.get("pitch", 0)), 4, "Y") @ Matrix.Rotation(math.radians(pose.get("roll", 0)), 4, "X")
-    # The pose says where the eyes are. In profile that is the near one.
-    eye = Vector((3.4, 0, 0.72))
-    head = Matrix.Translation(Vector([float(v) for v in pose["eye"]]) - turn @ eye) @ turn
-    nape = head @ Vector((-2.4, 0, -0.2))
-    # A flop turns the finished body. The head keeps its own direction.
+    # A flop or a turn moves the finished body. The head keeps its own direction.
     over = Matrix.Translation((0, 0, pose.get("lift", 0))) @ Matrix.Rotation(math.radians(pose.get("flop", 0)), 4, "X")
+    if "turn" in pose:
+        over = PIVOT @ Matrix.Rotation(math.radians(pose["turn"]), 4, "Z") @ PIVOT.inverted()
+    # The pose says where the eyes are. In profile that is the near one.
+    eye, spot = Vector((3.4, 0, 0.72)), Vector([float(v) for v in pose["eye"]])
+    head = Matrix.Translation((over @ spot if "turn" in pose else spot) - turn @ eye) @ turn
+    nape = head @ Vector((-2.4, 0, -0.2))
     neck = [Vector([float(v) for v in pose["spine"][-1]]), over.inverted() @ nape]
-    if not PIERRE:
-        collar(over, *neck)
-    parts, coat = build_head(pose.get("lids", (0.8, 0.8)), pose.get("ears", ((8, 30, -34),) * 2), pose.get("pupil", 0.5), pose.get("look", (0, 0)), detail, pose["view"] != "side")
+    parts, coat = build_head(pose.get("lids", (0.8, 0.8)), pose.get("ears", ((8, 30, -34),) * 2), pose.get("pupil", 0.5), pose.get("look", (0, 0)), detail, pose["view"] != "side" or pose["turn"] != 0)
     for name, points, faces, color, mat in parts:
         solid(name, points, faces, color, mat, head)
     coat.moved(head).build("Head coat")
-    body = build_body({**pose, "spine": [*pose["spine"], np.array(neck[1], np.float32)]}, detail, over)
+    pose = {**pose, "spine": [*pose["spine"], np.array(neck[1], np.float32)]}
+    if not PIERRE:
+        collar(over, *neck, body_field(skeleton(pose)[0]))
+    # The same fur whatever his face does, or his back would flicker as he blinks.
+    global rng
+    rng = np.random.default_rng(7)
+    body = build_body(pose, detail, over)
     body.moved(over).build("Body coat")
-    return head
+    return head, over
 
 
-def landmarks(pose, head):
-    """Where the picture has its eyes, an ear and the tail, in pixels from the top left."""
+def landmarks(pose, head, over):
+    """Where the picture has its eyes, an ear, the tail and the feet, in pixels from the top left."""
     bpy.context.view_layer.update()
 
     def at(point):
         x, y, _ = world_to_camera_view(scene, scene.camera, point)
         return [round(x * CELL), round((1 - y) * CELL)]
-    front = pose["view"] == "front"
-    eyes = [at(head @ Vector((3.6, s * 1.78, 0.72))) for s in ((-1, 1) if front else (-1,))]
+    both = pose["view"] == "front" or pose.get("turn")
+    eyes = [at(head @ Vector((3.6, s * 1.78, 0.72))) for s in ((-1, 1) if both else (-1,))]
     found = {"ground": at(Vector((0, 0, 0)))[1], "eyes": eyes, "ear": [at(head @ Vector(p)) for p in ((-0.9, -2.3, 2.6), (-1.6, -4.0, 6.4))]}
     if pose["view"] == "side":
-        found.update(base=pose["base"], tip=pose["tip"])
+        body = lambda p: at(over @ Vector([float(v) for v in p]))
+        found.update(base=body(pose["tail"][0]), tip=body(pose["tail"][-1]), hind=body(pose["hind"][0][1])[0], fore=body(pose["fore"][0][1])[0],
+                     mid=body((pose["hind"][0][0] + pose["fore"][0][0]) / 2))
     return found
 
 
@@ -833,7 +921,9 @@ def main():
     size, found = round(CELL * args.scale), {}
     for name in args.poses or POSES[args.name]:
         pose = POSES[args.name][name]
-        head = build(pose, args.detail)
+        global OTHER
+        OTHER = pose.get("other", 1)
+        place = build(pose, args.detail)
         if pose["view"] == "side":
             middle = Vector((0, 0, (pose["ground"] - CELL / 2) * CM))
             lamp(middle + Vector((45, -110, 95)), middle, 70, 330000)
@@ -843,7 +933,7 @@ def main():
             # The page behind him is black, so a light from behind draws his outline.
             middle, up = Vector((-1.5, 0, 20)), "flop" in pose
             lamp(middle + Vector((50, -95, 85)), middle, 70, 260000 if up else 170000)
-            lamp(middle + Vector((-30, 115, 50)), middle, 50, 300000)
+            lamp(middle + Vector((-30, 115, 50)), middle, 50, 150000)
             camera((0.05, -1, 0.10), middle, 64, (size, size))
         else:
             middle = Vector((0, 0, 17))
@@ -854,7 +944,7 @@ def main():
             camera((1, 0, 0.06), middle, 22, (size, size))
         scene.render.filepath = os.path.join(args.out, name + ".png")
         bpy.ops.render.render(write_still=True)
-        found[name] = landmarks(pose, head)
+        found[name] = landmarks(pose, *place)
         print("done", name, flush=True)
         clear()
         # After every frame, so a stopped run keeps what it has.

@@ -3,12 +3,10 @@
 // frames.
 import * as THREE from 'three';
 import { BOX, clamp } from './layout';
-import { CROUCH, frames, smooth, type CatPose, type Frame, type Point } from './pose';
+import { SIDES, frames, smooth, type CatPose, type Frame, type Point } from './pose';
 
 // The frames of his face are closer up.
 const FACE_SIZE = BOX * 0.94;
-// He stands on something in these.
-const grounded = new Set([0, 1, 7, CROUCH]);
 
 export function createCat(film: ImageBitmap, glint: THREE.Texture, shade: THREE.Texture) {
   const strip = new THREE.Texture(film);
@@ -17,7 +15,7 @@ export function createCat(film: ImageBitmap, glint: THREE.Texture, shade: THREE.
   strip.colorSpace = THREE.SRGBColorSpace;
   strip.anisotropy = 8;
   // A bitmap counts its rows from the top.
-  strip.repeat.set(0.25, -0.2);
+  strip.repeat.set(0.25, -0.125);
   const fur = new THREE.MeshStandardMaterial({ map: strip, transparent: true, alphaTest: 0.08, roughness: 1, dithering: true });
   // One unit to the frame. Its feet are on y = 0.
   const cells = 44, grid = new THREE.PlaneGeometry(1, 1, cells, cells), points = grid.attributes.position;
@@ -56,13 +54,8 @@ export function createCat(film: ImageBitmap, glint: THREE.Texture, shade: THREE.
     // In the air the tail is straight and the hind legs are close to it.
     const wide = pose.frame > 1 && pose.frame < 5 ? 15 : 28;
     const t = clamp(along / long, 0, 1.15), hold = smooth(0, 0.3, t) * (1 - smooth(wide, wide + 13, off));
-    if (hold && (pose.tail || pose.curl || pose.tuck)) {
-      const pull = 1 - pose.tuck * 0.86 * hold;
-      p[0] = base[0] + (x - base[0]) * pull;
-      p[1] = base[1] + (y - base[1]) * pull;
-      // The root swings a little. The tip follows late and swings more.
-      spin(p, base, -(pose.tail * t + pose.curl * t * t * t), hold);
-    }
+    // The root swings a little. The tip follows late and swings more.
+    if (hold && (pose.tail || pose.curl || pose.tuck)) spin(p, base, -(pose.tail * t + pose.curl * t * t * t + pose.tuck * 1.2 * smooth(0, 1, t)), hold);
     const near = 1 - smooth(44, 80, Math.hypot(x - ex + 14, y - ey - 4));
     if (near && pose.nod) spin(p, [ex - 38, ey + 16], pose.nod, near);
     if (pose.sway) p[0] += pose.sway * 9 * (1 - smooth(30, 95, Math.hypot(x - base[0] - 45, y - base[1] - 8)));
@@ -71,7 +64,9 @@ export function createCat(film: ImageBitmap, glint: THREE.Texture, shade: THREE.
   const scale = (pose: CatPose, size: number) => (frames[pose.frame].base ? size : FACE_SIZE);
   function show(pose: CatPose, size: number, tint: THREE.Color, glow: number) {
     const f = frames[pose.frame];
-    const key = [pose.frame, pose.tail, pose.curl, pose.nod, pose.ear, pose.sway, pose.tuck].map((v) => v.toFixed(3)).join();
+    // Facing left, he is mirrored and wears the coat of his other side.
+    const cell = pose.frame + (pose.way < 0 || !f.base ? SIDES : 0);
+    const key = [cell, pose.tail, pose.curl, pose.nod, pose.ear, pose.sway, pose.tuck].map((v) => v.toFixed(3)).join();
     if (key !== shaped) {
       shaped = key;
       for (let j = 0, n = 0; j <= cells; j++)
@@ -80,7 +75,7 @@ export function createCat(film: ImageBitmap, glint: THREE.Texture, shade: THREE.
           points.setXY(n, x / 400 - 0.5, (f.ground - y) / 400);
         }
       points.needsUpdate = true;
-      strip.offset.set((pose.frame % 4) * 0.25, (Math.floor(pose.frame / 4) + 1) * 0.2);
+      strip.offset.set((cell % 4) * 0.25, (Math.floor(cell / 4) + 1) * 0.125);
       eyes.forEach((eye, i) => {
         eye.visible = i < f.eyes.length;
         if (!eye.visible) return;
@@ -97,7 +92,7 @@ export function createCat(film: ImageBitmap, glint: THREE.Texture, shade: THREE.
     fur.color.copy(tint).multiplyScalar(1 - pose.dark);
     // His lit face already has the light in its eyes.
     gleam.opacity = (f.base ? glow : pose.dark) * (1 - pose.blink);
-    under.visible = grounded.has(pose.frame);
+    under.visible = !!f.base && !pose.up;
   }
   return {
     group, show,

@@ -196,7 +196,8 @@ function stepsPiece(tools: Tools, low: number, rise: number): Piece {
     const y = low + i * rise;
     box(tools, 3.3, 0.15, 1.5, tools.ivory, group, x, y - 0.075, -0.2);
     for (const s of [-1, 1]) box(tools, 0.12, 0.42, 0.7, tools.card, group, x + s * 1.1, y - 0.36, -0.5);
-    return { x, y, z: 0, turns: true };
+    // At the front edge, so the board above never cuts through him.
+    return { x, y, z: 0.57, turns: true };
   });
   return { kind: 'steps', group, images: [], perches };
 }

@@ -7,10 +7,13 @@ import sharp from 'sharp';
 
 const flags = process.argv.slice(2), who = ['pierre', 'tommy'].filter((name) => flags.includes(name) || !flags.some((f) => !f.startsWith('-')));
 const blender = process.env.BLENDER || 'blender', count = (name, n) => Array.from({ length: n }, (_, i) => name + i);
+// The site mirrors Pierre when he faces left, and his two sides are not alike.
+// So every frame in profile has a second one with the coat of his left side.
+const sides = [...count('leap-', 8), 'crouch', 'watch', ...count('turn-', 2)];
 const sheets = {
-  pierre: { CELL: 400, columns: 4, top: 0, height: 400, names: [...count('leap-', 8), ...count('bust-', 8), 'crouch'] },
+  pierre: { CELL: 400, columns: 4, top: 0, height: 400, names: [...sides, ...sides.map((name) => name + '-left'), ...count('bust-', 8)] },
   // Tommy is larger on the page, so his cells are too.
-  tommy: { CELL: 600, columns: 3, top: 150, height: 390, names: count('lie-', 7) },
+  tommy: { CELL: 600, columns: 3, top: 150, height: 390, names: count('lie-', 11) },
 };
 const run = (name, out) => new Promise((resolve, reject) => {
   const quality = flags.includes('--draft') ? ['--samples', '16', '--detail', '0.35'] : ['--samples', '40', '--detail', '0.8', '--scale', '1.5'];
@@ -37,7 +40,7 @@ for (const name of who) {
     return { input: cell, raw: { width: CELL, height, channels: 4 }, left: (i % columns) * CELL, top: Math.floor(i / columns) * height };
   }));
   const { size } = await sharp({ create: { width: columns * CELL, height: Math.ceil(names.length / columns) * height, channels: 4, background: '#0000' } })
-    .composite(cells).webp({ quality: 76, alphaQuality: 80, effort: 6, smartSubsample: true }).toFile(`public/art/${name}.webp`);
+    .composite(cells).webp({ quality: 70, alphaQuality: 50, effort: 6, smartSubsample: true }).toFile(`public/art/${name}.webp`);
   console.log(name, names.length, 'frames,', Math.round(size / 1024), 'KB');
-  if (name === 'pierre') await writeFile('src/scripts/library/frames.json', '[\n' + names.map((frame) => '  ' + JSON.stringify(found[frame])).join(',\n') + '\n]\n');
+  if (name === 'pierre') await writeFile('src/scripts/library/frames.json', '[\n' + names.filter((frame) => !frame.endsWith('-left')).map((frame) => '  ' + JSON.stringify(found[frame])).join(',\n') + '\n]\n');
 }

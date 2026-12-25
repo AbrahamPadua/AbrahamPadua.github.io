@@ -34,13 +34,16 @@ import '../styles/library.css';
       </svg></template>
     </div>
   </div>
-  <!-- The same shelves for a screen reader while the room is a photograph. -->
-  <div class="shelf-list sr-only">
-    {groups.map(({ label, books }) => <Fragment>
-      <h3>{label}</h3>
-      <ul>{books.map((book) => <li><a href={bookPath(book)} tabindex="-1">{book.title}</a>, {book.author}</li>)}</ul>
-    </Fragment>)}
-  </div>
+  <!-- The same shelves as a list while the room is a photograph. -->
+  <details class="shelf-list">
+    <summary>All books <span aria-hidden="true">+</span></summary>
+    <div>
+      {groups.map(({ label, books }) => <section>
+        <h3>{label}</h3>
+        <ul>{books.map((book) => <li><a href={bookPath(book)}>{book.title}</a>, {book.author}</li>)}</ul>
+      </section>)}
+    </div>
+  </details>
 </section>
 <div class="hem" aria-hidden="true"><svg><use href="#paper-edge" /></svg></div>
 <script>

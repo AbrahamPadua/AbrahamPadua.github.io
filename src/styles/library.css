@@ -64,6 +64,29 @@
   .paws { margin-inline: 0; }
 }
 
+/* Every book in a list, over the foot of the photograph. It opens upwards and
+   scrolls inside itself, so the section keeps its height. */
+.library[data-stage=dark] .shelf-list { display: none; }
+.shelf-list { position: absolute; inset: auto 0 0; z-index: 2; font-size: var(--small); background: linear-gradient(#0000,#000c 30%,#000); }
+.shelf-list[open] { background: #000; }
+.shelf-list summary { display: flex; justify-content: space-between; align-items: center; min-height: 52px; padding-inline: var(--edge); }
+.shelf-list summary span { font-size: 1.4em; line-height: 1; }
+.shelf-list[open] summary span { transform: rotate(45deg); }
+.shelf-list :is(summary,a):hover { text-decoration: underline var(--fire); text-underline-offset: .24em; }
+.shelf-list summary:focus-visible { outline-offset: -4px; }
+.shelf-list > div {
+  position: absolute; inset: auto 0 100%; max-height: 62svh; overflow: auto; overscroll-behavior: contain; scroll-padding-block: 14px;
+  padding: 0 var(--edge) 28px; background: #000; border-block: 1px solid #666;
+}
+.shelf-list section { display: grid; grid-template-columns: 14% 1fr; padding-top: 28px; }
+.shelf-list h3 { font: 400 var(--caption)/44px var(--mono); }
+.shelf-list h3, .shelf-list li { color: #918a7c; }
+.shelf-list ul { columns: 24rem; column-gap: 4vw; }
+.shelf-list li { break-inside: avoid; line-height: 1.3; padding-block: 11px; }
+.shelf-list a { color: var(--paper); padding-block: 11px; }
+.shelf-list a:focus-visible { outline-offset: 0; }
+@media (max-width: 760px) { .shelf-list section { grid-template-columns: 1fr; } }
+
 /* A book with notes, open in front of the room. The page keeps its place. */
 html:has(.open-book) { overflow: hidden; scrollbar-gutter: stable; }
 .open-book {

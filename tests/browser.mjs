@@ -964,15 +964,13 @@ test('phone navigation, menu dismissal and chapter links',async t=>{
   assert.equal(await p.locator('.menu[open]').count(),0);
 });
 
-test('without motion the library is a photograph with a list for screen readers, and books link to coursework', async t=>{
+test('without motion the library is a photograph with a list of all books, and books link to coursework', async t=>{
   const p=await tab(t,'/#library');
   await p.locator('.night-still img').evaluate(img=>img.decode());
   assert.deepEqual(await js3d(p),[]);
   const list=p.locator('.shelf-list');
   const books=[...new Set(await list.locator('a').evaluateAll(links=>links.map(a=>a.href)))];
   assert.ok(books.length>=103);
-  // The Tab key never lands on a link that cannot be seen.
-  assert.equal(await list.locator('a:not([tabindex="-1"])').count(),0);
   // The years run from now to the first, after what is being read and before
   // the books from earlier.
   const [now,...years]=await list.locator('h3').allTextContents();
@@ -997,6 +995,33 @@ test('without motion the library is a photograph with a list for screen readers,
   await p.waitForURL('**/library/when-breath-becomes-air/');
   await p.goBack();
   await visible(p,'#course-cogs-107b[open]');
+});
+
+test('without motion every book is behind one stop for the keyboard',async t=>{
+  const p=await tab(t,'/#library'), list=p.locator('.shelf-list');
+  // Shut, the list is one stop for the keyboard, in view at the foot of the photograph.
+  const focus=()=>p.evaluate(()=>{
+    const {top,bottom}=document.activeElement.getBoundingClientRect(), panel=document.querySelector('.shelf-list > div').getBoundingClientRect();
+    return {text:document.activeElement.innerText,listed:!!document.activeElement.closest('.shelf-list'),
+      seen:top>-1 && bottom<innerHeight+1,inside:top>panel.top-1 && bottom<panel.bottom+1};
+  });
+  await p.keyboard.press('Tab');
+  const summary=await focus();
+  assert.match(summary.text,/^All books/);
+  assert.ok(summary.seen);
+  await p.keyboard.press('Tab');
+  assert.equal((await focus()).listed,false);
+  // Open, it scrolls inside itself and the page keeps its height.
+  await p.keyboard.press('Shift+Tab');
+  const tall=()=>p.evaluate(()=>document.documentElement.scrollHeight), height=await tall();
+  await p.keyboard.press('Enter');
+  await visible(p,'.shelf-list[open] a');
+  assert.equal(await tall(),height);
+  for (let i=0;i<30;i++) await p.keyboard.press('Tab');
+  const link=await focus();
+  assert.ok(link.listed && link.seen && link.inside,JSON.stringify(link));
+  await list.locator('a').first().press('Enter');
+  await p.waitForURL('**/library/when-breath-becomes-air/');
 });
 
 const staged={timeout:40000,state:'attached'};
@@ -1321,7 +1346,7 @@ test('the library follows a change of motion preference without a reload',async 
   await p.emulateMedia({reducedMotion:'reduce'});
   await visible(p,'.night-still img');
   assert.ok(await p.locator('.library .night-view').isHidden());
-  await p.locator('.shelf-list').waitFor(staged);
+  await visible(p,'.shelf-list summary');
   // The room rests behind the photograph.
   await p.waitForTimeout(300);
   const quiet=await draws(p);
@@ -1361,6 +1386,7 @@ test('reduced motion chosen before the library is ready keeps the photograph',as
     });
   });
   await p.locator('.library[data-stage=dark] canvas').waitFor(staged);
+  assert.ok(await p.locator('.shelf-list').isHidden());
   await p.emulateMedia({reducedMotion:'reduce'});
   await visible(p,'.night-still img');
   await p.waitForTimeout(300);
@@ -1471,6 +1497,7 @@ test('no WebGL leaves the photograph and the list',async t=>{
     const p=await tab(t,'/#library',motion,browser);
     await p.locator('.library[data-stage=still]').waitFor({timeout:20000});
     assert.ok(await p.locator('.night-still img').isVisible());
+    assert.ok(await p.locator('.shelf-list summary').isVisible());
     assert.ok(await p.locator('.shelf-list a').count()>=103);
   } finally { await browser.close(); }
 });
@@ -1647,6 +1674,8 @@ test('no script still exposes the work, book, courses, topics, menu and links',a
   assert.ok(await p.locator('.night-still img').isVisible());
   assert.ok(await p.locator('.night-view').isHidden());
   assert.ok(await p.locator('.shelf-list a').count()>=103);
+  await p.locator('.shelf-list summary').click();
+  await visible(p,'.shelf-list a');
   assert.ok(await p.locator('.course:visible').count()>40);
   await p.locator('.menu summary').click();
   await visible(p,'.menu[open] nav');

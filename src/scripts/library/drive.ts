@@ -41,7 +41,7 @@ export const still = matchMedia('(prefers-reduced-motion: reduce)');
 export const linear: Curve = (t) => t;
 export const ease: Curve = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 // The room needs motion, WebGL and a connection that can spare it. A
-// photograph and a plain list for screen readers stand in for it.
+// photograph and a plain list of the books stand in for it.
 export const capable = () => {
   const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
   return !still.matches && !connection?.saveData && 'WebGL2RenderingContext' in window;

@@ -10,12 +10,14 @@ const FACE_SIZE = BOX * 0.94;
 // He stands on something in these.
 const grounded = new Set([0, 1, 7, CROUCH]);
 
-export function createCat(film: HTMLImageElement, glint: THREE.Texture, shade: THREE.Texture) {
+export function createCat(film: ImageBitmap, glint: THREE.Texture, shade: THREE.Texture) {
   const strip = new THREE.Texture(film);
   strip.needsUpdate = true;
+  strip.flipY = false;
   strip.colorSpace = THREE.SRGBColorSpace;
   strip.anisotropy = 8;
-  strip.repeat.set(0.25, 0.2);
+  // A bitmap counts its rows from the top.
+  strip.repeat.set(0.25, -0.2);
   const fur = new THREE.MeshStandardMaterial({ map: strip, transparent: true, alphaTest: 0.08, roughness: 1, dithering: true });
   // One unit to the frame. Its feet are on y = 0.
   const cells = 44, grid = new THREE.PlaneGeometry(1, 1, cells, cells), points = grid.attributes.position;
@@ -78,7 +80,7 @@ export function createCat(film: HTMLImageElement, glint: THREE.Texture, shade: T
           points.setXY(n, x / 400 - 0.5, (f.ground - y) / 400);
         }
       points.needsUpdate = true;
-      strip.offset.set((pose.frame % 4) * 0.25, 0.8 - Math.floor(pose.frame / 4) * 0.2);
+      strip.offset.set((pose.frame % 4) * 0.25, (Math.floor(pose.frame / 4) + 1) * 0.2);
       eyes.forEach((eye, i) => {
         eye.visible = i < f.eyes.length;
         if (!eye.visible) return;

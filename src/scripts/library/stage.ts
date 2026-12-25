@@ -92,7 +92,8 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
   const sheeted = () => (linen ??= bed('/art/bed.bin').catch(() => new THREE.BufferGeometry()));
   void art();
   const [film] = await Promise.all([
-    picture('/art/pierre.webp'), lens.tall ? undefined : sheeted(),
+    // As a bitmap it is decoded off the page's own thread.
+    new THREE.ImageBitmapLoader().loadAsync('/art/pierre.webp'), lens.tall ? undefined : sheeted(),
     ...lettering.map((font) => document.fonts.load(font)),
   ]);
   const context = paperContext(canvas, false);

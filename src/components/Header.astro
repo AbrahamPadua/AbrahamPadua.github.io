@@ -11,6 +11,7 @@ const all = [['Home','top'], ['Archive','archive'], ['Currently','currently'], [
     : <div class="signature"><a href="/">{person.name}</a></div>}
   <nav class="primary" aria-label="Main">
     {main.map(([label,id]) => <a href={`/#${id}`}>{label}</a>)}
+    <a href={person.cv}>CV</a>
   </nav>
   <details class="menu">
     <summary><span>Menu</span><span>Close</span></summary>

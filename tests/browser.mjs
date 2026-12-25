@@ -1605,6 +1605,22 @@ test('sound only starts on request, stops, completes and respects reduced motion
   assert.equal(await play.textContent(),'Play with sound');
 });
 
+test('the desktop header ends with the CV and stays on one row',async t=>{
+  const p=await tab(t,'/',{viewport:{width:761,height:900}});
+  const nav=p.locator('.primary a');
+  assert.deepEqual(await nav.allTextContents(),['Archive','Research','Contact','CV']);
+  const file=await p.request.get(base+await nav.last().getAttribute('href'));
+  assert.equal(file.headers()['content-type'],'application/pdf');
+  assert.equal((await file.body()).subarray(0,4).toString(),'%PDF');
+  for (const path of ['/','/archive/sona/']) {
+    await p.goto(base+path);
+    const boxes=await nav.evaluateAll(list=>list.map(el=>el.getBoundingClientRect().toJSON()));
+    assert.equal(new Set(boxes.map(b=>b.top)).size,1,path+' wraps the links');
+    assert.ok(boxes.every(b=>b.height===44 && b.width>=24),path+' has a link that is hard to hit');
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+  }
+});
+
 test('contact includes the PDF, responsive cat, email fallback, colophon and return',async t=>{
   const p=await tab(t,'/#contact',phone);
   const email=await attr(p,'.email','href');

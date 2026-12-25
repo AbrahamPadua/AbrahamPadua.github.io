@@ -10,7 +10,7 @@ The sculpture acts as a book. The marker can move to any chapter and has no anat
 
 On the homepage the name fills the width between the margins, in white capitals on pure black. A second drawing of it in decorative letters lies behind as its shadow, 20% of the cap height to the right and 64% down. The shadow is one flat tone, #3B362F, with no light, gradient or blur. The crown of the brain stands just below the white letters and in front of their shadow. Whichever bookmark is open, no paper covers the white letters, the introduction or the links.
 
-On a 1586 × 992 screen the outer margin is 44 px, the capitals are 133 px high and the paper takes about 62% of the width, centered. Abraham’s role sits at the left of the masthead and three quiet links at the right. The interests are at the bottom left. The three subjects share a row at the bottom right, with a link to the entry below the current one. On an upright phone the name takes two lines, Menu replaces the three links and the interests move above the subjects. The brain comes closer there and runs off the right edge. Interior pages keep the name in the masthead.
+On a 1586 × 992 screen the outer margin is 44 px, the capitals are 133 px high and the paper takes about 62% of the width, centered. Abraham’s role sits at the left of the masthead and four quiet links at the right. The interests are at the bottom left. The three subjects share a row at the bottom right, with a link to the entry below the current one. On an upright phone the name takes two lines, Menu replaces the four links and the interests move above the subjects. The brain comes closer there and runs off the right edge. Interior pages keep the name in the masthead.
 
 ## Lettering
 

@@ -58,7 +58,7 @@ img, canvas { display: block; max-width: 100%; }
 }
 .masthead p { font-size: var(--hero-size); }
 .signature { font: 620 clamp(30px, 2.9vw, 60px)/1.1 var(--display); letter-spacing: .018em; }
-.signature a, .primary a, .menu summary { display: flex; align-items: center; min-height: 44px; }
+.signature a, .primary a, .menu summary { display: flex; align-items: center; min-width: 24px; min-height: 44px; }
 .primary { display: flex; gap: 2.68vw; font-size: var(--hero-size); letter-spacing: .01em; }
 .primary a:hover, .menu a:hover { text-decoration: underline var(--fire); text-underline-offset: .24em; }
 .menu { display: none; }

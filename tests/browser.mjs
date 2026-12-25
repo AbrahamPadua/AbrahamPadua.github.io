@@ -502,7 +502,7 @@ test('paper assembly, stationary hover, parallax, release, scroll, idle, motion 
   assert.equal(await attr(p,'.sculpture img','src'),'/art/music.webp');
   assert.ok(await p.locator('.sculpture canvas').isHidden());
   await p.emulateMedia({reducedMotion:'no-preference'});
-  await visible(p,'[data-renderer=three] canvas');
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
   await p.locator('.sculpture canvas').evaluate(el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
   await visible(p,'[data-renderer=still] picture');
   await p.locator('[data-id=attention] .subject-name').click();

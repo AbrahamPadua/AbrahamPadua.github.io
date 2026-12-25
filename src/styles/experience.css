@@ -36,7 +36,12 @@
 .cat-frame { position: absolute; inset: 0; overflow: clip; }
 .cat-frame::before {
   content: ''; position: absolute; top: calc(var(--row,0)*-100%); left: calc(var(--col,0)*-100%);
-  width: 300%; height: 300%;
+  width: 300%; height: 400%;
+}
+/* He breathes. What he lies on does not move. */
+@media (prefers-reduced-motion: no-preference) {
+  .here .cat-frame { transform-origin: 50% 90%; animation: breathe 5.2s ease-in-out infinite; }
+  @keyframes breathe { 28% { transform: scaleY(1.016); } 62%,to { transform: none; } }
 }
 .here .cat-frame::before { background: url('/art/tommy.webp') center / 100% 100% no-repeat; }
 .landing { position: absolute; left: clamp(212px,28.5vw,502px); bottom: 34%; font: italic 380 clamp(20px,2vw,42px)/1 var(--serif); }

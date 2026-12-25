@@ -64,24 +64,32 @@ const [address, domain] = person.email.split('@');
   cat.hidden = false;
   // Tommy, from scripts/cats.py. He only wants food and rubs, and lies down
   // a little further with each one.
-  const calm = 0, shut = 1, hopeful = 3, over = 4;
-  const rubs = [[calm, ''], [2, 'Purring.'], [5, 'The belly, too.'], [6, 'Again.']] as const;
-  let rubbed = 0, near = false, timer = 0, rolling = 0;
+  const calm = 0, shut = 1, hopeful = 3, back = 5;
+  const closed: Record<number, number> = { [calm]: shut, [hopeful]: 9, [back]: 10 };
+  const rubs = [[calm, ''], [2, 'Purring.'], [back, 'The belly, too.'], [6, 'Again.']] as const;
+  // Over onto his back, the heavy end last, and up again.
+  const over = [[7, 90], [4, 120], [8, 130]], up = [[8, 140], [4, 150], [7, 160]];
+  let rubbed = 0, near = false, timer = 0, rolling = 0, pose = calm;
   function show(frame: number) {
+    pose = frame;
     cat.style.setProperty('--col', String(frame % 3));
     cat.style.setProperty('--row', String(Math.floor(frame / 3)));
   }
-  const rest = () => show(rubbed ? rubs[rubbed][0] : near ? hopeful : calm);
+  function rest() {
+    rolling = 0;
+    show(rubbed ? rubs[rubbed][0] : near ? hopeful : calm);
+  }
+  function roll([[frame, ms], ...left]: number[][]) {
+    show(frame);
+    rolling = window.setTimeout(() => (left.length ? roll(left) : rest()), ms);
+  }
   const say = () => { landing.textContent = near && !rubbed ? 'Food?' : rubs[rubbed][1]; };
   cat.addEventListener('click', () => {
     rubbed = (rubbed + 1) % rubs.length;
     clearTimeout(rolling);
-    // Onto his back or up again, by way of his side.
-    if (rubbed % 2 || quiet.matches) rest();
-    else {
-      show(over);
-      rolling = window.setTimeout(rest, 130);
-    }
+    if (rubbed === 3 || quiet.matches) rest();
+    // At the first one his eyes close before his chin comes up.
+    else roll(rubbed === 1 ? [[closed[pose] ?? shut, 120]] : rubbed ? over : up);
     say();
   });
   // A pointer coming close could be food.
@@ -89,15 +97,14 @@ const [address, domain] = person.email.split('@');
     cat.addEventListener(type, ({ pointerType }) => {
       near = type === 'pointerenter' && pointerType !== 'touch';
       if (rubbed) return;
-      rest();
+      // Nothing came of it. He hopes a little longer.
+      if (!near && pose === hopeful && !quiet.matches) roll([[hopeful, 900], [closed[hopeful], 170]]);
+      else if (!rolling) rest();
       say();
     });
-  // He blinks now and then while he is in view.
+  // He blinks now and then while he is in view and his eyes are open.
   function blink() {
-    if (!rubbed && !near) {
-      show(shut);
-      setTimeout(rest, 170);
-    }
+    if (!rolling && closed[pose]) roll([[closed[pose], 170]]);
     timer = window.setTimeout(blink, 2600 + Math.random() * 4200);
   }
   new IntersectionObserver((entries) => {

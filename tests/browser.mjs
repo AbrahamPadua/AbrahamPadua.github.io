@@ -1729,6 +1729,8 @@ test('contact includes the PDF, responsive cat, email fallback, colophon and ret
     await p.locator('.closing .cat').tap();
     assert.equal(await p.locator('.landing').textContent(),answer);
   }
+  // The roll ends in the pose he started from.
+  await p.waitForFunction(()=>{ const {style}=document.querySelector('.closing .cat'); return style.getPropertyValue('--row')==='0' && style.getPropertyValue('--col')==='0'; });
   await p.locator('.colophon summary').tap();
   await visible(p,'.colophon[open] p');
   const file=await p.request.get(base+await attr(p,'.contact-line a[href$=pdf]','href'));

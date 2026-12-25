@@ -84,7 +84,7 @@ node --experimental-strip-types scripts/loose-pages.mjs
 python scripts/pencil.py
 ```
 
-The cats are Pierre, in the library, and Tommy, above the email address. [cats.py](scripts/cats.py) models them in Blender: a skeleton wrapped in smooth volumes, then covered in hair. [cats.mjs](scripts/cats.mjs) renders their poses and packs each cat into one transparent WebP sheet, `public/art/pierre.webp` and `public/art/tommy.webp`. The page loads those two pictures and no 3D model. For Pierre it also writes [the places of his eyes, ears and tail](src/scripts/library/frames.json), which the library uses to move him between frames. A full render takes about 25 minutes.
+The cats are Pierre, in the library, and Tommy, above the email address. [cats.py](scripts/cats.py) models them in Blender: a skeleton wrapped in smooth volumes, then covered in hair. [cats.mjs](scripts/cats.mjs) renders their poses and packs each cat into one transparent WebP sheet, `public/art/pierre.webp` and `public/art/tommy.webp`. The page loads those two pictures and no 3D model. Pierre's two sides are not alike, so every pose in profile is rendered twice. For him it also writes [the places of his eyes, ears, tail and feet](src/scripts/library/frames.json). The library uses them to move him between frames and to keep his feet still while they carry him, which `tests/leap.mjs` checks. A full render takes about 25 minutes.
 
 ```sh
 BLENDER=/path/to/blender node scripts/cats.mjs          # both cats

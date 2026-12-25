@@ -1829,6 +1829,47 @@ test('the sheets leave once past the threshold, one waits for its place and land
   }
 });
 
+test('the hanging sheet stops drawing when nobody scrolls, then goes home or falls as before', async t => {
+  const p = await tab(t, '/?subject=audiosweep', motion, chrome, async page => {
+    await watchGL(page);
+    await watchLeaf(page);
+  });
+  await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});
+  const hang = async () => {
+    await p.locator('.turn[data-leaf=waiting]').waitFor({state:'attached'});
+    await p.evaluate(() => scrollTo(0, innerHeight * .6));
+    await p.locator('.turn[data-leaf=falling]').waitFor({state:'attached'});
+    // The hero's own scroll is over here, its place is still below.
+    await p.evaluate(() => scrollTo(0, innerHeight * 1.2));
+    await rest(p);
+    assert.equal(await attr(p,'.turn','data-leaf'),'falling','It rests in the air');
+  };
+  const settled = () => p.waitForFunction(() => !document.querySelector('.falling-leaf,.leaf-shade,[data-cascade]'));
+  await hang();
+  // A small scroll moves it again, then it comes to rest again.
+  const still = await draws(p);
+  await p.evaluate(() => scrollBy({top:20, behavior:'instant'}));
+  await p.waitForFunction(n => window.renderCount > n + 20, still);
+  await rest(p);
+  await p.evaluate(() => scrollTo(0, innerHeight * .3));
+  await settled();
+  assert.deepEqual(await leafStates(p),['waiting','falling','waiting']);
+  await rest(p);
+  await hang();
+  // Longer than a whole fall. None of it may count as time in flight.
+  await p.waitForTimeout(2200);
+  const arrived = await p.evaluate(() => {
+    const top = document.querySelector('.leaf').getBoundingClientRect().top;
+    scrollBy({top:top - innerHeight * .5, behavior:'instant'});
+    return performance.now();
+  });
+  await p.locator('.turn[data-leaf=landed]').waitFor({state:'attached'});
+  const took = (await p.evaluate(() => window.leafLog)).at(-1)[1] - arrived;
+  assert.ok(took > 1300 && took < 2000 + 450, 'fall took ' + took);
+  await settled();
+  await rest(p);
+});
+
 test('a fast scroll still shows the brain coming apart', async t => {
   const p = await tab(t, '/?subject=audiosweep', motion);
   await p.locator('[data-renderer=three] canvas').waitFor({timeout:22000});

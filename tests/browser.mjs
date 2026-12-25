@@ -1276,6 +1276,18 @@ test('the page of a book leads to its bookcase',async t=>{
   await inView(p,'the-firm');
 });
 
+test('the cats load only once their sections are near',async t=>{
+  const p=await tab(t,'/',motion);
+  const loaded=()=>p.evaluate(()=>performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname).filter(name=>/pierre|tommy/.test(name)));
+  await p.waitForTimeout(1500);
+  assert.deepEqual(await loaded(),[]);
+  await p.evaluate(()=>document.querySelector('#contact').scrollIntoView({behavior:'instant'}));
+  await p.waitForFunction(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('/art/tommy.webp')),undefined,staged);
+  // A pointer near Tommy could be food.
+  await p.locator('.closing .cat').hover();
+  assert.equal(await p.locator('.landing').textContent(),'Food?');
+});
+
 test('the cat follows along and can be teased',async t=>{
   const p=await tab(t,'/#library',motion);
   await p.locator('.library[data-stage=ready]').waitFor(staged);
@@ -1712,10 +1724,11 @@ test('contact includes the PDF, responsive cat, email fallback, colophon and ret
   await p.evaluate(()=>{ Object.defineProperty(navigator.clipboard,'writeText',{value:async()=>{throw Error('Denied');}}); });
   await p.locator('.copy').click();
   assert.equal(await p.locator('.copy').textContent(),email.slice(7));
-  await p.locator('.cat').tap();
-  assert.equal(await p.locator('.landing').textContent(),'Nailed it.');
-  await p.locator('.cat').tap();
-  assert.equal(await p.locator('.landing').textContent(),'');
+  // Tommy lies down a little further with each rub, then sits up again.
+  for (const answer of ['Purring.','The belly, too.','Again.','']) {
+    await p.locator('.closing .cat').tap();
+    assert.equal(await p.locator('.landing').textContent(),answer);
+  }
   await p.locator('.colophon summary').tap();
   await visible(p,'.colophon[open] p');
   const file=await p.request.get(base+await attr(p,'.contact-line a[href$=pdf]','href'));

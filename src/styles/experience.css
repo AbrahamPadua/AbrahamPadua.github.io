@@ -30,20 +30,16 @@
 .closing header h2 { font-size: var(--body); font-weight: 525; }
 .closing .fold-link,.closing nav a,.closing .copy { min-height: 44px; display: inline-flex; gap: .28em; align-items: center; font-size: var(--small); }
 .closing :is(.fold-link,nav a,.copy,summary):hover { text-decoration: underline var(--fire) .07em; text-underline-offset: .27em; }
-.cat-run { --cat: clamp(88px,13vw,235px); position: relative; height: calc(var(--cat)*1.44); margin-top: auto; }
-.cat {
-  position: absolute; width: var(--cat); height: var(--cat); bottom: -21%; mix-blend-mode: screen;
-  left: 0; transform: translateX(calc(var(--x,0) * min(43vw,580px)));
-}
-.cat-frame {
-  position: absolute; inset: 0; overflow: clip;
-  mask-image: radial-gradient(ellipse at center, black 55%, transparent 75%);
-}
+.cat-run { position: relative; height: clamp(127px,18.7vw,338px); margin-top: auto; }
+/* Tommy lies on the letters of the address below. */
+.cat-run .cat { --cat: clamp(190px,25vw,440px); position: absolute; left: 0; bottom: 0; width: var(--cat); aspect-ratio: 400/260; margin: 0 0 calc(var(--cat)*-.076 - 3px) calc(var(--cat)*.1); }
+.cat-frame { position: absolute; inset: 0; overflow: clip; }
 .cat-frame::before {
   content: ''; position: absolute; top: calc(var(--row,0)*-100%); left: calc(var(--col,0)*-100%);
-  width: 400%; height: 200%; background: url('/art/leap.webp') center / 100% 100% no-repeat;
+  width: 300%; height: 300%;
 }
-.landing { position: absolute; left: min(43vw,580px); bottom: 62%; font: italic 380 clamp(20px,2vw,42px)/1 var(--serif); }
+.here .cat-frame::before { background: url('/art/tommy.webp') center / 100% 100% no-repeat; }
+.landing { position: absolute; left: clamp(212px,28.5vw,502px); bottom: 34%; font: italic 380 clamp(20px,2vw,42px)/1 var(--serif); }
 .closing .email {
   display: inline-block; align-self: start; font: 391 10.58vw/1 var(--serif); letter-spacing: -.032em;
   margin-bottom: .32em; margin-left: -.035em; white-space: nowrap;
@@ -88,7 +84,6 @@
   .closing { min-height: 100svh; }
   .closing .email { font-size: 18.25vw; line-height: 1.09; margin-block: 0 .7em; letter-spacing: -.03em; }
   .closing .email > span { display: block; }
-  .cat-run { height: calc(var(--cat)*1.86); }
-  .landing { bottom: 51%; }
+  .cat-run { height: max(164px,24vw); }
   .colophon div { grid-template-columns: 1fr; gap: 1.1em; }
 }

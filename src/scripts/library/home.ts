@@ -43,7 +43,7 @@ export function setupNight(section: HTMLElement) {
         }
       });
       overlay.prepend(lampButton);
-      catButton = element('button', { type: 'button', 'aria-label': 'Play with the cat', class: 'cat' });
+      catButton = element('button', { type: 'button', 'aria-label': 'Reach for Pierre, the cat', class: 'cat' });
       catButton.addEventListener('click', antics.tease);
       overlay.append(catButton);
       // Whatever stands by the bed is only in view from there.
@@ -181,9 +181,13 @@ export function setupNight(section: HTMLElement) {
     switchOn();
     for (const key of ['lamp', 'rise']) drive.cancel(key);
     state.lamp = state.rise = 1;
-    state.torch = slide ? 1 : 0.45;
-    drive.aim.beamX = state.beam.x = stage.plan.bays[slide].x + drive.lens.inner - 1.4;
+    state.torch = 1;
+    // By the lamp the torch is on the cat, as in the photograph.
+    const { x, y } = place();
+    drive.aim.beamX = state.beam.x = slide ? stage.plan.bays[slide].x + drive.lens.inner - 1.4 : x + 0.9;
+    if (!slide) drive.aim.beamY = state.beam.y = y + 0.95;
     stage.lampShadow();
+    antics.settle(slide);
   }
   async function arrive() {
     if (lit || section.dataset.stage !== 'ready' || !half) return;
@@ -200,8 +204,8 @@ export function setupNight(section: HTMLElement) {
     void torch(1, 700);
     void drive.tween('sweep', 1, 3400, () => 0, (v) => {
       if (touched || slide) return;
-      aim.beamX = mix(0.8, end.x + 0.5, v);
-      aim.beamY = mix(-4.6, end.y + 0.75, v ** 1.6);
+      aim.beamX = mix(0.8, end.x + 0.9, v);
+      aim.beamY = mix(-4.6, end.y + 0.95, v ** 1.6);
     }, (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2), 200).then(later);
   }
   function point(x: number, y: number, lean: boolean) {
@@ -251,7 +255,6 @@ export function setupNight(section: HTMLElement) {
         state.slide = slide;
         settled();
         mark();
-        antics.settle(slide);
       }
       drive.kick();
       requestAnimationFrame(prepare);

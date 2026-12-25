@@ -17,7 +17,7 @@ export default () => ({
         return known.get(name);
       };
       for await (const file of glob('**/*.html', { cwd: fileURLToPath(dir) })) {
-        const url = new URL(file.split('/').map(encodeURIComponent).join('/'), dir), html = await readFile(url, 'utf8');
+        const url = new URL(file.split(/[\\/]/).map(encodeURIComponent).join('/'), dir), html = await readFile(url, 'utf8');
         const entries = [...html.matchAll(/<script type="module" src="\/_astro\/([^"]+)"/g)].map(([, name]) => name);
         const chain = new Set(entries);
         for (const name of chain) for (const next of await imports(name)) chain.add(next);

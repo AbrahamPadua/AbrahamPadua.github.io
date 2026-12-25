@@ -9,7 +9,7 @@ const [address, domain] = person.email.split('@');
     <a class="fold-link" href="#top">Back to top <Arrow direction="up" /></a>
   </header>
   <div class="cat-run">
-    <button class="cat" aria-label="Make the cat jump" type="button" hidden>
+    <button class="cat" aria-label="Pet Tommy, the cat" type="button" hidden>
       <span class="cat-frame" aria-hidden="true"></span>
     </button>
     <em class="landing" aria-live="polite"></em>
@@ -28,7 +28,7 @@ const [address, domain] = person.email.split('@');
     <summary>Colophon <span aria-hidden="true">+</span></summary>
     <div>
       <p>Set in Instrument Sans, Newsreader, Geist and IBM Plex Mono. Built with Astro, TypeScript, Three.js and GSAP.</p>
-      <p>The paper brain opens like a book. Its bookmarks are a way to browse. The images of paper, headphones and one very patient cat are AI-generated illustrations. The book jackets belong to their publishers.</p>
+      <p>The paper brain opens like a book. Its bookmarks are a way to browse. The images of paper, headphones and the leaping white cat are AI-generated illustrations. Pierre in the library and Tommy above are my own cats, modeled in Blender. The book jackets belong to their publishers.</p>
     </div>
   </details>
 </footer>
@@ -62,36 +62,60 @@ const [address, domain] = person.email.split('@');
   const landing = document.querySelector<HTMLElement>('.landing')!;
   const quiet = matchMedia('(prefers-reduced-motion: reduce)');
   cat.hidden = false;
-  let home = true, running = false;
-  function pose(n: number, x: number) {
-    cat.style.setProperty('--col', String(n % 4));
-    cat.style.setProperty('--row', String(Math.floor(n / 4)));
-    cat.style.setProperty('--x', String(x));
+  // Tommy, from scripts/cats.py. He only wants food and rubs, and lies down
+  // a little further with each one.
+  const calm = 0, shut = 1, hopeful = 3, back = 5;
+  const closed: Record<number, number> = { [calm]: shut, [hopeful]: 9, [back]: 10 };
+  const rubs = [[calm, ''], [2, 'Purring.'], [back, 'The belly, too.'], [6, 'Again.']] as const;
+  // Over onto his back, the heavy end last, and up again.
+  const over = [[7, 90], [4, 120], [8, 130]], up = [[8, 140], [4, 150], [7, 160]];
+  let rubbed = 0, near = false, timer = 0, rolling = 0, pose = calm;
+  function show(frame: number) {
+    pose = frame;
+    cat.style.setProperty('--col', String(frame % 3));
+    cat.style.setProperty('--row', String(Math.floor(frame / 3)));
   }
-  // The eight distinct exposures of the cat are the same ones in Project Aria.
+  function rest() {
+    rolling = 0;
+    show(rubbed ? rubs[rubbed][0] : near ? hopeful : calm);
+  }
+  function roll([[frame, ms], ...left]: number[][]) {
+    show(frame);
+    rolling = window.setTimeout(() => (left.length ? roll(left) : rest()), ms);
+  }
+  const say = () => { landing.textContent = near && !rubbed ? 'Food?' : rubs[rubbed][1]; };
   cat.addEventListener('click', () => {
-    if (running) return;
-    if (!home) {
-      landing.textContent = '';
-      pose(0, 0);
-      home = true;
-      return;
-    }
-    const finish = () => {
-      pose(7,1);
-      landing.textContent = 'Nailed it.';
-      running = false;
-      home = false;
-    };
-    if (quiet.matches) { finish(); return; }
-    running = true;
-    const start = performance.now();
-    function advance(now: number) {
-      const t = (now - start) / 660;
-      if (t >= 1 || quiet.matches) { finish(); return; }
-      pose(Math.min(7, Math.floor(t * 8)), t);
-      requestAnimationFrame(advance);
-    }
-    requestAnimationFrame(advance);
+    rubbed = (rubbed + 1) % rubs.length;
+    clearTimeout(rolling);
+    if (rubbed === 3 || quiet.matches) rest();
+    // At the first one his eyes close before his chin comes up.
+    else roll(rubbed === 1 ? [[closed[pose] ?? shut, 120]] : rubbed ? over : up);
+    say();
   });
+  // A pointer coming close could be food.
+  for (const type of ['pointerenter', 'pointerleave'] as const)
+    cat.addEventListener(type, ({ pointerType }) => {
+      near = type === 'pointerenter' && pointerType !== 'touch';
+      if (rubbed) return;
+      // Nothing came of it. He hopes a little longer.
+      if (!near && pose === hopeful && !quiet.matches) roll([[hopeful, 900], [closed[hopeful], 170]]);
+      else if (!rolling) rest();
+      say();
+    });
+  // He blinks now and then while he is in view and his eyes are open.
+  function blink() {
+    if (!rolling && closed[pose]) roll([[closed[pose], 170]]);
+    timer = window.setTimeout(blink, 2600 + Math.random() * 4200);
+  }
+  new IntersectionObserver((entries) => {
+    clearTimeout(timer);
+    if (entries.at(-1)!.isIntersecting && !quiet.matches) timer = window.setTimeout(blink, 1500);
+  }).observe(cat);
+  // His picture waits until the foot of the page is near.
+  const approach = new IntersectionObserver((entries) => {
+    if (!entries.at(-1)!.isIntersecting) return;
+    cat.classList.add('here');
+    approach.disconnect();
+  }, { rootMargin: '100% 0px' });
+  approach.observe(cat);
 </script>

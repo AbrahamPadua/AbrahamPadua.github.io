@@ -550,7 +550,7 @@ test('the outlines have the connection to themselves before the pictures load', 
   const gate=new Promise(resolve=>{release=resolve;});
   const pictures=[];
   const p=await tab(t,'/',motion,chrome,async page=>{
-    // The library fetches leap.webp for itself, so watch the other two.
+    // The page also uses leap.webp elsewhere, so watch the other two.
     page.on('request',req=>{ if (/art\/(light|fibre)\.webp/.test(req.url())) pictures.push(req.url()); });
     await page.route('**/relief*.bin',async route=>{ await gate; await route.continue(); });
   });
@@ -1235,7 +1235,7 @@ test('a book with notes opens at them and goes back to its place',async t=>{
   assert.equal(await p.locator('.hits [aria-haspopup=dialog]').count(),2);
   const open=p.locator('.open-book'), gone={...staged,state:'detached'};
   const book=await spine(p,'the-craft-of-research-fifth-edition'), y=await p.evaluate(()=>scrollY);
-  // This book leans beside the cat. The pointer can leave its narrow spine while the book is on its way out.
+  // This book leans at the end of its shelf. The pointer can leave its narrow spine while the book is on its way out.
   await p.mouse.click(...book);
   await p.mouse.move(700,20);
   await open.waitFor(staged);
@@ -1276,6 +1276,18 @@ test('the page of a book leads to its bookcase',async t=>{
   await inView(p,'the-firm');
 });
 
+test('the cats load only once their sections are near',async t=>{
+  const p=await tab(t,'/',motion);
+  const loaded=()=>p.evaluate(()=>performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname).filter(name=>/pierre|tommy/.test(name)));
+  await p.waitForTimeout(1500);
+  assert.deepEqual(await loaded(),[]);
+  await p.evaluate(()=>document.querySelector('#contact').scrollIntoView({behavior:'instant'}));
+  await p.waitForFunction(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('/art/tommy.webp')),undefined,staged);
+  // A pointer near Tommy could be food.
+  await p.locator('.closing .cat').hover();
+  assert.equal(await p.locator('.landing').textContent(),'Food?');
+});
+
 test('the cat follows along and can be teased',async t=>{
   const p=await tab(t,'/#library',motion);
   await p.locator('.library[data-stage=ready]').waitFor(staged);
@@ -1285,6 +1297,14 @@ test('the cat follows along and can be teased',async t=>{
     return left>=-4 && right<=innerWidth+4 && top>0 && bottom<innerHeight;
   },undefined,staged);
   await inside();
+  // His box has its place on the shelf to itself.
+  assert.deepEqual(await p.evaluate(()=>{
+    const cat=document.querySelector('.library .cat').getBoundingClientRect();
+    return [...document.querySelectorAll('.hits [role=group] [data-book]')].filter(book=>{
+      const {left,right,top,bottom}=book.getBoundingClientRect();
+      return left<cat.right && right>cat.left && top<cat.bottom && bottom>cat.top;
+    }).map(book=>book.dataset.book);
+  }),[]);
   for (let k=1;k<await p.locator('.paws button').count();k++) {
     await p.locator('[data-step="1"]').click(slow);
     await p.waitForTimeout(1500);
@@ -1704,10 +1724,13 @@ test('contact includes the PDF, responsive cat, email fallback, colophon and ret
   await p.evaluate(()=>{ Object.defineProperty(navigator.clipboard,'writeText',{value:async()=>{throw Error('Denied');}}); });
   await p.locator('.copy').click();
   assert.equal(await p.locator('.copy').textContent(),email.slice(7));
-  await p.locator('.cat').tap();
-  assert.equal(await p.locator('.landing').textContent(),'Nailed it.');
-  await p.locator('.cat').tap();
-  assert.equal(await p.locator('.landing').textContent(),'');
+  // Tommy lies down a little further with each rub, then sits up again.
+  for (const answer of ['Purring.','The belly, too.','Again.','']) {
+    await p.locator('.closing .cat').tap();
+    assert.equal(await p.locator('.landing').textContent(),answer);
+  }
+  // The roll ends in the pose he started from.
+  await p.waitForFunction(()=>{ const {style}=document.querySelector('.closing .cat'); return style.getPropertyValue('--row')==='0' && style.getPropertyValue('--col')==='0'; });
   await p.locator('.colophon summary').tap();
   await visible(p,'.colophon[open] p');
   const file=await p.request.get(base+await attr(p,'.contact-line a[href$=pdf]','href'));

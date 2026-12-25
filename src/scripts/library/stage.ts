@@ -5,10 +5,10 @@ import { createCat } from './cat';
 import { BOARD, DEPTH, FOV, PITCH, catSize, clamp, hash, mix, type Bedside, type Lens, type Placed, type Plan, type Pose, type Rect } from './layout';
 import { grain, lettering, printJackets, printSpines, sheet, type Prints, type Sheet } from './paper';
 import { sitting, type Perch } from './pose';
-import { furnish, type Piece } from './props';
+import { furnish, nook, type Piece } from './props';
 import { bed, discs, hood as pleats, slip, volume } from './shapes';
 
-const FIRE = '#ff4d00', IVORY = '#e9dfcd', FUR = new THREE.Color('#d8d1c4');
+const FIRE = '#ff4d00', IVORY = '#e9dfcd', FUR = new THREE.Color('#e6dccb'), MOONLIT = new THREE.Color('#d9dde2');
 interface Stand { p: THREE.Vector3; q: THREE.Quaternion }
 export interface Mover {
   mesh: THREE.Mesh;
@@ -92,7 +92,8 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
   const sheeted = () => (linen ??= bed('/art/bed.bin').catch(() => new THREE.BufferGeometry()));
   void art();
   const [film] = await Promise.all([
-    picture('/art/leap.webp'), lens.tall ? undefined : sheeted(),
+    // As a bitmap it is decoded off the page's own thread.
+    new THREE.ImageBitmapLoader().loadAsync('/art/pierre.webp'), lens.tall ? undefined : sheeted(),
     ...lettering.map((font) => document.fonts.load(font)),
   ]);
   const context = paperContext(canvas, false);
@@ -155,7 +156,7 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
     solid(new THREE.BoxGeometry(w, h, d), material, parent, x, y, z);
 
   const glint = radial(32, [[0, '#fff'], [0.25, '#e9ffc0'], [1, '#0000']]);
-  const cat = createCat(film, glint), pet = sitting({ x: 0, y: 0, z: 0 });
+  const cat = createCat(film, glint, radial(64, [[0, '#000'], [1, '#0000']])), pet = sitting({ x: 0, y: 0, z: 0 });
   scene.add(cat.group);
 
   /* Nightstand, lamp and the corner of the bed. Its table top is y = 0. */
@@ -253,7 +254,8 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
     mesh.position.lerpVectors(rest.p, shown.p, spin).setZ(mix(rest.p.z, shown.p.z, slide));
     mesh.quaternion.slerpQuaternions(rest.q, shown.q, spin);
     if (tip) mesh.quaternion.premultiply(falling.setFromAxisAngle(sideways, tip * (1 - spin)));
-    lampShadow();
+    // A book that only trembles is not worth six more shadows a frame.
+    else lampShadow();
   }
   async function build(next: Plan, patient = false) {
     const items = [...next.shelves.flatMap((shelf) => shelf.items), ...next.bedside], phone = small(), covers = art();
@@ -330,20 +332,19 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
       nightstand.add(book.mesh);
       bedside.push(book);
     });
-    // Where the cat goes at each case. On a phone it is the top of the case,
-    // then the furniture between them. By the lamp it is the emptiest shelf.
-    const size = catSize(inner);
-    bays.forEach(({ from, to, x }, k) => {
-      if (lens.tall) return perches.push([{ x: x + inner - size * 0.44, y: T, z: -0.55, turns: true }]);
-      if (k) {
-        const piece = furnish(tools, k - 1, lens.high);
-        piece.group.position.x = x - 3.45;
-        wall.add(piece.group);
-        pieces.push(piece);
-        return perches.push(piece.perches.map((at) => ({ ...at, x: at.x + x - 3.45 })));
-      }
-      const room = shelves.slice(from, to).map(({ end }) => inner - end), row = from + room.indexOf(Math.max(...room));
-      perches.push([{ x: inner - 1.95, y: rowY[row], z: -0.55 }]);
+    // Where Pierre goes at each case. By the lamp it is his box, then the
+    // furniture between the cases. On a phone it is the top of the case.
+    const size = catSize(inner), den = nook(tools);
+    den.position.set(plan.nook.x, plan.nook.y, -0.06);
+    library.add(den);
+    bays.forEach(({ x }, k) => {
+      if (!k) return perches.push([{ ...plan.nook, z: -0.2, nook: true }]);
+      if (lens.tall) return perches.push([{ x: x + inner - size * 0.44, y: T, z: -0.08, turns: true }]);
+      const piece = furnish(tools, k - 1, lens.high);
+      piece.group.position.x = x - 3.45;
+      wall.add(piece.group);
+      pieces.push(piece);
+      perches.push(piece.perches.map((at) => ({ ...at, x: at.x + x - 3.45 })));
     });
     lampShadow();
   }
@@ -445,7 +446,7 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
       lights.moon.target.position.set(middle, lens.y, 0);
     }
     const size = catSize(plan.inner), [eyeX, eyeY] = cat.eyeAt(pet, size), away = Math.hypot(eyeX - beam.x, eyeY - beam.y);
-    cat.show(pet, size, tint.copy(FUR).multiplyScalar(1 + night * 1.1), 0.16 + torch * 0.84 * Math.exp(-(away * away) / 1.6));
+    cat.show(pet, size, tint.copy(FUR).lerp(MOONLIT, night).multiplyScalar(1 + night * 0.5), mix(0.16 + torch * 0.84 * Math.exp(-(away * away) / 1.6), 1, pet.dark));
     renderer.render(scene, camera);
   }
   // A canvas that changes size waits for every upload before it.

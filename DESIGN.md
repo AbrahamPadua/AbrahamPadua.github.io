@@ -32,7 +32,9 @@ Use the earlier study to judge the light. Aim for warm, uncoated stock. Give the
 
 Start a fresh visit on black. Let the tip of the orange bookmark cross the top edge immediately. Two banks of sheets enter from opposite sides in pairs, followed by the taller arcs from above. Give each cut edge a separate path and let the free end bow behind it. Bring the stem in from the left and the lower fan from the right. No sheet comes from below. Keep the ivory highlights, warm shadows and orange ink of the bound sculpture.
 
-The first leaf moves while the 3D renderer starts. Continue from the visible tip and take 3.32 seconds to settle the full sculpture. Start the name and masthead at 2.46 seconds, followed by the introduction and subject links at 120 ms intervals. Frame the phone entrance vertically and land in the closer crop.
+The first leaf moves while the 3D renderer starts. Continue from the visible tip and take 3.32 seconds to settle the full sculpture. Start the name and masthead at 2.46 seconds, followed by the introduction and subject links at 120 ms intervals. The shadow of the name fades in and the white letters ink in over it from the left. Frame the phone entrance vertically and land in the closer crop.
+
+The name is also the loader. If the paper is not ready after 1.5 seconds, bring up the shadow, the masthead, the introduction and the links. Ink in one white letter after another as the files arrive, and complete the name when the paper takes off. The links work during the wait and the orange tip never quite stops. Add no spinner, bar or percentage. After 15 seconds show the still.
 
 Let a key, press, touch or scroll finish the entrance immediately. Skip it on Back, on a direct link to a subject or section, and for reduced motion or data saving. Keep the ordinary links and complete still available without WebGL.
 

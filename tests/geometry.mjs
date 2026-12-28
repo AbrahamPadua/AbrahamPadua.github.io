@@ -296,6 +296,8 @@ for (const compact of [false, true]) {
       }
     }
     assert.equal(distinct.size, inFlight, 'Moving sheets must not share a pose');
+    if (frame === 120)
+      assert.equal(new Set(Array.from(triangles.subarray(0, submitted), (v) => ids[v])).size, pieces.length, 'A landed sheet vanished until the arrival ended');
     for (let k = 0; k < submitted; k += 3) {
       const id = ids[triangles[k]];
       assert.equal(id, ids[triangles[k + 1]], 'A flying face spans multiple sheets');

@@ -403,6 +403,11 @@ test('the hero has one heading, a full-width name and paper that covers none of 
   }
 });
 
+// Opacity and pointer events of the type, once its fade is over.
+const shown=(p,selector)=>p.locator(selector).evaluate(async el=>{
+  await Promise.all(el.getAnimations().map(a=>a.finished));
+  return [getComputedStyle(el).opacity,getComputedStyle(el).pointerEvents].join();
+});
 test('a slow first draw leaves the moving tip in charge and never starts a late flight', async t=>{
   const p=await tab(t,'/',motion,chrome,async page=>{
     await pauseEntry(page);
@@ -428,17 +433,56 @@ test('a slow first draw leaves the moving tip in charge and never starts a late 
   assert.equal(await attr(p,'html','data-assembly'),'waiting');
   await visible(p,'.arrival-tip');
   assert.equal(await p.locator('.sculpture canvas').isVisible(),false);
-  await p.clock.runFor(3500);
+  await p.clock.runFor(15000);
   assert.equal(await attr(p,'html','data-assembly'),null);
   await visible(p,'[data-renderer=still] picture');
-  assert.equal(await p.locator('.introduction').evaluate(el=>getComputedStyle(el).opacity),'1');
+  assert.equal(await shown(p,'.introduction'),'1,auto');
   await p.evaluate(()=>{window.holdFrame=false;});
   await firstDraw(p);
   assert.equal(await attr(p,'html','data-assembly'),null);
   assert.equal(await p.locator('.sculpture picture').count(),0);
 });
 
-test('a slow geometry fetch keeps navigation available and yields to the still',async t=>{
+// The white letters of the name, from 0 to 1 each, once their fade is over.
+const inked=p=>p.locator('.display-name tspan').evaluateAll(async letters=>{
+  await Promise.all(letters.flatMap(el=>el.getAnimations().map(a=>a.finished)));
+  return letters.map(el=>+getComputedStyle(el).fillOpacity);
+});
+test('on a slow connection the name fills in as the files arrive, the links work and the paper still flies',async t=>{
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const p=await tab(t,'/',motion,chrome,async page=>{
+    await pauseEntry(page);
+    await page.route('**/relief*.bin',async route=>{ await gate; await route.continue(); });
+  });
+  const phase=()=>attr(p,'html','data-assembly');
+  try {
+    assert.equal(await shown(p,'.masthead'),'0,none','A quick visit must start on black');
+    await p.clock.runFor(1600);
+    // The page itself has asked for every module of the sculpture.
+    const asked=await p.locator('link[rel=modulepreload][href*="/_astro/"]').evaluateAll(links=>links.map(l=>l.href).join());
+    for (const name of ['scene','three-core','three-renderer','motion','load-leaves']) assert.match(asked,new RegExp('/'+name+'\\.'),name);
+    assert.equal(await phase(),'waiting');
+    for (const selector of ['.masthead','.introduction','.subjects']) assert.equal(await shown(p,selector),'1,auto',selector);
+    const letters=await inked(p);
+    assert.equal(letters.length,12);
+    assert.equal(letters[0],1,'Nothing shows that files have arrived');
+    assert.equal(letters[11],0,'The name was complete before the paper was');
+    assert.deepEqual(letters,letters.toSorted((a,b)=>b-a),'The letters fill in from the left');
+    assert.equal(await p.locator('.sculpture picture').count(),0,'The still replaced the loader');
+  } finally {release();}
+  await firstDraw(p);
+  assert.equal(await phase(),'flying','A late file cancelled the entrance');
+  assert.deepEqual([...new Set(await inked(p))],[1]);
+  assert.equal(await shown(p,'.masthead'),'1,auto','The type must stay up when the paper takes off');
+  await p.clock.runFor(3600);
+  assert.equal(await phase(),null);
+  assert.equal(await p.locator('html[data-loading]').count(),0);
+  const files=await p.evaluate(()=>performance.getEntriesByType('resource').map(e=>e.name).filter(name=>/relief|leap|light|fibre|three-|scene/.test(name)));
+  assert.equal(new Set(files).size,files.length,'A file was fetched twice: '+files.join());
+});
+
+test('a geometry fetch that never ends yields to the still',async t=>{
   let release;
   const gate=new Promise(resolve=>{release=resolve;});
   const p=await tab(t,'/',motion,chrome,async page=>{
@@ -446,12 +490,11 @@ test('a slow geometry fetch keeps navigation available and yields to the still',
     await page.route('**/relief*.bin',async route=>{ await gate; await route.continue(); });
   });
   try {
-    await p.clock.runFor(1700);
+    await p.clock.runFor(15000);
     assert.equal(await attr(p,'html','data-assembly'),null);
-    assert.equal(await p.locator('.masthead').evaluate(el=>getComputedStyle(el).opacity),'1');
-    assert.equal(await p.locator('.masthead').evaluate(el=>getComputedStyle(el).pointerEvents),'auto');
+    assert.equal(await shown(p,'.masthead'),'1,auto');
     assert.ok(await p.locator('.sculpture picture').isVisible());
-    assert.equal(await p.locator('.subjects').evaluate(el=>getComputedStyle(el).opacity),'1');
+    assert.equal(await shown(p,'.subjects'),'1,auto');
   } finally {release();}
   await firstDraw(p);
   assert.equal(await attr(p,'html','data-assembly'),null,'The fallback must not rewind to loose sheets');
@@ -569,7 +612,7 @@ test('a paper worker that will not load or cannot read the outlines keeps the st
     const context=await chrome.newContext({...desktop,...motion});
     t.after(()=>context.close());
     const p=await context.newPage();
-    // Stay short of the entrance deadline, which shows the still as well.
+    // Stay short of the entrance limit, which shows the still as well.
     await pauseEntry(p);
     await p.route(file,route=>route.fulfill(answer));
     await p.goto(base+'/');
@@ -582,6 +625,19 @@ test('a paper worker that will not load or cannot read the outlines keeps the st
     await visible(p,'.sculpture picture');
     assert.equal(await p.locator('.opening canvas').isVisible(),false);
   }
+});
+
+test('a startup script that does not load leaves the still and the type at once', async t => {
+  const context=await chrome.newContext({...desktop,...motion});
+  t.after(()=>context.close());
+  const p=await context.newPage();
+  // The clock stands still, so no time limit can help.
+  await pauseEntry(p);
+  await p.route('**/Opening*.js',route=>route.fulfill({status:404,body:''}));
+  await p.goto(base+'/');
+  assert.equal(await attr(p,'html','data-assembly'),null);
+  assert.equal(await shown(p,'.masthead'),'1,auto');
+  await visible(p,'.sculpture picture');
 });
 
 test('Save-Data skips the renderer', async t => {

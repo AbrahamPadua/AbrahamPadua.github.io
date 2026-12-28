@@ -47,13 +47,25 @@
   top: calc(-1 * var(--header)); left: calc(50% + 105 * var(--unit));
   width: calc(172 * var(--unit)); height: calc(410 * var(--unit));
   background: url('./arrival-tip.webp?inline') center/100% 100% no-repeat;
-  animation: lead-in 3.6s cubic-bezier(.08,.4,.28,.72) both;
+  z-index: 1;
+  /* As long as the page waits for the paper, and never quite at rest. */
+  animation: lead-in 15s cubic-bezier(.02,.45,.1,.9) both;
 }
 @media (orientation: portrait) { [data-assembly=waiting] .arrival-tip { --lens: 1160; } }
 /* Keep even a fractional device pixel of antialiasing above the first frame. */
 @keyframes lead-in { from { transform: translate3d(0,calc(-100% - 2px),0); } to { transform: translate3d(0,0,0); } }
 [data-assembly] .masthead { background: transparent; }
-[data-assembly] :is(.masthead,.display-name,.introduction,.subjects) { opacity: 0; pointer-events: none; }
+[data-assembly]:not([data-loading]) :is(.masthead,.display-name,.introduction,.subjects) { opacity: 0; pointer-events: none; }
+/* The name is the loader. Its shadow comes first, then the white letters ink
+   in from the left as the files arrive. On a quick visit the timeline in
+   arrival.ts does the same while the paper lands. */
+[data-assembly] .display-name tspan { fill-opacity: clamp(0, var(--inked, 0) - var(--i), 1); }
+[data-loading] .display-name tspan { transition: fill-opacity .9s ease-out; }
+[data-loading] :is(.masthead,.display-name,.introduction,.subjects) { transition: opacity .56s ease-in-out; }
+/* Sheets pass behind the menu. Print it dark on paper, light on black. */
+[data-loading] .masthead { mix-blend-mode: difference; }
+[data-loading] .introduction { transition-delay: .12s; }
+[data-loading] .subjects { transition-delay: .24s; }
 [data-assembly] .sculpture picture { visibility: hidden; }
 [data-assembly] .plate-links a { pointer-events: none; }
 [data-assembly] .sculpture canvas, .opening:is([data-pulling],[data-cascade]) .sculpture canvas {

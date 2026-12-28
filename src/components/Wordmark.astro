@@ -12,22 +12,22 @@ const shapes: Record<string, [number, string]> = {
   U: [105.3, 'M12.5 38V86.5C9.5 86.5 7.5 84.5 6.5 81C3 81 0 84 0 88C0 94 6 98 14 98C22 98 27 93 34 93C37 93 39 95 39.5 98.5C43 98.5 46 96 46 92.5C46 87 41 82 33.5 82V38C33.5 22 40 14.5 52.5 14.5C65 14.5 71.5 22 71.5 38V86.5C69 86.5 67 84.5 65.7 81C62 81 59 84 59 88C59 94 65 98 73 98C81 98 86 93 93 93C96 93 98 95 98.5 98.5C102 98.5 105.3 96 105.3 92.5C105.3 87 100 82 93 82V38C93 12 78 -2.5 52.5 -2.5C27 -2.5 12.5 12 12.5 38Z'],
 };
 const gaps: Record<string, number> = { AB: 5, BR: 8, RA: 4, AH: 6, HA: 5, AM: 6, PA: -8, AD: 5, DU: 3, UA: -2 };
-const words = ['ABRAHAM', 'PADUA'].map((word) => {
+const words = ['ABRAHAM', 'PADUA'].map((word, n) => {
   let width = 0;
   const letters = [...word].map((letter, i) => {
     const at = width + (gaps[word[i - 1] + letter] ?? 0);
     width = at + shapes[letter][0];
-    return { at, middle: at + shapes[letter][0] / 2, d: shapes[letter][1] };
+    return { letter, order: 7 * n + i, at, middle: at + shapes[letter][0] / 2, d: shapes[letter][1] };
   });
-  return { word, letters, width };
+  return { letters, width };
 });
 ---
 <!-- Each plain letter stands in front of the drawn letter that is its shadow. -->
 <div class="display-name" aria-hidden="true">
-  {words.map(({ word, letters, width }) =>
+  {words.map(({ letters, width }) =>
     <svg viewBox={`0 -100 ${width} 103`} style={`--ratio:${width / 103}`}>
       <g class="shadow">{letters.map(({ at, d }) => <path transform={`translate(${at}) scale(1 -1)`} d={d} />)}</g>
-      <text x={letters.map(({ middle }) => middle).join(' ')}>{word}</text>
+      <text>{letters.map(({ letter, order, middle }) => <tspan x={middle} style={`--i:${order}`}>{letter}</tspan>)}</text>
     </svg>
   )}
 </div>

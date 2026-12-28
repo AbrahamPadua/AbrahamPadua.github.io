@@ -54,7 +54,7 @@ Printed pages and PDFs show dark text on white, without the 3D scenes, menus and
 
 - After changing `assets/sculpture/relief.bin`, run `node --experimental-strip-types scripts/relief.mjs`. It writes the file for each device to `public/art`. The other sculpture scripts do this themselves.
 - Newsreader is cut to weights from 360 to 480 and sizes from 10 px, and Instrument Sans to widths from 90%. To use anything outside that, change the ranges in [fonts.py](scripts/fonts.py) and run it.
-- Styles are written into each page, and [preload.mjs](scripts/preload.mjs) lists every module a page starts with. Neither needs any care.
+- Styles are written into each page, and [preload.mjs](scripts/preload.mjs) lists every module a page starts with. It also gives the homepage the names of the 3D modules, so a first visit can ask for all of them at once. None of this needs any care.
 
 ## Publish
 
@@ -68,7 +68,7 @@ Before merging, review the [CV](public/abraham-padua-cv.pdf), public links, subm
 
 The 184 individual sheets comprise 126 across the cortex, 27 in the stem, 28 in the cerebellum and three printed bookmarks. Together they form a whole brain with two hemispheres, folded on every face. Each white sheet is a complete section from the left side to the right. [The sculptor](scripts/solid_brain.py) cuts the sections and [the mesh builder](src/scripts/sculpture/sections.ts) constructs each two-sided surface from their outlines in `assets/sculpture/relief.bin`. [The packer](scripts/relief.mjs) sends each device only the numbers it reads, `public/art/relief.bin` to a desktop and `relief-small.bin` to a phone, and the paper comes out identical. Every sheet has its own grid of triangles, coordinates on the paper, identity and pivot. The resting surfaces share a vertex buffer and a single draw call.
 
-On a fresh visit the first frame is black. A small moving crop of the orange tip bridges the time before WebGL starts. [The entrance](src/scripts/sculpture/arrival.ts) measures its live position. Airborne sheets flex along two axes as they arrive through the sides and top. The animation lasts 3.32 seconds and yields to a press, tap, key or scroll. Back, site links and direct links to a subject or section skip it.
+On a fresh visit the first frame is black. The page [asks for the files of the sculpture](src/pages/index.astro) as soon as the tip is moving, if the device can draw it. A small moving crop of the orange tip bridges the time before WebGL starts. If that takes more than 1.5 seconds, the type and links appear and the letters of the name fill in as the files arrive. [The entrance](src/scripts/sculpture/arrival.ts) measures the live position of the tip. Airborne sheets flex along two axes as they arrive through the sides and top. The animation lasts 3.32 seconds and yields to a press, tap, key or scroll. Back, site links and direct links to a subject or section skip it.
 
 - Move across a fold to riffle that stack. [The contact calculation](src/scripts/sculpture/leaf-motion.ts) follows the actual 3D edges in the current camera pose.
 - Drag a sheet to lift it. On a phone start horizontally so a vertical gesture can still scroll. The [picker](src/scripts/sculpture/sheet-interaction.ts) reads a single depth-tested pixel for the sheet number and pin location. That sheet leaves the batch, [slides out of its own slot](src/scripts/sculpture/pull.glsl), bends around the pin and springs back on release. A stationary hold stops drawing.
@@ -93,4 +93,4 @@ node scripts/cats.mjs --pack                            # only pack the last ren
 npm run library                                         # photograph the library again
 ```
 
-Normal WebGL startup requires no full-brain photograph. The illustrated cat strip uses the same small atlas as the article. Reduced motion, data saving, disabled scripting and unavailable WebGL have a static edition with the same links. Slow loading can also show this fallback until the renderer is ready.
+Normal WebGL startup requires no full-brain photograph. The illustrated cat strip uses the same small atlas as the article. Reduced motion, data saving, disabled scripting and unavailable WebGL have a static edition with the same links. A first visit that is still loading after 15 seconds also shows this fallback until the renderer is ready.

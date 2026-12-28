@@ -12,7 +12,7 @@ try {
   await page.clock.install({ time:new Date(now) });
   await page.clock.pauseAt(new Date(now+1000));
   await page.goto((server?.base ?? process.env.TEST_URL)+'/');
-  await page.addStyleTag({content:'.arrival-tip {animation:none !important}'});
+  await page.addStyleTag({content:'.arrival-tip {animation:none !important} .masthead,.display-name,.introduction,.subjects {visibility:hidden}'});
   const box = await page.locator('.arrival-tip').boundingBox();
   for (let i=0; i<185 && !await page.locator('[data-assembly=flying]').count(); i++) {
     await page.clock.runFor(8);
@@ -23,7 +23,16 @@ try {
   const { info } = await sharp(png).trim({background:'black',threshold:5}).toBuffer({resolveWithObject:true});
   console.log('Crop', box, 'ink extent', info.width, info.height, info.trimOffsetLeft, info.trimOffsetTop);
   if (info.width >= box.width || Math.abs(box.height-info.height)>4) throw Error('Recheck the tip crop');
-  await sharp(png).webp({quality:95}).toFile('src/styles/arrival-tip.webp');
+  // The tip can hang in front of the name, so cut it out of the black. Red
+  // stays above 200 across the ink and drops to zero over its soft edge.
+  const { data, info: size } = await sharp(png).removeAlpha().raw().toBuffer({resolveWithObject:true});
+  const cut = Buffer.alloc(size.width*size.height*4);
+  for (let from=0, to=0; from<data.length; from+=3, to+=4) {
+    const cover = Math.min(1,data[from]/200);
+    for (let c=0; c<3 && cover; c++) cut[to+c] = Math.min(255,Math.round(data[from+c]/cover));
+    cut[to+3] = Math.round(255*cover);
+  }
+  await sharp(cut,{raw:{width:size.width,height:size.height,channels:4}}).webp({quality:95}).toFile('src/styles/arrival-tip.webp');
 } finally {
   await browser.close();
   server?.close();

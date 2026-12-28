@@ -12,9 +12,12 @@ import Contact from '../components/Contact.astro';
   <script is:inline slot="head">
     // A network error can prevent the module from starting even with
     // scripting enabled. Keep the static edition available in that case.
+    // Modules run before this event, so by now it has started or never will.
     window.addEventListener('DOMContentLoaded', () => {
       const area = document.querySelector('.opening:not([data-renderer]) .sculpture');
-      if (area) area.prepend(area.querySelector('template').content.cloneNode(true));
+      if (!area) return;
+      area.prepend(area.querySelector('template').content.cloneNode(true));
+      window.paperEntry?.abort();
     }, { once: true });
     // A native link and browser Back both land here. Consume only a
     // measurement from the same history entry, even after a slow swap.
@@ -61,27 +64,55 @@ import Contact from '../components/Contact.astro';
           matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       const root = document.documentElement;
       const entry = window.paperEntry = new AbortController();
+      entry.compact = innerWidth < 768 || (navigator.hardwareConcurrency || 4) < 5;
       root.dataset.assembly = 'waiting';
       const stop = () => entry.abort();
-      // Cover a missing startup script. Once it has attached, the renderer
-      // watches its own asset requests, separate from context creation.
-      const timeout = setTimeout(() => {
-        if (!document.querySelector('.opening[data-renderer]')) stop();
-      }, 1650);
-      // Never strand the tip at the end of its 3.6 second travel while
-      // the graphics driver compiles the first frame. The links and
-      // settled still remain available if the driver takes longer.
-      const handoff = setTimeout(() => {
-        if (root.dataset.assembly === 'waiting') stop();
-      }, 3500);
+      const waiting = () => root.dataset.assembly === 'waiting';
+      // The files of the sculpture. scripts/preload.mjs fills in the hashed
+      // names of its code. The pictures wait until the outlines are here.
+      const outlines = { rel: 'preload', as: 'fetch', fetchPriority: 'high', href: entry.compact ? '/art/relief-small.bin' : '/art/relief.bin' };
+      const files = [...[/*paper modules*/].map(href => ({ rel: 'modulepreload', href })), outlines];
+      const pictures = ['leap', 'light', 'fibre'].map(name => ({ rel: 'preload', as: 'image', href: '/art/' + name + '.webp' }));
+      // Each step inks more of the twelve letters: every file, then the
+      // start of the renderer, the cut paper, its shaders and the take-off.
+      let steps = 0;
+      const ink = () => {
+        if (waiting()) document.querySelector('.display-name')?.style.setProperty('--inked', 12 * steps / (files.length + pictures.length + 4));
+      };
+      entry.step = () => { steps++; ink(); };
+      const ask = file => {
+        const link = Object.assign(document.createElement('link'), { crossOrigin: 'anonymous' }, file);
+        link.onload = () => { entry.step(); if (file === outlines) pictures.forEach(ask); };
+        document.head.append(link);
+      };
+      // Ask right after the first frame, when the tip is moving. The next one
+      // can be a second away on a phone that is still laying out the page.
+      // First make sure that this device can draw what it is about to fetch.
+      requestAnimationFrame(() => setTimeout(() => {
+        if (entry.signal.aborted) return;
+        const gl = document.createElement('canvas').getContext('webgl2');
+        if (!gl) return stop();
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        files.forEach(ask);
+      }));
+      // A quick visit goes from black straight into the flight. On a slower
+      // one bring up the type, and let the name show how far the paper is.
+      const slow = setTimeout(() => {
+        if (!waiting()) return;
+        root.dataset.loading = '';
+        ink();
+      }, 1500);
+      // The tip travels for as long as this wait. Then show the still.
+      const limit = setTimeout(() => { if (waiting()) stop(); }, 15000);
       for (const event of ['keydown','pointerdown','wheel','touchstart','focusin','pagehide']) {
         window.addEventListener(event,stop,{capture:true,passive:true,signal:entry.signal});
       }
       window.addEventListener('scroll', () => { if (scrollY) stop(); }, {passive:true,signal:entry.signal});
       entry.signal.addEventListener('abort', () => {
-        clearTimeout(timeout);
-        clearTimeout(handoff);
+        clearTimeout(slow);
+        clearTimeout(limit);
         delete root.dataset.assembly;
+        delete root.dataset.loading;
         delete window.paperEntry;
       }, {once:true});
     })();

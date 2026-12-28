@@ -118,7 +118,6 @@ export function makeAssembly(leaves: PaperStack, bookmark: number) {
         breadth,
         folded,
         airborne,
-        tucked: kind > 0 && !key,
         base,
         pivot,
         center,
@@ -197,11 +196,9 @@ export function makeAssembly(leaves: PaperStack, bookmark: number) {
       }
       // Each fore-edge stays present when it lands. Once a face lies
       // against its neighbour the hidden portion can leave the draw list.
-      if (f > 0 || !path.tucked) {
-        const surface = f > 0.065 ? airborne : folded;
-        index.array.set(surface, n);
-        n += surface.length;
-      }
+      const surface = f > 0.065 ? airborne : folded;
+      index.array.set(surface, n);
+      n += surface.length;
       const free = smooth(0, 0.66, f);
       const bend = Math.sin(Math.PI * f) * smooth(0, 0.46, f);
       const sweep = smooth(0.02, 0.99, f);

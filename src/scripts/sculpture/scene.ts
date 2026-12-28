@@ -27,7 +27,7 @@ import riffle from './riffle.vert?raw';
 import pull from './pull.glsl?raw';
 import { paperUniforms } from './paper-spring';
 import { sheetInteraction } from './sheet-interaction';
-import { createArrival } from './arrival';
+import { createArrival, type PaperEntry } from './arrival';
 import assembly from './assembly.vert?raw';
 import cascadeShader from './cascade.glsl?raw';
 import cascadePrint from './cascade-print.glsl?raw';
@@ -62,7 +62,7 @@ export async function mount(
   context: WebGL2RenderingContext,
   onFailure: () => void,
   leaves: Promise<Leaves>,
-  entry?: AbortController
+  entry?: PaperEntry
 ): Promise<Sculpture> {
   const canvas = host.querySelector('canvas')!;
   const area = canvas.parentElement!;
@@ -96,6 +96,7 @@ export async function mount(
   renderer.compile(scene, camera);
   scene.remove(early);
   const [cuts, { film, stock }] = await assets;
+  entry?.step();
   const { compact } = cuts;
   const motion = {
     x: 0,
@@ -147,6 +148,7 @@ export async function mount(
   void renderer.compileAsync(scene, camera).then(() => {
     early.material.dispose();
     linked = true;
+    entry?.step();
     request();
   });
   let active = true,

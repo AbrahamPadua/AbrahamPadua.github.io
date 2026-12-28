@@ -4,8 +4,14 @@ import { bookmarks } from './geometry';
 import type { PaperStack } from './geometry';
 import { makeAssembly } from './assembly';
 
+// The page creates this before the first paint, and counts the steps to take-off.
+export interface PaperEntry extends AbortController {
+  compact: boolean;
+  step: () => void;
+}
+
 export function createArrival(
-  entry: AbortController,
+  entry: PaperEntry,
   host: HTMLElement,
   canvas: HTMLCanvasElement,
   geometry: PaperStack,
@@ -39,6 +45,7 @@ export function createArrival(
     .to(clock, { time: 1, duration: 3.32, ease: 'none', onUpdate: request }, 'paper')
     .addLabel('ink', 2.46)
     .to(name, { opacity: 1, duration: 0.56, ease: 'sine.inOut' }, 'ink')
+    .to(name, { '--inked': 12, duration: 0.8, ease: 'sine.inOut' }, 'ink')
     .to(copy, { opacity: 1, stagger: 0.12, duration: 0.56, ease: 'sine.inOut' }, 'ink')
     .set(copy, { pointerEvents: 'auto', stagger: 0.12 }, 'ink+=.18');
 
@@ -106,6 +113,8 @@ export function createArrival(
     },
     start() {
       root.dataset.assembly = 'flying';
+      // After a slow start the name is already up. Finish its last letters.
+      name.style.setProperty('--inked', 'loading' in root.dataset ? '12' : '0');
       gsap.ticker.tick();
       last = performance.now();
       gsap.ticker.add(advance);

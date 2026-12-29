@@ -157,7 +157,7 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
     solid(new THREE.BoxGeometry(w, h, d), material, parent, x, y, z);
 
   const glint = radial(32, [[0, '#fff'], [0.25, '#e9ffc0'], [1, '#0000']]);
-  const cat = createCat(film, glint, radial(64, [[0, '#000'], [1, '#0000']])), pet = sitting({ x: 0, y: 0, z: 0 });
+  const dusk = radial(64, [[0, '#000'], [1, '#0000']]), cat = createCat(film, glint, dusk), pet = sitting({ x: 0, y: 0, z: 0 });
   scene.add(cat.group);
   // Pierre from his films, once they are here. Only a desktop asks for them.
   let sprites: Awaited<ReturnType<typeof import('./pierre/sprites').loadSprites>> | undefined, tick: Tick | null = null, filming = false, linked = false, restored = 0;
@@ -168,7 +168,7 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
   });
   async function loadFilms(): Promise<void> {
     const { loadSprites } = await import('./pierre/sprites'), before = restored;
-    const loaded = await loadSprites(radial(64, [[0, '#000'], [1, '#0000']]), (map) => {
+    const loaded = await loadSprites(dusk, (map) => {
       renderer.initTexture(map);
       return caught();
     });

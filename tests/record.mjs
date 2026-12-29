@@ -54,7 +54,7 @@ try {
   if (arrival) {
     // Sample the real CSS animations with a fixed hover duration. Let the
     // renderer trigger the exit, then sample the bookmark at the handoff.
-    await page.addStyleTag({content:'.entry-note,.note-air,.note-sheet i span,.arrival-tip{animation-play-state:paused !important}'});
+    await page.addStyleTag({content:'.entry-note,.note-air,.hw-piece,.arrival-tip{animation-play-state:paused !important}'});
     const note=page.locator('.entry-note');
     const sampleNote=async (count,offset)=>{
       for (let i=0;i<count;i++) {
@@ -71,9 +71,9 @@ try {
           }
           // Hold the final readable frame until we have sampled the updraft.
           if (!el.hasAttribute('data-leaving')) {
-            for (const line of el.querySelectorAll('i span')) {
-              const a=line.getAnimations()[0];
-              a.currentTime=Math.min(total,a.effect.getComputedTiming().endTime-1);
+            for (const stroke of el.querySelectorAll('.hw-piece')) {
+              const a=stroke.getAnimations()[0];
+              a.currentTime=Math.min(total,a.effect.getComputedTiming().endTime-.01);
             }
           }
           const tip=el.nextElementSibling.getAnimations()[0];
@@ -86,7 +86,7 @@ try {
     const hold=Math.round(6.2*fps);
     await sampleNote(hold,0);
     await note.evaluate(el=>{
-      for (const line of el.querySelectorAll('i span')) line.getAnimations()[0].finish();
+      for (const stroke of el.querySelectorAll('.hw-piece')) stroke.getAnimations()[0].finish();
     });
     for (let i=0;i<300 && !await page.locator('.entry-note[data-leaving]').count();i++){
       await page.clock.runFor(16);

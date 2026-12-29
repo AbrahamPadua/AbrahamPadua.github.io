@@ -10,12 +10,19 @@
   const page = air.firstElementChild;
   const count = 20;
   const width = 100 / count;
+  const box = page.querySelector('.handwritten-quote').viewBox.baseVal;
+  const step = box.width / count;
   const panels = Array.from({ length: count }, (_, i) => {
     const strip = document.createElement('div');
     strip.className = 'note-panel';
     strip.setAttribute('aria-hidden', 'true');
     strip.style.width = 'calc(' + width + 'cqw + 1px)';
     const face = page.cloneNode(true);
+    // Animate only the words that touch this strip, including its seam.
+    const left = box.x + i * step;
+    for (const word of face.querySelectorAll('g')) {
+      if (+word.dataset.to < left - 2 || +word.dataset.from > left + step + 2) word.remove();
+    }
     face.style.left = -i * width + 'cqw';
     strip.append(face);
     return strip;

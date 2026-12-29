@@ -234,17 +234,20 @@ for (const [label,config,clip] of [
     assert.ok(Math.abs(await noteAt(2200)-middle)<2);
     const waiting=await gray(await frame());
     assert.ok(difference(early,waiting)>.03,'A static poster replaced the entering sheet');
-    const quote=p.locator('.note-air > .note-sheet i');
-    assert.equal(await quote.textContent(),'Good things come to those who wait');
-    const writtenAt=ms=>quote.locator('span').evaluateAll((lines,time)=>lines.map(line=>{
-      const [a]=line.getAnimations();
+    const quote=p.locator('.note-air > .note-sheet .handwritten-quote');
+    assert.equal(await quote.getAttribute('aria-label'),'Good things come to those who wait');
+    const writtenAt=ms=>quote.locator('path').evaluateAll((paths,time)=>paths.map(path=>{
+      const [a]=path.getAnimations();
       a.pause();
       a.currentTime=time;
-      return parseFloat(getComputedStyle(line).maskPosition)<5;
+      return parseFloat(getComputedStyle(path).strokeDashoffset);
     }),ms);
-    assert.deepEqual(await writtenAt(1500),[false,false],'Text was already on the incoming sheet');
-    assert.deepEqual(await writtenAt(2340),[true,false]);
-    assert.deepEqual(await writtenAt(3200),[true,true]);
+    assert.ok((await writtenAt(1500)).every(x=>x>=1),'Ink on the incoming sheet');
+    const [loop,...rest]=await writtenAt(1660);
+    assert.ok(loop>0 && loop<1 && rest.every(x=>x>=1),'The pen should still be tracing the G');
+    const [done,bar,next]=await writtenAt(1790);
+    assert.ok(Math.abs(done)<.0001 && bar>0 && bar<1 && next>=1,'The crossbar should follow the loop');
+    assert.ok((await writtenAt(5400)).every(x=>Math.abs(x)<.0001),'Missing strokes on the finished note');
     const lift=await p.locator('.note-updraft').evaluate(el=>{
       const drift=el.getAnimations().find(a=>a.effect.getTiming().iterations===Infinity);
       const position=time=>{
@@ -259,7 +262,7 @@ for (const [label,config,clip] of [
     assert.ok(lift[0]<-.1 && lift[1]>.1,'The sheet did not rise and fall with the updraft');
     await p.locator('.entry-note').evaluate(el=>{
       el.getAnimations()[0].finish();
-      for (const line of el.querySelectorAll('i span')) line.getAnimations()[0].finish();
+      for (const stroke of el.querySelectorAll('.hw-piece')) stroke.getAnimations()[0].finish();
     });
     await firstDraw(p);
     assert.equal(await phase(),'flying');
@@ -495,7 +498,7 @@ test('on a slow connection the note hovers until the first frame and leaves befo
     });
     assert.ok(sheet.aspect>1.4,'The loading sheet is not landscape');
     assert.ok(sheet.bend>2,'The sheet remained rigid');
-    assert.equal(await p.locator('.entry-note :is(img,svg)').count(),0);
+    assert.equal(await p.locator('.entry-note :is(img,image,svg:not(.handwritten-quote))').count(),0);
     await p.addStyleTag({content:'.entry-note[data-leaving]{animation-play-state:paused !important}'});
     assert.equal(await p.locator('.sculpture picture').count(),0,'The still replaced the loader');
   } finally {release();}

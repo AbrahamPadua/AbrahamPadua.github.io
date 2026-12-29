@@ -114,8 +114,8 @@ export function createArrival(
     },
     async depart() {
       // Wait for the writing, but never for the continuous hover.
-      const lines = note.querySelectorAll('.note-air > .note-sheet i span');
-      await Promise.all([...lines].flatMap(line => line.getAnimations().map(a => a.finished)));
+      const quote = note.querySelector('.note-air > .note-sheet .handwritten-quote')!;
+      await Promise.all(quote.getAnimations({ subtree: true }).map(a => a.finished));
       if (entry.signal.aborted) return;
       note.setAttribute('data-leaving', '');
       note.dispatchEvent(new Event('depart'));

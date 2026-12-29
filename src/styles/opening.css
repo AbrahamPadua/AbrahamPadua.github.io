@@ -66,22 +66,19 @@
   --stock: url('./note-stock.webp?inline') 0 0 / 100% 100%;
   width: 100cqw; aspect-ratio: 1.58; filter: none; isolation: isolate;
 }
-.note-sheet i {
-  position: absolute; inset: 0; display: grid; align-content: center;
-  color: #302c27; font: italic 8.35cqw/1.11 var(--serif); letter-spacing: -.024em;
-  text-align: center; white-space: nowrap;
+.handwritten-quote {
+  position: absolute; width: 100%; left: 0; top: 50%; translate: 0 -50%;
+  fill: none; stroke: #302c27; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round;
 }
-/* The first line starts as the page levels out. Let the last line
-   stay readable for a beat even if the GPU is already ready. */
-.note-sheet i span {
-  display: block;
-  mask: linear-gradient(90deg, #000 45%, transparent 50%) 100% 0 / 225% 100% no-repeat;
-  animation: write-note 1.6s 1.62s linear both;
+.handwritten-quote .hw-piece {
+  stroke-dasharray: 1 2;
+  animation: write-stroke linear both;
 }
-.note-sheet i span + span { animation-delay: 2.34s; }
-@keyframes write-note {
-  from { mask-position: 100% 0; }
-  46%, to { mask-position: 0 0; }
+/* Cross the last t in 58 ms and hold the finished quote for a beat. */
+.handwritten-quote [data-final] .hw-piece:last-child { animation-timing-function: linear(0, 1 9%, 1); }
+@keyframes write-stroke {
+  from { stroke-dashoffset: 1.01; }
+  to { stroke-dashoffset: 0; }
 }
 /* The incoming gust lifts the sheet first, then loses speed as the
    broad face turns into the air. The small counter-roll dies away last. */

@@ -66,6 +66,8 @@ He also acts out the threshold. He tenses as a swipe begins and leaps to the nex
 
 His feet hold the ground until he takes off and stay where they land. In between, his body flies in one curve. He turns round on his feet, head first, before he leaps the other way, and waits a few seconds before he turns again. Now and then he looks at you before he goes.
 
+On a desktop he comes from films of a real-looking cat, and has three places: the box, the windowsill and the carton. He leads there. The view waits while he crouches or turns, then goes along with him. If someone swipes, uses the keyboard or is already further on, the view goes first and he comes in after it. At rest he does one small thing every five to nine seconds. Reach for him at the window and he bolts for his box.
+
 Tommy lies on the letters of the email address. He is a fat tuxedo cat with a collar, and wants food and rubs. A pointer nearby makes him look up and ask for food, and he hopes a little longer after it leaves. The first rub shuts his eyes and lifts his chin, the second rolls him onto his back, slowly, with his tail still on the letters, and the third gets a stretch. He breathes and blinks in between. His section is black, so a thin light from behind draws his outline.
 
 Both cats are [models with real proportions and combed fur](scripts/cats.py), based on photographs. Keep them natural: small eyes, no smiles, no outlines, their own builds and markings. Pierre has more white on his right side than on his left, so never just mirror him. Light them softly and let the room add its own lamp, torch and moon.

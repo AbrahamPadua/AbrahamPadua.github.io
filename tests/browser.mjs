@@ -1454,6 +1454,26 @@ test('the cat follows along and can be teased',async t=>{
   }
 });
 
+test('Pierre plays from his films only where there is memory for them, and the model stands in',async t=>{
+  for (const [memory,broken,count] of [[4,false,0],[8,true,8],[8,false,8]]) {
+    const p=await tab(t,'/#library',motion,chrome,async page=>{
+      await page.addInitScript(memory=>Object.defineProperty(navigator,'deviceMemory',{value:memory}),memory);
+      if (broken) await page.route('**/art/pierre-turn.webp',route=>route.fulfill({contentType:'image/webp',body:'broken'}));
+    });
+    await p.locator('.library[data-stage=ready]').waitFor(staged);
+    await p.waitForTimeout(4000);
+    const films=await p.evaluate(()=>performance.getEntriesByType('resource').filter(r=>/\/art\/pierre-/.test(r.name)).length);
+    assert.equal(films,count);
+    // Whoever plays him, the view gets to the window and the button is on him there.
+    await p.locator('[data-step="1"]').click(slow);
+    await p.waitForFunction(()=>{
+      const {left,right}=document.querySelector('.library .cat').getBoundingClientRect();
+      return document.querySelectorAll('.paws button')[1].getAttribute('aria-current')==='true' && left>=-4 && right<=innerWidth/2;
+    },undefined,staged);
+    await p.close();
+  }
+});
+
 test('on a phone a tap brings a book out and opens one with notes',async t=>{
   const p=await tab(t,'/#library',{...phone,...motion},chrome,noted);
   await p.locator('.library[data-stage=ready]').waitFor(staged);
@@ -1461,6 +1481,8 @@ test('on a phone a tap brings a book out and opens one with notes',async t=>{
   const files=await p.evaluate(()=>performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname));
   assert.ok(files.includes('/covers/sheet-small.webp'));
   assert.ok(!files.includes('/covers/sheet.webp') && !files.includes('/art/bed.bin'));
+  // Pierre's films are for a desktop.
+  assert.deepEqual(files.filter(name=>name.startsWith('/art/pierre-')),[]);
   const book=p.locator('.hits [data-book=homo-deus]');
   await book.tap(slow);
   await p.locator('.hits .out[data-book=homo-deus]').waitFor(staged);

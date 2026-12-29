@@ -2,9 +2,10 @@
 // and the pointer is a torch. The bookcases stand along the wall, one to a
 // slide, and a book with notes opens in front of them.
 import { createAntics } from './antics';
+import { createPierre } from './pierre';
 import { capable, cover, createDrive, ease, element, linear, still } from './drive';
 import { plainClick } from './history';
-import { clamp, mix, type Plan } from './layout';
+import { clamp, mix, type Plan, type Rect } from './layout';
 import { read } from './reader';
 import { watchSwipes } from './slides';
 import type { Mover } from './stage';
@@ -30,7 +31,7 @@ export function setupNight(section: HTMLElement) {
     looks: [[0, 0], [1, 0], [1, 1], [1, 1, 1]],
     read,
     dropped: prepare,
-    live: (now) => (started ? antics.live(now) : false),
+    live: (now) => (started ? cat.live(now) : false),
     extras(overlay, lamp) {
       lampButton = cover(element('button', { type: 'button', 'aria-label': 'Lamp', 'aria-pressed': String(lit) }), lamp);
       lampButton.addEventListener('click', () => {
@@ -44,11 +45,11 @@ export function setupNight(section: HTMLElement) {
       });
       overlay.prepend(lampButton);
       catButton = element('button', { type: 'button', 'aria-label': 'Reach for Pierre, the cat', class: 'cat' });
-      catButton.addEventListener('click', antics.tease);
+      catButton.addEventListener('click', () => cat.tease());
       overlay.append(catButton);
       // Whatever stands by the bed is only in view from there.
       for (const thing of overlay.querySelectorAll<HTMLElement>(':scope > [data-book], :scope > [aria-label=Lamp]'))
-        thing.addEventListener('focus', () => show(0));
+        thing.addEventListener('focus', () => show(0, false, true));
       arrange(drive.stage!.plan);
     },
     // The view and the torch follow the keyboard along the shelves.
@@ -56,19 +57,29 @@ export function setupNight(section: HTMLElement) {
       if (book.row < 0) return;
       const { plan } = drive.stage!, k = bayOf(book);
       touched = true;
-      show(k);
+      show(k, false, true);
       drive.aim.beamX = plan.bays[k].x + book.item.x;
       drive.aim.beamY = plan.bays[k].y + plan.rowY[book.row] + 1.1;
       if (drive.stage!.state.torch < 1) void torch(1);
     },
   });
-  const antics = createAntics(drive, (rect) => { if (catButton) cover(catButton, rect); });
+  const reach = (rect: Rect) => { if (catButton) cover(catButton, rect); };
+  const antics = createAntics(drive, (rect) => { if (cat === antics) reach(rect); });
+  const pierre = createPierre(drive, reach, carry, show, seat);
+  let cat: typeof antics | typeof pierre = antics;
+  /** The cat for this window takes his place. */
+  function seat() {
+    pierre.stop();
+    cat = pierre.fits() ? pierre : antics;
+    drive.stage!.filming = cat === pierre;
+    cat.settle(slide);
+  }
   const bayOf = ({ row }: Mover) => drive.stage!.plan.bays.findIndex(({ to }) => row < to);
   const place = () => drive.stage!.perches[0]?.[0] ?? { x: 4, y: -2.7 };
 
   /* One case to a slide. */
   function arrange(plan: Plan) {
-    if (along === plan) return antics.settle(slide);
+    if (along === plan) return seat();
     along = plan;
     // A different window can hold more or fewer shelves to a case.
     slide = Math.min(slide, plan.bays.length - 1);
@@ -81,7 +92,7 @@ export function setupNight(section: HTMLElement) {
     }));
     pager.hidden = plan.bays.length < 2;
     mark();
-    antics.settle(slide);
+    seat();
   }
   function mark() {
     const last = paws.children.length - 1;
@@ -101,7 +112,9 @@ export function setupNight(section: HTMLElement) {
   const glide = (to: number, ms: number, curve = ease) =>
     drive.tween('slide', to, ms, () => drive.stage!.state.slide, carry, curve);
   const out = (t: number) => 1 - (1 - t) ** 3.4;
-  function show(to: number, thrown = false) {
+  /** Thrown by a swipe, or in a hurry for the keyboard, the view does not wait
+      for the cat. */
+  function show(to: number, thrown = false, hurried = false) {
     const { stage } = drive;
     if (!stage) return;
     to = clamp(to, 0, stage.plan.bays.length - 1);
@@ -116,9 +129,11 @@ export function setupNight(section: HTMLElement) {
     }
     drive.pull(null);
     drive.cancel('sweep');
-    void antics.follow(slide, thrown);
+    drive.cancel('slide');
+    const led = !thrown && !hurried && 'lead' in cat ? cat.lead(slide) : undefined;
+    if (!led) void cat.follow(slide, thrown);
     if (stage.state.torch < 1) void torch(1, 500);
-    void glide(slide, thrown ? 900 : 1050, thrown ? out : ease).then((done) => {
+    void (led ?? glide(slide, thrown ? 900 : 1050, thrown ? out : ease)).then((done) => {
       // With no pointer to hold it, the torch takes a look by itself.
       if (done && !pointer) void sweep();
     });
@@ -143,11 +158,11 @@ export function setupNight(section: HTMLElement) {
       drive.cancel('slide');
       drive.pull(null);
       carry(slide - pixels / (drive.lens.apart * drive.lens.ppu));
-      antics.wind(way, progress);
+      cat.wind(way, progress);
       drive.kick();
     },
     back() {
-      antics.unwind();
+      cat.unwind();
       void glide(slide, 460, out);
     },
     go: (way) => show(slide + way, true),
@@ -187,7 +202,7 @@ export function setupNight(section: HTMLElement) {
     drive.aim.beamX = state.beam.x = slide ? stage.plan.bays[slide].x + drive.lens.inner - 1.4 : x + 0.9;
     if (!slide) drive.aim.beamY = state.beam.y = y + 0.95;
     stage.lampShadow();
-    antics.settle(slide);
+    seat();
   }
   async function arrive() {
     if (lit || section.dataset.stage !== 'ready' || !half) return;
@@ -215,7 +230,7 @@ export function setupNight(section: HTMLElement) {
     touched = true;
     const was = aim.beamX;
     [aim.beamX, aim.beamY] = lens.toWorld(px, py);
-    antics.lit(aim.beamX - was);
+    cat.lit(aim.beamX - was);
     if (lean) {
       aim.x = (px / box.width - 0.5) * 0.34;
       aim.y = -(py / box.height - 0.5) * 0.2;

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { paperContext } from '../sculpture/context';
 import { createCat } from './cat';
 import { BOARD, DEPTH, FOV, PITCH, catSize, clamp, hash, mix, type Bedside, type Lens, type Placed, type Plan, type Pose, type Rect } from './layout';
+import type { Tick } from './pierre/sprites';
 import { grain, lettering, printJackets, printSpines, sheet, type Prints, type Sheet } from './paper';
 import { sitting, type Perch } from './pose';
 import { furnish, nook, type Piece } from './props';
@@ -158,6 +159,30 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
   const glint = radial(32, [[0, '#fff'], [0.25, '#e9ffc0'], [1, '#0000']]);
   const cat = createCat(film, glint, radial(64, [[0, '#000'], [1, '#0000']])), pet = sitting({ x: 0, y: 0, z: 0 });
   scene.add(cat.group);
+  // Pierre from his films, once they are here. Only a desktop asks for them.
+  let sprites: Awaited<ReturnType<typeof import('./pierre/sprites').loadSprites>> | undefined, tick: Tick | null = null, filming = false, restored = 0;
+  canvas.addEventListener('webglcontextrestored', () => {
+    restored++;
+    if (sprites) scene.remove(sprites.group);
+    sprites = undefined;
+  });
+  async function loadFilms(): Promise<void> {
+    const { loadSprites } = await import('./pierre/sprites'), before = restored;
+    const loaded = await loadSprites(radial(64, [[0, '#000'], [1, '#0000']]), (map) => {
+      renderer.initTexture(map);
+      return caught();
+    });
+    if (before !== restored) return loadFilms();
+    scene.add(loaded.group);
+    // Link his shaders for every light he is seen in, then the one of his
+    // shadow, which only a draw does. He is far outside the room for it.
+    await warm(...looks.slice(2), [0, 1], [0, 1, 1]);
+    loaded.show({ film: 'dash', f: 1, x: -99, y: 0, z: 0 }, tint, plan.nook);
+    lampShadow();
+    draw();
+    await caught();
+    sprites = loaded;
+  }
 
   /* Nightstand, lamp and the corner of the bed. Its table top is y = 0. */
   const nightstand = new THREE.Group(), wide = 4.6, deep = 2.5;
@@ -447,6 +472,11 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
     }
     const size = catSize(plan.inner), [eyeX, eyeY] = cat.eyeAt(pet, size), away = Math.hypot(eyeX - beam.x, eyeY - beam.y);
     cat.show(pet, size, tint.copy(FUR).lerp(MOONLIT, night).multiplyScalar(1 + night * 0.5), mix(0.16 + torch * 0.84 * Math.exp(-(away * away) / 1.6), 1, pet.dark));
+    cat.group.visible = !filming;
+    if (sprites) {
+      sprites.group.visible = filming && !!tick;
+      if (filming && tick) sprites.show(tick, tint, plan.nook);
+    }
     renderer.render(scene, camera);
   }
   // A canvas that changes size waits for every upload before it.
@@ -460,6 +490,15 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
   return {
     state, books, bedside, nightstand, lampAt: lamp.position, cat, pet, pieces, perches,
     build, move, resize, place, draw, lampShadow, warm, rehearse,
+    loadFilms,
+    get filmed() { return !!sprites; },
+    /** Whether the films play Pierre here, and not the model. */
+    set filming(on: boolean) { filming = on; },
+    set tick(next: Tick | null) {
+      // In the hole of his box he casts no shadow worth drawing again.
+      if (next !== tick && state.lamp > 0 && !(next?.drop !== undefined && tick?.drop !== undefined)) lampShadow();
+      tick = next;
+    },
     get plan() { return plan; },
     get lost() { return context.isContextLost(); },
     // The jacket of a pulled book, as a rectangle on the screen.

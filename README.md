@@ -55,6 +55,7 @@ Printed pages and PDFs show dark text on white, without the 3D scenes, menus and
 - After changing `assets/sculpture/relief.bin`, run `node --experimental-strip-types scripts/relief.mjs`. It writes the file for each device to `public/art`. The other sculpture scripts do this themselves.
 - Newsreader is cut to weights from 360 to 480 and sizes from 10 px, and Instrument Sans to widths from 90%. To use anything outside that, change the ranges in [fonts.py](scripts/fonts.py) and run it.
 - Styles are written into each page, and [preload.mjs](scripts/preload.mjs) lists every module a page starts with. It also gives the homepage the names of the 3D modules, so a first visit can ask for all of them at once. None of this needs any care.
+- On a fresh visit to the homepage, the sections after the archive's first page are laid out while the paper loads, one in each pause ([opening.css](src/styles/opening.css)). On a simulated phone this nearly halves the layout work before the first script. Any press, key or scroll ends the wait. A reload never waits, because it may return to a place further down.
 
 ## Publish
 

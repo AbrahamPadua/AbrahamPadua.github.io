@@ -43,8 +43,9 @@
   [data-later] :is(.turn ~ section, .closing) { content-visibility: auto; contain-intrinsic-height: 1000px; }
 }
 .entry-note, .arrival-tip { display: none; }
-/* Give the sculpture files priority over the archive fonts and paper. */
-:root[data-assembly=waiting] { --serif: Georgia, serif; }
+/* Give the sculpture files priority over the archive fonts and paper. The
+   fonts lay the page out again, so they come before the flight. */
+:root[data-later] { --serif: Georgia, serif; }
 [data-assembly=waiting] .loose:not(.note-sheet)::before { background-image: none; }
 /* Wind carries the whole note. The sheet pitches independently, so it
    keeps moving even when the browser is busy compiling the shaders. */

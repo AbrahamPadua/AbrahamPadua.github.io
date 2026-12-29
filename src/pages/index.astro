@@ -60,7 +60,7 @@ import Contact from '../components/Contact.astro';
       const nav = performance.getEntriesByType('navigation')[0];
       if (location.hash || new URLSearchParams(location.search).has('subject') ||
           nav?.type === 'back_forward' || (nav?.type !== 'reload' && document.referrer.startsWith(location.origin+'/')) ||
-          document.hidden || navigator.connection?.saveData || !window.WebGL2RenderingContext ||
+          navigator.connection?.saveData || !window.WebGL2RenderingContext ||
           matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       const root = document.documentElement;
       const entry = window.paperEntry = new AbortController();
@@ -79,7 +79,18 @@ import Contact from '../components/Contact.astro';
       const ink = () => {
         if (waiting()) document.querySelector('.display-name')?.style.setProperty('--inked', 12 * steps / (files.length + pictures.length + 4));
       };
-      entry.step = () => { steps++; ink(); };
+      // Give each load or render step time to finish. A hidden tab may
+      // not get any animation frames until the visitor switches to it.
+      let limit;
+      const watch = () => {
+        clearTimeout(limit);
+        if (!document.hidden && waiting()) limit = setTimeout(() => {
+          if (waiting() && !document.hidden) stop();
+        }, 15000);
+      };
+      document.addEventListener('visibilitychange', watch, { signal: entry.signal });
+      watch();
+      entry.step = () => { steps++; ink(); watch(); };
       const ask = file => {
         const link = Object.assign(document.createElement('link'), { crossOrigin: 'anonymous' }, file);
         link.onload = () => { entry.step(); if (file === outlines) pictures.forEach(ask); };
@@ -102,8 +113,6 @@ import Contact from '../components/Contact.astro';
         root.dataset.loading = '';
         ink();
       }, 1500);
-      // The tip travels for as long as this wait. Then show the still.
-      const limit = setTimeout(() => { if (waiting()) stop(); }, 15000);
       for (const event of ['keydown','pointerdown','wheel','touchstart','focusin','pagehide']) {
         window.addEventListener(event,stop,{capture:true,passive:true,signal:entry.signal});
       }

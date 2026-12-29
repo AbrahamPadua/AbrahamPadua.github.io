@@ -482,6 +482,44 @@ test('on a slow connection the name fills in as the files arrive, the links work
   assert.equal(new Set(files).size,files.length,'A file was fetched twice: '+files.join());
 });
 
+test('an entrance opened in the background waits for its first visible frame',async t=>{
+  const p=await tab(t,'/',motion,chrome,async page=>{
+    await pauseEntry(page);
+    await page.addInitScript(()=>Object.defineProperty(document,'hidden',{configurable:true,value:true}));
+  });
+  await p.clock.runFor(16000);
+  assert.equal(await attr(p,'html','data-assembly'),'waiting');
+  await p.evaluate(()=>{
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await firstDraw(p);
+  assert.equal(await attr(p,'html','data-assembly'),'flying');
+});
+
+test('a download making progress can take longer than 15 seconds in total',async t=>{
+  const outlines=Promise.withResolvers(), light=Promise.withResolvers();
+  const p=await tab(t,'/',motion,chrome,async page=>{
+    await pauseEntry(page);
+    await page.route('**/relief*.bin',async route=>{ await outlines.promise; await route.continue(); });
+    await page.route('**/light.webp',async route=>{ await light.promise; await route.continue(); });
+  });
+  try {
+    await p.clock.runFor(12000);
+    const request=p.waitForRequest('**/light.webp');
+    outlines.resolve();
+    await request;
+    await p.clock.runFor(4000);
+    assert.equal(await attr(p,'html','data-assembly'),'waiting');
+    assert.equal(await p.locator('.sculpture picture').count(),0);
+    const archive=await p.evaluate(()=>performance.getEntriesByType('resource')
+      .filter(e=>/newsreader|stock\.webp/.test(e.name)).map(e=>e.name));
+    assert.deepEqual(archive,[],'Archive downloads competed with the entrance');
+  } finally {outlines.resolve(); light.resolve();}
+  await firstDraw(p);
+  assert.equal(await attr(p,'html','data-assembly'),'flying');
+});
+
 test('a geometry fetch that never ends yields to the still',async t=>{
   let release;
   const gate=new Promise(resolve=>{release=resolve;});
@@ -490,7 +528,10 @@ test('a geometry fetch that never ends yields to the still',async t=>{
     await page.route('**/relief*.bin',async route=>{ await gate; await route.continue(); });
   });
   try {
-    await p.clock.runFor(15000);
+    // Advance a full idle interval after the renderer starts. The
+    // outlines stay blocked even as other files reset the timer.
+    await p.clock.runFor(1600);
+    await p.clock.fastForward(15000);
     assert.equal(await attr(p,'html','data-assembly'),null);
     assert.equal(await shown(p,'.masthead'),'1,auto');
     assert.ok(await p.locator('.sculpture picture').isVisible());

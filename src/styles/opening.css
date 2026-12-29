@@ -37,6 +37,9 @@
 [data-assembly] body { overflow-x: clip; }
 [data-assembly] .opening { overflow: visible; }
 .arrival-tip { display: none; }
+/* Give the sculpture files priority over the archive fonts and paper. */
+:root[data-assembly=waiting] { --serif: Georgia, serif; }
+[data-assembly=waiting] .loose::before { background-image: none; }
 /* A crop of the actual first leaf moves from the first paint, even
    when context creation blocks the main thread. Its live position is
    the initial condition for the 3D flight. Keep the lens in arrival.ts. */
@@ -48,7 +51,7 @@
   width: calc(172 * var(--unit)); height: calc(410 * var(--unit));
   background: url('./arrival-tip.webp?inline') center/100% 100% no-repeat;
   z-index: 1;
-  /* As long as the page waits for the paper, and never quite at rest. */
+  /* Ease into the handoff position even if the download takes longer. */
   animation: lead-in 15s cubic-bezier(.02,.45,.1,.9) both;
 }
 @media (orientation: portrait) { [data-assembly=waiting] .arrival-tip { --lens: 1160; } }

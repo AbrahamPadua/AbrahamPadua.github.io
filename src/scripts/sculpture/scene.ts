@@ -480,7 +480,8 @@ export async function mount(
       if (document.hidden) {
         hand.reset();
         pages.stop();
-        arrival?.stop();
+        // A tab hidden before its first draw still owes the visitor a flight.
+        if (!canvas.hidden) arrival?.stop();
         cascade.finish();
       } else request();
     },

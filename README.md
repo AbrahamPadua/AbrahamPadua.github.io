@@ -93,4 +93,4 @@ node scripts/cats.mjs --pack                            # only pack the last ren
 npm run library                                         # photograph the library again
 ```
 
-Normal WebGL startup requires no full-brain photograph. The illustrated cat strip uses the same small atlas as the article. Reduced motion, data saving, disabled scripting and unavailable WebGL have a static edition with the same links. A first visit that is still loading after 15 seconds also shows this fallback until the renderer is ready.
+Normal WebGL startup requires no full-brain photograph. The illustrated cat strip uses the same small atlas as the article. Reduced motion, data saving, disabled scripting and unavailable WebGL have a static edition with the same links. A visible tab also shows this fallback after 15 seconds without a completed loading or rendering step. A background tab waits for its first visible frame. The archive fonts and paper texture wait until the sculpture assets arrive or the visitor skips the entrance.

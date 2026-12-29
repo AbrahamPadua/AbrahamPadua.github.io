@@ -21,6 +21,7 @@ export function createArrival(
   const root = document.documentElement;
   const portrait = matchMedia('(orientation: portrait)');
   const parts = makeAssembly(geometry, bookmarks[0]);
+  const note = host.querySelector<HTMLElement>('.entry-note')!;
   const tip = host.querySelector<HTMLElement>('.arrival-tip')!;
   let travel = 0;
   const stage = new Vector4(0, 0, 0, 0);
@@ -111,10 +112,17 @@ export function createArrival(
       if (canvas.hidden) travel = Math.max(0, tip.getBoundingClientRect().bottom / stage.z);
       parts.advance(clock.time, stage.x / stage.z, stage.y / stage.z, travel);
     },
+    async depart() {
+      // The sheet can finish blowing in before the first GPU frame is
+      // ready, or vice versa. Keep the hover independent of both.
+      await note.getAnimations()[0]?.finished;
+      if (entry.signal.aborted) return;
+      note.setAttribute('data-leaving', '');
+      await note.getAnimations()[0]?.finished;
+    },
     start() {
       root.dataset.assembly = 'flying';
-      // After a slow start the name is already up. Finish its last letters.
-      name.style.setProperty('--inked', 'loading' in root.dataset ? '12' : '0');
+      name.style.setProperty('--inked', '0');
       gsap.ticker.tick();
       last = performance.now();
       gsap.ticker.add(advance);

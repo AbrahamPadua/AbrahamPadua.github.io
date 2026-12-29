@@ -36,13 +36,66 @@
    in place so the camera can fly directly into the responsive crop. */
 [data-assembly] body { overflow-x: clip; }
 [data-assembly] .opening { overflow: visible; }
-.arrival-tip { display: none; }
+.entry-note, .arrival-tip { display: none; }
 /* Give the sculpture files priority over the archive fonts and paper. */
 :root[data-assembly=waiting] { --serif: Georgia, serif; }
 [data-assembly=waiting] .loose::before { background-image: none; }
-/* A crop of the actual first leaf moves from the first paint, even
-   when context creation blocks the main thread. Its live position is
-   the initial condition for the 3D flight. Keep the lens in arrival.ts. */
+/* Wind carries the whole note. The sheet pitches independently, so it
+   keeps moving even when the browser is busy compiling the shaders. */
+[data-assembly=waiting] .entry-note {
+  display: block; position: fixed; z-index: 2; pointer-events: none;
+  left: 50%; top: 50svh; translate: -50% -50%;
+  width: clamp(202px, min(68vw, 46svh), 348px);
+  perspective: 850px; container-type: inline-size;
+  animation: note-in 1.22s linear both;
+}
+[data-assembly=waiting] .entry-note[data-leaving] { animation: note-out .54s linear both; }
+.note-sheet {
+  position: relative; display: grid; place-items: center; aspect-ratio: 1.91;
+  padding-bottom: 3%; color: #26221d; white-space: nowrap;
+  font: italic 10.8cqw/1 Georgia, 'Times New Roman', serif; letter-spacing: -.045em;
+  background:
+    linear-gradient(115deg,#0001,transparent 27%,#fff6 59%,transparent 64%),
+    linear-gradient(93deg,#ece9e1,#fffdf7 24%,#e7e3da 48.8%,#fbfaf3 49.3%,#f2efe7 78%,#e4dfd4);
+  clip-path: polygon(0 1.1%,24% 0,49% 1.6%,78% .4%,100% 2%,99.4% 82%,90% 99%,48% 100%,22% 98%,.8% 99%);
+  animation: note-float 3.6s ease-in-out infinite;
+}
+.note-sheet::before {
+  content: ''; position: absolute; inset: 0; opacity: .12;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.86' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23000' filter='url(%23n)' d='M0 0h128v128H0z'/%3E%3C/svg%3E");
+}
+.note-sheet::after {
+  content: ''; position: absolute; inset: 81% 0 0 89%;
+  background: linear-gradient(140deg,#c5bfb3,#fffef7 52%,#b4ab99 60%);
+  box-shadow: -2px -1px 4px #4d412b36; transform: skew(-5deg,-6deg);
+}
+.note-sheet svg {
+  position: absolute; width: 53%; top: 61%; left: 23%; overflow: visible;
+  fill: none; stroke: var(--fire); stroke-width: 2; stroke-linecap: round;
+  stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--progress, 0));
+  transition: stroke-dashoffset .32s ease-out;
+}
+.entry-note[data-leaving] .note-sheet svg { stroke-dashoffset: 0; }
+@keyframes note-in {
+  0% { transform: translate3d(calc(-52vw - 85%),20vh,0) rotate(-32deg) rotateY(58deg); }
+  30% { transform: translate3d(-17vw,-6vh,0) rotate(11deg) rotateX(39deg); }
+  48% { transform: translate3d(-2vw,-3vh,0) rotate(6deg) rotateY(-14deg); }
+  66% { transform: translate3d(1.2vw,0,0) rotate(-2deg); }
+  86%,100% { transform: none; }
+}
+@keyframes note-float {
+  0%,100% { transform: translate3d(0,3%,0) rotate(-5deg) rotateX(8deg) rotateY(5deg); }
+  34% { transform: translate3d(-1%,-4%,0) rotate(-2deg) rotateX(-6deg) rotateY(-4deg); }
+  68% { transform: translate3d(1%,-1%,0) rotate(-6deg) rotateX(4deg) rotateY(-8deg); }
+}
+@keyframes note-out {
+  0% { transform: none; }
+  20% { transform: translate3d(-2vw,1vh,0) rotate(-6deg) rotateX(-10deg); }
+  54% { transform: translate3d(15vw,-7vh,0) rotate(9deg) rotateY(24deg); }
+  100% { transform: translate3d(calc(60vw + 90%),-18vh,0) rotate(32deg) rotateX(60deg); }
+}
+/* As the note clears the frame, start the orange tip and hand its
+   measured position to WebGL. Keep the lens in arrival.ts. */
 [data-assembly=waiting] .arrival-tip {
   --lens: 1690;
   --unit: min(100vw / var(--lens), 100svh / 1180);
@@ -51,24 +104,16 @@
   width: calc(172 * var(--unit)); height: calc(410 * var(--unit));
   background: url('./arrival-tip.webp?inline') center/100% 100% no-repeat;
   z-index: 1;
-  /* Ease into the handoff position even if the download takes longer. */
-  animation: lead-in 15s cubic-bezier(.02,.45,.1,.9) both;
+  transform: translate3d(0,calc(-100% - 2px),0);
 }
+.entry-note[data-leaving] + .arrival-tip { animation: lead-in 1.2s .43s ease-out both; }
 @media (orientation: portrait) { [data-assembly=waiting] .arrival-tip { --lens: 1160; } }
 /* Keep even a fractional device pixel of antialiasing above the first frame. */
 @keyframes lead-in { from { transform: translate3d(0,calc(-100% - 2px),0); } to { transform: translate3d(0,0,0); } }
 [data-assembly] .masthead { background: transparent; }
-[data-assembly]:not([data-loading]) :is(.masthead,.display-name,.introduction,.subjects) { opacity: 0; pointer-events: none; }
-/* The name is the loader. Its shadow comes first, then the white letters ink
-   in from the left as the files arrive. On a quick visit the timeline in
-   arrival.ts does the same while the paper lands. */
+[data-assembly] :is(.masthead,.display-name,.introduction,.subjects) { opacity: 0; pointer-events: none; }
+/* Ink the name only as the paper lands. */
 [data-assembly] .display-name tspan { fill-opacity: clamp(0, var(--inked, 0) - var(--i), 1); }
-[data-loading] .display-name tspan { transition: fill-opacity .9s ease-out; }
-[data-loading] :is(.masthead,.display-name,.introduction,.subjects) { transition: opacity .56s ease-in-out; }
-/* Sheets pass behind the menu. Print it dark on paper, light on black. */
-[data-loading] .masthead { mix-blend-mode: difference; }
-[data-loading] .introduction { transition-delay: .12s; }
-[data-loading] .subjects { transition-delay: .24s; }
 [data-assembly] .sculpture picture { visibility: hidden; }
 [data-assembly] .plate-links a { pointer-events: none; }
 [data-assembly] .sculpture canvas, .opening:is([data-pulling],[data-cascade]) .sculpture canvas {

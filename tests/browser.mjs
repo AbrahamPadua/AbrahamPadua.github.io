@@ -216,28 +216,30 @@ for (const [label,config,clip] of [
     // The name and the links share the frame with the paper.
     const brain=()=>p.screenshot({clip,timeout:30000,style:'.display-name,.introduction,.subjects{visibility:hidden}'});
     assert.equal(await phase(),'waiting');
-    // CSS runs on the compositor, outside Playwright's JS clock. Seek it
-    // explicitly and let WebGL take over at the measured in-flight pose.
-    const tipAt=ms=>p.locator('.arrival-tip').evaluate((el,time)=>{
+    // CSS runs on the compositor, outside Playwright's JS clock.
+    const noteAt=ms=>p.locator('.entry-note').evaluate((el,time)=>{
       const [a]=el.getAnimations();
       a.pause();
       a.currentTime=time;
+      const box=el.getBoundingClientRect();
+      return box.left+box.width/2;
     },ms);
-    await tipAt(0);
+    await noteAt(0);
     const empty=await gray(await frame());
     assert.equal(Math.max(...empty),0,'The first frame should be bare black');
-    await tipAt(64);
+    const middle=p.viewportSize().width/2;
+    assert.ok(await noteAt(340)<middle,'The note should enter from the left');
     const early=await gray(await frame());
-    assert.ok(early.subarray(0,180).some(x=>x>20),'First motion waited for WebGL');
-    await tipAt(420);
+    assert.ok(early.some(x=>x>20),'First motion waited for WebGL');
+    assert.ok(Math.abs(await noteAt(1100)-middle)<2);
     const waiting=await gray(await frame());
     assert.ok(difference(early,waiting)>.03,'A static poster replaced the entering sheet');
+    await p.locator('.entry-note').evaluate(el=>el.getAnimations()[0].finish());
     await firstDraw(p);
     assert.equal(await phase(),'flying');
     const start=await gray(await frame());
-    const handoff=difference(start,waiting);
-    t.diagnostic('Compositor to WebGL mean luma change '+handoff.toFixed(3));
-    assert.ok(handoff<.16,'The tip jumped at handoff');
+    assert.equal(await p.locator('.entry-note').isVisible(),false);
+    assert.ok(start.subarray(0,180).some(x=>x>20),'No orange tip at handoff');
     assert.equal(await p.locator('.introduction').evaluate(el=>getComputedStyle(el).opacity),'0');
     // Allow the GPU to finish its submitted frame before the next sample.
     await p.clock.runFor(48);
@@ -408,7 +410,7 @@ const shown=(p,selector)=>p.locator(selector).evaluate(async el=>{
   await Promise.all(el.getAnimations().map(a=>a.finished));
   return [getComputedStyle(el).opacity,getComputedStyle(el).pointerEvents].join();
 });
-test('a slow first draw leaves the moving tip in charge and never starts a late flight', async t=>{
+test('a slow first draw keeps the note in view and never starts a late flight', async t=>{
   const p=await tab(t,'/',motion,chrome,async page=>{
     await pauseEntry(page);
     await page.addInitScript(()=>{
@@ -431,7 +433,7 @@ test('a slow first draw leaves the moving tip in charge and never starts a late 
   }
   assert.ok(await p.evaluate(()=>window.pendingDraws>0),'No fence before handoff');
   assert.equal(await attr(p,'html','data-assembly'),'waiting');
-  await visible(p,'.arrival-tip');
+  await visible(p,'.entry-note:not([data-leaving])');
   assert.equal(await p.locator('.sculpture canvas').isVisible(),false);
   await p.clock.runFor(15000);
   assert.equal(await attr(p,'html','data-assembly'),null);
@@ -443,12 +445,7 @@ test('a slow first draw leaves the moving tip in charge and never starts a late 
   assert.equal(await p.locator('.sculpture picture').count(),0);
 });
 
-// The white letters of the name, from 0 to 1 each, once their fade is over.
-const inked=p=>p.locator('.display-name tspan').evaluateAll(async letters=>{
-  await Promise.all(letters.flatMap(el=>el.getAnimations().map(a=>a.finished)));
-  return letters.map(el=>+getComputedStyle(el).fillOpacity);
-});
-test('on a slow connection the name fills in as the files arrive, the links work and the paper still flies',async t=>{
+test('on a slow connection the note hovers until the first frame and leaves before the name appears',async t=>{
   let release;
   const gate=new Promise(resolve=>{release=resolve;});
   const p=await tab(t,'/',motion,chrome,async page=>{
@@ -458,26 +455,38 @@ test('on a slow connection the name fills in as the files arrive, the links work
   const phase=()=>attr(p,'html','data-assembly');
   try {
     assert.equal(await shown(p,'.masthead'),'0,none','A quick visit must start on black');
-    await p.clock.runFor(1600);
+    await p.clock.runFor(6000);
     // The page itself has asked for every module of the sculpture.
     const asked=await p.locator('link[rel=modulepreload][href*="/_astro/"]').evaluateAll(links=>links.map(l=>l.href).join());
     for (const name of ['scene','three-core','three-renderer','motion','load-leaves']) assert.match(asked,new RegExp('/'+name+'\\.'),name);
     assert.equal(await phase(),'waiting');
-    for (const selector of ['.masthead','.introduction','.subjects']) assert.equal(await shown(p,selector),'1,auto',selector);
-    const letters=await inked(p);
-    assert.equal(letters.length,12);
-    assert.equal(letters[0],1,'Nothing shows that files have arrived');
-    assert.equal(letters[11],0,'The name was complete before the paper was');
-    assert.deepEqual(letters,letters.toSorted((a,b)=>b-a),'The letters fill in from the left');
+    for (const selector of ['.masthead','.display-name','.introduction','.subjects']) assert.equal(await shown(p,selector),'0,none',selector);
+    await visible(p,'.entry-note:not([data-leaving])');
+    const progress=await p.locator('.entry-note').evaluate(el=>+el.style.getPropertyValue('--progress'));
+    assert.ok(progress>0 && progress<1);
+    await p.addStyleTag({content:'.entry-note[data-leaving]{animation-play-state:paused !important}'});
     assert.equal(await p.locator('.sculpture picture').count(),0,'The still replaced the loader');
   } finally {release();}
+  const leaving=p.locator('.entry-note[data-leaving]');
+  for(let i=0;i<250 && !await leaving.count();i++){
+    await p.clock.runFor(16);
+    await p.waitForTimeout(100);
+  }
+  assert.equal(await phase(),'waiting');
+  const right=await leaving.evaluate(el=>{
+    const [a]=el.getAnimations();
+    a.currentTime=480;
+    const x=el.getBoundingClientRect().left;
+    a.finish();
+    return x;
+  });
+  assert.ok(right>p.viewportSize().width*0.8,'The paper did not blow to the right');
   await firstDraw(p);
   assert.equal(await phase(),'flying','A late file cancelled the entrance');
-  assert.deepEqual([...new Set(await inked(p))],[1]);
-  assert.equal(await shown(p,'.masthead'),'1,auto','The type must stay up when the paper takes off');
+  assert.equal(await shown(p,'.display-name'),'0,none');
   await p.clock.runFor(3600);
   assert.equal(await phase(),null);
-  assert.equal(await p.locator('html[data-loading]').count(),0);
+  assert.equal(await shown(p,'.masthead'),'1,auto');
   const files=await p.evaluate(()=>performance.getEntriesByType('resource').map(e=>e.name).filter(name=>/relief|leap|light|fibre|three-|scene/.test(name)));
   assert.equal(new Set(files).size,files.length,'A file was fetched twice: '+files.join());
 });

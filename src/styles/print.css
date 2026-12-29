@@ -6,7 +6,7 @@
 :root { --paper: #fff; --edge: 0px; --body: 20px; --small: 17px; --caption: 15px; background: #fff; }
 body { zoom: .75; }
 canvas, button, .skip, .primary, .menu, .trail-nav, .open-book,
-.arrival-tip, .sculpture, .subjects, .shadow, .archive-heading, .opening-range, .falling-leaf, .leaf-shade,
+.entry-note, .arrival-tip, .sculpture, .subjects, .shadow, .archive-heading, .opening-range, .falling-leaf, .leaf-shade,
 .paper-edge, .hem, .trident, .night-view, .night-foot, .shelf-list, .catalogue-controls, .course summary svg,
 .cat-run, .closing header a, .colophon:not([open]), .colophon summary span,
 .binding, .return, .route-line > a, .back-shelf, .sync-controls, .leaf::before, .headphones .plate::before {

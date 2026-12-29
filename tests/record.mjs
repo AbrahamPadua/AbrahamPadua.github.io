@@ -60,16 +60,22 @@ try {
       for (let i=0;i<count;i++) {
         await note.evaluate((el,[time,total])=>{
           el.getAnimations()[0].currentTime=time;
-          for (const a of el.firstElementChild.getAnimations()) {
+          for (const a of el.querySelector('.note-air').getAnimations()) {
             a.currentTime=a.animationName==='note-release' ? time : total;
           }
-          for (const panel of el.querySelectorAll('.note-panel')) {
+          for (const panel of el.querySelectorAll('.note-updraft,.note-panel')) {
             for (const a of panel.getAnimations()) {
               a.pause();
               a.currentTime=el.hasAttribute('data-leaving') ? time : total;
             }
           }
-          for (const line of el.querySelectorAll('i span')) line.getAnimations()[0].currentTime=total;
+          // Hold the final readable frame until we have sampled the updraft.
+          if (!el.hasAttribute('data-leaving')) {
+            for (const line of el.querySelectorAll('i span')) {
+              const a=line.getAnimations()[0];
+              a.currentTime=Math.min(total,a.effect.getComputedTiming().endTime-1);
+            }
+          }
           const tip=el.nextElementSibling.getAnimations()[0];
           if (tip) tip.currentTime=time;
         },[1000*i/fps,1000*(offset+i)/fps]);
@@ -77,7 +83,7 @@ try {
         if (!offset) await page.clock.runFor(33);
       }
     };
-    const hold=Math.ceil(3.12*fps);
+    const hold=Math.round(6.2*fps);
     await sampleNote(hold,0);
     await note.evaluate(el=>{
       for (const line of el.querySelectorAll('i span')) line.getAnimations()[0].finish();
@@ -155,7 +161,7 @@ try {
     '-c:v','libx264','-threads','3','-preset','medium','-crf','16','-movflags','+faststart',review+name+'.mp4'],
     {stdio:['pipe','ignore','inherit'], windowsHide:true});
   const done = once(encoder,'exit');
-  const duration=selected ? 4.1 : pulling ? 7.45 : returning ? 3 : arrival ? 7.5 : phone ? 7 : detail ? 10 : 22;
+  const duration=selected ? 4.1 : pulling ? 7.45 : returning ? 3 : arrival ? 11 : phone ? 7 : detail ? 10 : 22;
   const frames = Number(process.argv.slice(2).find(arg=>/^\d+$/.test(arg)) || Math.round(duration*fps));
   const plate = selected && await page.locator('.sculpture').boundingBox();
   async function bookmark(i) {

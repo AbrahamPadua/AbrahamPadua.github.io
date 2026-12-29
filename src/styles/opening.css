@@ -47,12 +47,13 @@
   left: 50%; top: 50svh; translate: -50% -50%;
   width: clamp(212px, min(76vw, 84svh), 432px);
   perspective: 1050px; container-type: inline-size;
-  animation: note-in 1.32s both;
+  animation: note-in 2.2s both;
 }
 [data-assembly=waiting] .entry-note[data-leaving] { animation: note-out .8s both; }
+.note-updraft { transform-style: preserve-3d; }
 .note-air {
   transform-style: preserve-3d;
-  animation: note-float 6.4s ease-in-out infinite, note-lift 1.32s ease-in-out both;
+  animation: note-float 6.4s ease-in-out infinite, note-lift 2.2s ease-in-out both;
 }
 .entry-note[data-leaving] .note-air {
   animation: note-float 6.4s ease-in-out infinite, note-release .8s ease-in-out both;
@@ -75,9 +76,9 @@
 .note-sheet i span {
   display: block;
   mask: linear-gradient(90deg, #000 45%, transparent 50%) 100% 0 / 225% 100% no-repeat;
-  animation: write-note 1.6s .8s linear both;
+  animation: write-note 1.6s 1.62s linear both;
 }
-.note-sheet i span + span { animation-delay: 1.52s; }
+.note-sheet i span + span { animation-delay: 2.34s; }
 @keyframes write-note {
   from { mask-position: 100% 0; }
   46%, to { mask-position: 0 0; }

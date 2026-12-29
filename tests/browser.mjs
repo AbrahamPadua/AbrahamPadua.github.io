@@ -231,7 +231,7 @@ for (const [label,config,clip] of [
     assert.ok(await noteAt(340)<middle,'The note should enter from the left');
     const early=await gray(await frame());
     assert.ok(early.some(x=>x>20),'First motion waited for WebGL');
-    assert.ok(Math.abs(await noteAt(1320)-middle)<2);
+    assert.ok(Math.abs(await noteAt(2200)-middle)<2);
     const waiting=await gray(await frame());
     assert.ok(difference(early,waiting)>.03,'A static poster replaced the entering sheet');
     const quote=p.locator('.note-air > .note-sheet i');
@@ -242,9 +242,21 @@ for (const [label,config,clip] of [
       a.currentTime=time;
       return parseFloat(getComputedStyle(line).maskPosition)<5;
     }),ms);
-    assert.deepEqual(await writtenAt(740),[false,false],'Text was already on the incoming sheet');
-    assert.deepEqual(await writtenAt(1520),[true,false]);
-    assert.deepEqual(await writtenAt(2900),[true,true]);
+    assert.deepEqual(await writtenAt(1500),[false,false],'Text was already on the incoming sheet');
+    assert.deepEqual(await writtenAt(2340),[true,false]);
+    assert.deepEqual(await writtenAt(3200),[true,true]);
+    const lift=await p.locator('.note-updraft').evaluate(el=>{
+      const drift=el.getAnimations().find(a=>a.effect.getTiming().iterations===Infinity);
+      const position=time=>{
+        drift.pause();
+        drift.currentTime=time;
+        return new DOMMatrix(getComputedStyle(el).transform).m42/el.offsetHeight;
+      };
+      const heights=[position(3300),position(4400)];
+      drift.play();
+      return heights;
+    });
+    assert.ok(lift[0]<-.1 && lift[1]>.1,'The sheet did not rise and fall with the updraft');
     await p.locator('.entry-note').evaluate(el=>{
       el.getAnimations()[0].finish();
       for (const line of el.querySelectorAll('i span')) line.getAnimations()[0].finish();

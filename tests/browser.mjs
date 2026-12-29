@@ -231,10 +231,10 @@ for (const [label,config,clip] of [
     assert.ok(await noteAt(340)<middle,'The note should enter from the left');
     const early=await gray(await frame());
     assert.ok(early.some(x=>x>20),'First motion waited for WebGL');
-    assert.ok(Math.abs(await noteAt(1100)-middle)<2);
+    assert.ok(Math.abs(await noteAt(1320)-middle)<2);
     const waiting=await gray(await frame());
     assert.ok(difference(early,waiting)>.03,'A static poster replaced the entering sheet');
-    const quote=p.locator('.note-sheet i');
+    const quote=p.locator('.note-air > .note-sheet i');
     assert.equal(await quote.textContent(),'Good things come to those who wait');
     const writtenAt=ms=>quote.locator('span').evaluateAll((lines,time)=>lines.map(line=>{
       const [a]=line.getAnimations();
@@ -476,8 +476,14 @@ test('on a slow connection the note hovers until the first frame and leaves befo
     assert.equal(await phase(),'waiting');
     for (const selector of ['.masthead','.display-name','.introduction','.subjects']) assert.equal(await shown(p,selector),'0,none',selector);
     await visible(p,'.entry-note:not([data-leaving])');
-    const progress=await p.locator('.entry-note').evaluate(el=>+el.style.getPropertyValue('--progress'));
-    assert.ok(progress>0 && progress<1);
+    const sheet=await p.locator('.note-air').evaluate(el=>{
+      const panels=[...el.querySelectorAll('.note-panel')];
+      const depths=panels.map(s=>new DOMMatrix(getComputedStyle(s).transform).m43);
+      return {aspect:el.offsetWidth/el.offsetHeight, bend:Math.max(...depths)-Math.min(...depths)};
+    });
+    assert.ok(sheet.aspect>1.4,'The loading sheet is not landscape');
+    assert.ok(sheet.bend>2,'The sheet remained rigid');
+    assert.equal(await p.locator('.entry-note :is(img,svg)').count(),0);
     await p.addStyleTag({content:'.entry-note[data-leaving]{animation-play-state:paused !important}'});
     assert.equal(await p.locator('.sculpture picture').count(),0,'The still replaced the loader');
   } finally {release();}
@@ -489,7 +495,7 @@ test('on a slow connection the note hovers until the first frame and leaves befo
   assert.equal(await phase(),'waiting');
   const right=await leaving.evaluate(el=>{
     const [a]=el.getAnimations();
-    a.currentTime=480;
+    a.currentTime=710;
     const x=el.getBoundingClientRect().left;
     a.finish();
     return x;

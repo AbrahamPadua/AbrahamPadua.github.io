@@ -51,9 +51,9 @@ async function stock() {
     }
   await sharp(pixels, { raw: { width: size, height: size, channels: 3 } }).webp({ quality: 55 }).toFile(file('public/art/stock.webp'));
   // The loader needs just one small sheet at first paint. Keep the same
-  // fibre density as the 720 CSS pixel tile on a 300px wide page.
+  // fibre density as the 720 CSS pixel tile on a 432px wide page.
   await sharp(pixels, { raw: { width: size, height: size, channels: 3 } })
-    .extract({ left: 0, top: 0, width: 425, height: 510 })
+    .extract({ left: 0, top: 0, width: 614, height: 389 })
     .webp({ quality: 55 }).toFile(file('src/styles/note-stock.webp'));
 }
 

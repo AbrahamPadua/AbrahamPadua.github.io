@@ -4,7 +4,7 @@ import { bookmarks } from './geometry';
 import type { PaperStack } from './geometry';
 import { makeAssembly } from './assembly';
 
-// The page creates this before the first paint, and counts the steps to take-off.
+// The page creates this before first paint and watches for loading progress.
 export interface PaperEntry extends AbortController {
   compact: boolean;
   step: () => void;
@@ -114,10 +114,11 @@ export function createArrival(
     },
     async depart() {
       // Wait for the writing, but never for the continuous hover.
-      const lines = note.querySelectorAll('.note-sheet i span');
+      const lines = note.querySelectorAll('.note-air > .note-sheet i span');
       await Promise.all([...lines].flatMap(line => line.getAnimations().map(a => a.finished)));
       if (entry.signal.aborted) return;
       note.setAttribute('data-leaving', '');
+      note.dispatchEvent(new Event('depart'));
       await note.getAnimations()[0]?.finished;
     },
     start() {

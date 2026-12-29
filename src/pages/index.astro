@@ -73,8 +73,6 @@ import Contact from '../components/Contact.astro';
       const outlines = { rel: 'preload', as: 'fetch', fetchPriority: 'high', href: entry.compact ? '/art/relief-small.bin' : '/art/relief.bin' };
       const files = [...[/*paper modules*/].map(href => ({ rel: 'modulepreload', href })), outlines];
       const pictures = ['leap', 'light', 'fibre'].map(name => ({ rel: 'preload', as: 'image', href: '/art/' + name + '.webp' }));
-      // Extend the pencil trail as files arrive and the renderer prepares the paper.
-      let steps = 0;
       // Give each load or render step time to finish. A hidden tab may
       // not get any animation frames until the visitor switches to it.
       let limit;
@@ -86,12 +84,7 @@ import Contact from '../components/Contact.astro';
       };
       document.addEventListener('visibilitychange', watch, { signal: entry.signal });
       watch();
-      entry.step = () => {
-        if (!waiting()) return;
-        watch();
-        steps++;
-        document.querySelector('.entry-note')?.style.setProperty('--progress', steps / (files.length + pictures.length + 4));
-      };
+      entry.step = watch;
       const ask = file => {
         const link = Object.assign(document.createElement('link'), { crossOrigin: 'anonymous' }, file);
         link.onload = () => { entry.step(); if (file === outlines) pictures.forEach(ask); };

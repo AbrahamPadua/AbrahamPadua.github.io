@@ -4,7 +4,7 @@
 .loose { position: relative; rotate: var(--lean); filter: drop-shadow(0 1px 1.5px rgb(38 30 20 / .3)) drop-shadow(0 9px 12px rgb(38 30 20 / .2)); }
 .loose::before, .leaf-shade::before { content: ''; position: absolute; inset: 0; z-index: -1; clip-path: var(--outline); }
 .loose::before {
-  background: linear-gradient(90deg,#fff 30%,#ece8e2 49.6%,#fff 50.4%,#f8f6f3), #fff url(/art/stock.webp) 0 0 / 720px;
+  background: linear-gradient(90deg,#fff 30%,#ece8e2 49.6%,#fff 50.4%,#f8f6f3), #fff var(--stock, url(/art/stock.webp) 0 0 / 720px);
   background-blend-mode: multiply;
   /* High contrast mode would turn the paper as dark as the pencil. */
   forced-color-adjust: none;

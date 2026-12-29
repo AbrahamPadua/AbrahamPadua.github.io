@@ -42,7 +42,7 @@ The [browser test](../../tests/browser.mjs) also checks whether the grooves stil
 2. **Edges.** The lower fan initially looked like parallel slats. The 28 sheets now gather along a recessed crease. Compare the [resting fan](fan-rest.png) and [opened cut](fan-turn.png). Only the sheets around the contact separate.
 3. **Paper.** Pale faces lost their grain under direct light, and the close crop looked too dark. A broader highlight, warm reflected light between sheets and fibre detail anchored to the surface keep the stock consistent through a turn. The [earlier picture](../../assets/plates/brain.webp) is a test reference outside the public site.
 4. **Bookmarks.** Neighboring sheets could cross the foot of the orange Audiosweep page. The cut now follows the depth of the binding through the tip. The printed strip and bookmark share material coordinates as the sheet bends.
-5. **Timing.** The first frame is black. The moving tip uses a small crop of the orange sheet while WebGL starts. The full sculpture assembles from the sides and above. Entering an article and returning both use the bookmark’s position and print, with the typography held back until the paper settles.
+5. **Timing.** The first frame is black. A page from the brain hovers until the quote has appeared and the first WebGL frame is ready. The full sculpture assembles from the sides and above. Entering an article and returning both use the bookmark’s position and print, with the typography held back until the paper settles.
 
 ## Light on the cut edge
 
@@ -77,7 +77,7 @@ On slow hardware the animated canvas can temporarily lose resolution while it mo
 
 ## Timing and limits
 
-The first frame is black. The moving tip is a 172 × 410 px cutout of the orange sheet, 10,530 bytes with its transparency. It crosses the top on the compositor while the browser prepares WebGL. The [opening](../../src/scripts/sculpture/scene.ts) now waits for the graphics driver to finish the first hidden frame. The tip’s current position determines where the sheet starts. After 1.5 seconds of waiting, the type and links appear and the name fills in with the files. After 15 seconds, the visitor sees the page with the rendered still. When the driver recovers, the interactive sculpture replaces the still without replaying the entrance.
+The first frame is black. The moving tip is a 172 × 410 px cutout of the orange sheet, 10,530 bytes with its transparency. The [opening](../../src/scripts/sculpture/scene.ts) waits for the graphics driver to finish the first hidden frame before sending the note off to the right. The tip crosses the top as the note leaves. Its measured position determines where the sheet starts. If 15 seconds pass in a visible tab without a file arriving or the renderer advancing, the visitor sees the rendered still. When the driver recovers, the interactive sculpture replaces the still without replaying the entrance.
 
 A [real-time measurement](../../tests/timing.mjs) in installed Chrome recorded a 3.33 s repeat desktop entrance with 198 submitted draws, a median interval of 16.7 ms and a longest interval of 33.3 ms. The simulated 390 × 844 phone also took 3.33 s, with one 218.6 ms gap. A cold first visit waits longer for the graphics driver, then plays the full flight. Timings vary with the driver and machine load. The clips use a controlled clock.
 

@@ -12,7 +12,7 @@ try {
   await page.clock.install({ time:new Date(now) });
   await page.clock.pauseAt(new Date(now+1000));
   await page.goto((server?.base ?? process.env.TEST_URL)+'/');
-  await page.addStyleTag({content:'.arrival-tip {animation:none !important} .masthead,.display-name,.introduction,.subjects {visibility:hidden}'});
+  await page.addStyleTag({content:'.arrival-tip {animation:none !important;transform:none !important} .masthead,.display-name,.introduction,.subjects {visibility:hidden}'});
   const box = await page.locator('.arrival-tip').boundingBox();
   for (let i=0; i<185 && !await page.locator('[data-assembly=flying]').count(); i++) {
     await page.clock.runFor(8);

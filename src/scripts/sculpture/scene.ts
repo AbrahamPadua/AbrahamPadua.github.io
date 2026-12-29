@@ -134,6 +134,8 @@ export async function mount(
   if (!arrival) entry?.abort();
   let queue: WebGLSync | null = null;
   let primed = false,
+    departing = false,
+    cleared = false,
     linked = false,
     warmed = false;
   const data = paperUniforms();
@@ -227,6 +229,20 @@ export async function mount(
       context.deleteSync(queue);
       queue = null;
     }
+    // The GPU has finished its hidden frame. Let the note leave before
+    // uncovering the canvas, without drawing while we wait for CSS.
+    if (arrival?.active && primed && !cleared) {
+      if (!departing) {
+        departing = true;
+        entry?.step();
+        const resume = () => {
+          cleared = true;
+          if (arrival.active) request();
+        };
+        void arrival.depart().then(resume, resume);
+      }
+      return;
+    }
     hand.update();
     open.set(motion.first, motion.music, motion.attention);
     if (hand.bookmark) open.multiplyScalar(1 - 0.96 * data.uPull.value.z);
@@ -256,8 +272,7 @@ export async function mount(
     }
     if (canvas.hidden) {
       // The first draw only queues shader compilation on some drivers.
-      // Keep the moving tip on the compositor until the GPU has actually
-      // finished that frame, then measure its new position at handoff.
+      // Keep the note in view until the GPU has finished that frame.
       if (arrival?.active && !primed) {
         primed = true;
         queue = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -480,7 +495,8 @@ export async function mount(
       if (document.hidden) {
         hand.reset();
         pages.stop();
-        arrival?.stop();
+        // A tab hidden before its first draw still owes the visitor a flight.
+        if (!canvas.hidden) arrival?.stop();
         cascade.finish();
       } else request();
     },

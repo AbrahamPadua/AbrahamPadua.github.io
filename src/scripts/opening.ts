@@ -83,7 +83,7 @@ export function setupOpening(opening: HTMLElement) {
     let deadline: number | undefined;
     try {
       if (arriving()) {
-        // Commit the moving tip to the compositor before creating a context.
+        // Let the note start moving before creating a context.
         await new Promise<void>((resolve) =>
           requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
         );

@@ -4,7 +4,7 @@ import { bookmarks } from './geometry';
 import type { PaperStack } from './geometry';
 import { makeAssembly } from './assembly';
 
-// The page creates this before the first paint, and counts the steps to take-off.
+// The page creates this before first paint and watches for loading progress.
 export interface PaperEntry extends AbortController {
   compact: boolean;
   step: () => void;
@@ -21,6 +21,7 @@ export function createArrival(
   const root = document.documentElement;
   const portrait = matchMedia('(orientation: portrait)');
   const parts = makeAssembly(geometry, bookmarks[0]);
+  const note = host.querySelector<HTMLElement>('.entry-note')!;
   const tip = host.querySelector<HTMLElement>('.arrival-tip')!;
   let travel = 0;
   const stage = new Vector4(0, 0, 0, 0);
@@ -114,10 +115,18 @@ export function createArrival(
       if (canvas.hidden) travel = Math.max(0, tip.getBoundingClientRect().bottom / stage.z);
       parts.advance(clock.time, stage.x / stage.z, stage.y / stage.z, travel);
     },
+    async depart() {
+      // Wait for the writing, but never for the continuous hover.
+      const quote = note.querySelector('.note-air > .note-sheet .handwritten-quote')!;
+      await Promise.all(quote.getAnimations({ subtree: true }).map(a => a.finished));
+      if (entry.signal.aborted) return;
+      note.setAttribute('data-leaving', '');
+      note.dispatchEvent(new Event('depart'));
+      await note.getAnimations()[0]?.finished;
+    },
     start() {
       root.dataset.assembly = 'flying';
-      // After a slow start the name is already up. Finish its last letters.
-      name.style.setProperty('--inked', 'loading' in root.dataset ? '12' : '0');
+      name.style.setProperty('--inked', '0');
       gsap.ticker.tick();
       last = performance.now();
       gsap.ticker.add(advance);

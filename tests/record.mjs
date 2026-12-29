@@ -52,15 +52,49 @@ try {
   await page.evaluate(()=>document.fonts.ready);
   const leadFrames=[];
   if (arrival) {
-    // Sample 200 ms of real startup travel before the first GL draw.
-    for (let i=0; i<6; i++) {
-      await page.locator('.arrival-tip').evaluate((el,time)=>{
-        const [a]=el.getAnimations();
-        a.pause(); a.currentTime=time;
-      },1000*i/fps);
-      leadFrames.push(await page.screenshot());
+    // Sample the real CSS animations with a fixed hover duration. Let the
+    // renderer trigger the exit, then sample the bookmark at the handoff.
+    await page.addStyleTag({content:'.entry-note,.note-air,.hw-piece,.arrival-tip{animation-play-state:paused !important}'});
+    const note=page.locator('.entry-note');
+    const sampleNote=async (count,offset)=>{
+      for (let i=0;i<count;i++) {
+        await note.evaluate((el,[time,total])=>{
+          el.getAnimations()[0].currentTime=time;
+          for (const a of el.querySelector('.note-air').getAnimations()) {
+            a.currentTime=a.animationName==='note-release' ? time : total;
+          }
+          for (const panel of el.querySelectorAll('.note-updraft,.note-panel')) {
+            for (const a of panel.getAnimations()) {
+              a.pause();
+              a.currentTime=el.hasAttribute('data-leaving') ? time : total;
+            }
+          }
+          // Hold the final readable frame until we have sampled the updraft.
+          if (!el.hasAttribute('data-leaving')) {
+            for (const stroke of el.querySelectorAll('.hw-piece')) {
+              const a=stroke.getAnimations()[0];
+              a.currentTime=Math.min(total,a.effect.getComputedTiming().endTime-.01);
+            }
+          }
+          const tip=el.nextElementSibling.getAnimations()[0];
+          if (tip) tip.currentTime=time;
+        },[1000*i/fps,1000*(offset+i)/fps]);
+        leadFrames.push(await page.screenshot());
+        if (!offset) await page.clock.runFor(33);
+      }
+    };
+    const hold=Math.round(6.2*fps);
+    await sampleNote(hold,0);
+    await note.evaluate(el=>{
+      for (const stroke of el.querySelectorAll('.hw-piece')) stroke.getAnimations()[0].finish();
+    });
+    for (let i=0;i<300 && !await page.locator('.entry-note[data-leaving]').count();i++){
+      await page.clock.runFor(16);
+      await page.waitForTimeout(70);
     }
-    await page.locator('.arrival-tip').evaluate(el=>el.getAnimations()[0].currentTime=200);
+    await page.locator('.entry-note[data-leaving]').waitFor({timeout:3000});
+    await sampleNote(24,hold);
+    await note.evaluate(el=>el.getAnimations()[0].finish());
   }
   for (let tries=0; !returning && tries<160 && !await page.locator('[data-renderer=three]').count(); tries++) {
     await page.clock.runFor(20);
@@ -127,7 +161,7 @@ try {
     '-c:v','libx264','-threads','3','-preset','medium','-crf','16','-movflags','+faststart',review+name+'.mp4'],
     {stdio:['pipe','ignore','inherit'], windowsHide:true});
   const done = once(encoder,'exit');
-  const duration=selected ? 4.1 : pulling ? 7.45 : returning ? 3 : arrival ? 4 : phone ? 7 : detail ? 10 : 22;
+  const duration=selected ? 4.1 : pulling ? 7.45 : returning ? 3 : arrival ? 11 : phone ? 7 : detail ? 10 : 22;
   const frames = Number(process.argv.slice(2).find(arg=>/^\d+$/.test(arg)) || Math.round(duration*fps));
   const plate = selected && await page.locator('.sculpture').boundingBox();
   async function bookmark(i) {

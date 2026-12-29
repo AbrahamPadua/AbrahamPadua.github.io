@@ -2,10 +2,22 @@
 import { person, subjects, entryPath } from '../content/profile';
 import Arrow from './Arrow.astro';
 import Wordmark from './Wordmark.astro';
+import HandwrittenQuote from './HandwrittenQuote.astro';
+import wind from '../scripts/sculpture/note.js?raw';
 import '../styles/opening.css';
 ---
 <section class="opening dark" aria-label="Introduction" data-subject="audiosweep">
+  <div class="entry-note" role="status">
+    <div class="note-updraft">
+      <div class="note-air">
+        <div class="loose note-sheet">
+          <HandwrittenQuote />
+        </div>
+      </div>
+    </div>
+  </div>
   <span class="arrival-tip" aria-hidden="true"></span>
+  <script is:inline set:html={wind}></script>
   <h1 class="sr-only">{person.name}</h1>
   <Wordmark />
   <p class="introduction">The brain, perception<br />and consciousness.</p>

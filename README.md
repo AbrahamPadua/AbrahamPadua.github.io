@@ -86,6 +86,8 @@ python scripts/pencil.py
 
 The cats are Pierre, in the library, and Tommy, above the email address. [cats.py](scripts/cats.py) models them in Blender: a skeleton wrapped in smooth volumes, then covered in hair. [cats.mjs](scripts/cats.mjs) renders their poses and packs each cat into one transparent WebP sheet, `public/art/pierre.webp` and `public/art/tommy.webp`. The page loads those two pictures and no 3D model. Pierre's two sides are not alike, so every pose in profile is rendered twice. For him it also writes [the places of his eyes, ears, tail and feet](src/scripts/library/frames.json). The library uses them to move him between frames and to keep his feet still while they carry him, which `tests/leap.mjs` checks. A full render takes about 25 minutes.
 
+On a desktop Pierre is played from films instead. Eight sheets, `public/art/pierre-*.webp`, hold the frames, and [moves.ts](src/scripts/library/pierre/moves.ts) lists what he does, 60 ticks to a second. The sheets are 7 MB to download and about 370 MB in graphics memory, so phones, narrow windows and computers that report less than 8 GB of memory keep the model. So does any page where a sheet fails to load. `tests/pierre.mjs` checks the lists.
+
 ```sh
 BLENDER=/path/to/blender node scripts/cats.mjs          # both cats
 BLENDER=/path/to/blender node scripts/cats.mjs pierre --draft

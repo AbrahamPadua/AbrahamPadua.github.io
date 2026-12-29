@@ -36,6 +36,12 @@
    in place so the camera can fly directly into the responsive crop. */
 [data-assembly] body { overflow-x: clip; }
 [data-assembly] .opening { overflow: visible; }
+/* A phone can take a second to lay out the sections below, before any script
+   runs. On a fresh visit they wait for a pause while the paper loads. Any
+   input ends that wait, so nobody scrolls over the assumed heights. */
+@media screen {
+  [data-later] :is(.turn ~ section, .closing) { content-visibility: auto; contain-intrinsic-height: 1000px; }
+}
 .arrival-tip { display: none; }
 /* A crop of the actual first leaf moves from the first paint, even
    when context creation blocks the main thread. Its live position is

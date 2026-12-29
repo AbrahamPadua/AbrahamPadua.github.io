@@ -37,6 +37,9 @@ export function createArrival(
     host.querySelector<HTMLElement>('.subjects')!,
   ];
   const name = host.querySelector<HTMLElement>('.display-name')!;
+  // Lay out what is left of the page while the driver links the shaders.
+  // Neither the flight nor the landing should stop for it.
+  delete root.dataset.later;
   // Start at full speed. Each flight supplies its own deceleration.
   const clock = { time: 0 };
   const timeline = gsap.timeline({ paused: true, onComplete: () => entry.abort() });

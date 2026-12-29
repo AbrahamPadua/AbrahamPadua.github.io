@@ -571,6 +571,8 @@ test('on a fresh visit the sections below wait for the paper, and for nothing el
     const late=await tab(t,'/',options,chrome,busy);
     assert.deepEqual(await laid(late),no);
     release();
+    // The archive fonts lay the page out again. They have to be in use before the flight.
+    await late.waitForFunction(()=>document.documentElement.dataset.assembly==='waiting' && getComputedStyle(document.documentElement).getPropertyValue('--serif').includes('Newsreader'),null,{timeout:22000});
     await late.locator('html[data-assembly=flying]').waitFor({state:'attached',timeout:22000});
     assert.deepEqual(await laid(late),yes,'The flight has to stop for a section');
   } finally {release();}

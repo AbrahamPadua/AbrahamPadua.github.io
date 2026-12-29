@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { paperContext } from '../sculpture/context';
 import { createCat } from './cat';
 import { BOARD, DEPTH, FOV, PITCH, catSize, clamp, hash, mix, type Bedside, type Lens, type Placed, type Plan, type Pose, type Rect } from './layout';
-import type { Tick } from './pierre/sprites';
+import type { Tick } from './pierre/films';
 import { grain, lettering, printJackets, printSpines, sheet, type Prints, type Sheet } from './paper';
 import { sitting, type Perch } from './pose';
 import { furnish, nook, type Piece } from './props';

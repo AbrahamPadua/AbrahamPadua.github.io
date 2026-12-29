@@ -1,7 +1,7 @@
 // What Pierre does, as lists of ticks, 60 to a second. The frames come from
 // his films. Where he is in between follows from where he jumps and lands.
 import { clamp, mix } from '../layout';
-import { CELLS, picture, pictures, type Film, type Tick } from './sprites';
+import { CELLS, picture, pictures, type Film, type Tick } from './films';
 import paths from './paths.json';
 import sheets from './sheets.json';
 

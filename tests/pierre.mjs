@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 const vite = await createServer({ configFile: false, logLevel: 'error', server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 try {
   const load = (name) => vite.ssrLoadModule(`/src/scripts/library/pierre/${name}.ts`);
-  const { REST, arrive, beside, facing, lead, small } = await load('moves'), { CELLS, picture, pictures } = await load('sprites');
+  const { REST, arrive, beside, facing, lead, small } = await load('moves'), { CELLS, picture, pictures } = await load('films');
   const middle = ({ film, f, x }) => x + (pictures[film][picture(film, f)][1] + CELLS[film].wide / 2) * CELLS[film].unit;
   const head = ({ film }) => film === 'peek' || film === 'watch';
   // Half of what a window shows, and half of him.

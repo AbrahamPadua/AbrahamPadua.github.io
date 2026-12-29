@@ -4,7 +4,7 @@
 import { linear, type Drive } from '../drive';
 import { clamp, type Rect } from '../layout';
 import { REST, ROOM, arrive, beside, facing, lead, small, type Move, type Place } from './moves';
-import type { Tick } from './sprites';
+import type { Tick } from './films';
 
 interface Act extends Move {
   i: number; // Which tick he is at.

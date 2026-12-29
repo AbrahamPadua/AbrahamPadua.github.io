@@ -160,7 +160,7 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
   const cat = createCat(film, glint, radial(64, [[0, '#000'], [1, '#0000']])), pet = sitting({ x: 0, y: 0, z: 0 });
   scene.add(cat.group);
   // Pierre from his films, once they are here. Only a desktop asks for them.
-  let sprites: Awaited<ReturnType<typeof import('./pierre/sprites').loadSprites>> | undefined, tick: Tick | null = null, filming = false, restored = 0;
+  let sprites: Awaited<ReturnType<typeof import('./pierre/sprites').loadSprites>> | undefined, tick: Tick | null = null, filming = false, linked = false, restored = 0;
   canvas.addEventListener('webglcontextrestored', () => {
     restored++;
     if (sprites) scene.remove(sprites.group);
@@ -174,13 +174,9 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
     });
     if (before !== restored) return loadFilms();
     scene.add(loaded.group);
-    // Link his shaders for every light he is seen in, then the one of his
-    // shadow, which only a draw does. He is far outside the room for it.
+    // Link his shaders for every light he is seen in.
     await warm(...looks.slice(2), [0, 1], [0, 1, 1]);
-    loaded.show({ film: 'dash', f: 1, x: -99, y: 0, z: 0 }, tint, plan.nook);
-    lampShadow();
-    draw();
-    await caught();
+    linked = false;
     sprites = loaded;
   }
 
@@ -473,6 +469,14 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
     const size = catSize(plan.inner), [eyeX, eyeY] = cat.eyeAt(pet, size), away = Math.hypot(eyeX - beam.x, eyeY - beam.y);
     cat.show(pet, size, tint.copy(FUR).lerp(MOONLIT, night).multiplyScalar(1 + night * 0.5), mix(0.16 + torch * 0.84 * Math.exp(-(away * away) / 1.6), 1, pet.dark));
     cat.group.visible = !filming;
+    if (sprites && filming && !linked) {
+      // Only a draw links the shader of his shadow. He is far outside the room for it.
+      linked = sprites.group.visible = true;
+      sprites.show({ film: 'dash', f: 1, x: -99, y: 0, z: 0 }, tint, plan.nook);
+      lampShadow();
+      renderer.render(scene, camera);
+      lampShadow();
+    }
     if (sprites) {
       sprites.group.visible = filming && !!tick;
       if (filming && tick) sprites.show(tick, tint, plan.nook);

@@ -64,6 +64,7 @@ export async function loadSprites(shade: THREE.Texture, upload: (map: THREE.Text
   // The dark under his feet, which a shadow map is too coarse for.
   const soft = new THREE.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false });
   const under = new THREE.Mesh(new THREE.PlaneGeometry(527 * UNIT.out, 38 * UNIT.out), soft);
+  under.frustumCulled = false; // As his films.
   group.add(under);
 
   return {

@@ -234,7 +234,21 @@ for (const [label,config,clip] of [
     assert.ok(Math.abs(await noteAt(1100)-middle)<2);
     const waiting=await gray(await frame());
     assert.ok(difference(early,waiting)>.03,'A static poster replaced the entering sheet');
-    await p.locator('.entry-note').evaluate(el=>el.getAnimations()[0].finish());
+    const quote=p.locator('.note-sheet i');
+    assert.equal(await quote.textContent(),'Good things come to those who wait');
+    const writtenAt=ms=>quote.locator('span').evaluateAll((lines,time)=>lines.map(line=>{
+      const [a]=line.getAnimations();
+      a.pause();
+      a.currentTime=time;
+      return parseFloat(getComputedStyle(line).maskPosition)<5;
+    }),ms);
+    assert.deepEqual(await writtenAt(740),[false,false],'Text was already on the incoming sheet');
+    assert.deepEqual(await writtenAt(1520),[true,false]);
+    assert.deepEqual(await writtenAt(2900),[true,true]);
+    await p.locator('.entry-note').evaluate(el=>{
+      el.getAnimations()[0].finish();
+      for (const line of el.querySelectorAll('i span')) line.getAnimations()[0].finish();
+    });
     await firstDraw(p);
     assert.equal(await phase(),'flying');
     const start=await gray(await frame());

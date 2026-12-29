@@ -113,9 +113,9 @@ export function createArrival(
       parts.advance(clock.time, stage.x / stage.z, stage.y / stage.z, travel);
     },
     async depart() {
-      // The sheet can finish blowing in before the first GPU frame is
-      // ready, or vice versa. Keep the hover independent of both.
-      await note.getAnimations()[0]?.finished;
+      // Wait for the writing, but never for the continuous hover.
+      const lines = note.querySelectorAll('.note-sheet i span');
+      await Promise.all([...lines].flatMap(line => line.getAnimations().map(a => a.finished)));
       if (entry.signal.aborted) return;
       note.setAttribute('data-leaving', '');
       await note.getAnimations()[0]?.finished;

@@ -54,13 +54,14 @@ try {
   if (arrival) {
     // Sample the real CSS animations with a fixed hover duration. Let the
     // renderer trigger the exit, then sample the bookmark at the handoff.
-    await page.addStyleTag({content:'.entry-note,.note-sheet,.arrival-tip{animation-play-state:paused !important}'});
+    await page.addStyleTag({content:'.entry-note,.note-sheet,.note-sheet i span,.arrival-tip{animation-play-state:paused !important}'});
     const note=page.locator('.entry-note');
     const sampleNote=async (count,offset)=>{
       for (let i=0;i<count;i++) {
         await note.evaluate((el,[time,total])=>{
-          el.getAnimations()[0].currentTime=Math.min(time,1219);
+          el.getAnimations()[0].currentTime=time;
           el.firstElementChild.getAnimations()[0].currentTime=total;
+          for (const line of el.querySelectorAll('i span')) line.getAnimations()[0].currentTime=total;
           const tip=el.nextElementSibling.getAnimations()[0];
           if (tip) tip.currentTime=time;
         },[1000*i/fps,1000*(offset+i)/fps]);
@@ -68,14 +69,17 @@ try {
         if (!offset) await page.clock.runFor(33);
       }
     };
-    await sampleNote(48,0);
-    await note.evaluate(el=>el.getAnimations()[0].finish());
+    const hold=Math.ceil(3.12*fps);
+    await sampleNote(hold,0);
+    await note.evaluate(el=>{
+      for (const line of el.querySelectorAll('i span')) line.getAnimations()[0].finish();
+    });
     for (let i=0;i<300 && !await page.locator('.entry-note[data-leaving]').count();i++){
       await page.clock.runFor(16);
       await page.waitForTimeout(70);
     }
     await page.locator('.entry-note[data-leaving]').waitFor({timeout:3000});
-    await sampleNote(16,48);
+    await sampleNote(16,hold);
     await note.evaluate(el=>el.getAnimations()[0].finish());
   }
   for (let tries=0; !returning && tries<160 && !await page.locator('[data-renderer=three]').count(); tries++) {
@@ -143,7 +147,7 @@ try {
     '-c:v','libx264','-threads','3','-preset','medium','-crf','16','-movflags','+faststart',review+name+'.mp4'],
     {stdio:['pipe','ignore','inherit'], windowsHide:true});
   const done = once(encoder,'exit');
-  const duration=selected ? 4.1 : pulling ? 7.45 : returning ? 3 : arrival ? 6 : phone ? 7 : detail ? 10 : 22;
+  const duration=selected ? 4.1 : pulling ? 7.45 : returning ? 3 : arrival ? 7.5 : phone ? 7 : detail ? 10 : 22;
   const frames = Number(process.argv.slice(2).find(arg=>/^\d+$/.test(arg)) || Math.round(duration*fps));
   const plate = selected && await page.locator('.sculpture').boundingBox();
   async function bookmark(i) {

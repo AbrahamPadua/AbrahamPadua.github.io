@@ -73,7 +73,7 @@ import Contact from '../components/Contact.astro';
       const outlines = { rel: 'preload', as: 'fetch', fetchPriority: 'high', href: entry.compact ? '/art/relief-small.bin' : '/art/relief.bin' };
       const files = [...[/*paper modules*/].map(href => ({ rel: 'modulepreload', href })), outlines];
       const pictures = ['leap', 'light', 'fibre'].map(name => ({ rel: 'preload', as: 'image', href: '/art/' + name + '.webp' }));
-      // Draw the underline as files arrive and the renderer prepares the paper.
+      // Extend the pencil trail as files arrive and the renderer prepares the paper.
       let steps = 0;
       // Give each load or render step time to finish. A hidden tab may
       // not get any animation frames until the visitor switches to it.

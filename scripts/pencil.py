@@ -83,7 +83,7 @@ class Sheet:
         press = 1 + 0.2 * streaks(0.62, 26) + 0.1 * streaks(2.2, 34)
         self.tone = 1 - (1 - self.tone) * (1 - np.clip(tone * press, 0, 1) * stop)
 
-    def save(self, name):
+    def save(self, name, folder='public/art'):
         line = np.clip((self.lines * 1.5 - 0.35 - 0.62 * self.tooth) * 2.1 + 0.2, 0, 1) * np.clip(self.lines * 3, 0, 1) * 0.86
         # A light tone only touches the tops of the grain. More pressure fills it in.
         t = self.tone
@@ -91,7 +91,7 @@ class Sheet:
         ink = 1 - (1 - line) * (1 - np.clip(side, 0, 0.8))
         # Gray on white. The page multiplies it onto the sheet.
         image = Image.fromarray((255 - ink * (255 - GRAPHITE)).astype(np.uint8))
-        path = ROOT / f'public/art/pencil-{name}.webp'
+        path = ROOT / folder / f'pencil-{name}.webp'
         image.save(path, quality=62, method=6)
         print(path.name, image.size, f'{path.stat().st_size / 1024:.0f} KB')
 
@@ -123,6 +123,28 @@ def utak():
         for width, pressure, wobble in ((15, 0.72, 3), (12, 0.56, 7), (9, 0.46, 10)):
             s.stroke([(x + a, -b) for a, b in points], width, pressure, wobble=wobble, overshoot=10)
     s.save('utak')
+
+
+def plane():
+    """A folded dart in the same graphite as the two loose pages."""
+    s = Sheet((0, 0, 106, 72), 530, 42)
+    tip, far, valley = (102, 4), (4, 25), (34, 37)
+    keel, ridge, wing = (38, 65), (49, 44), (76, 66)
+    seam = (55, 49)
+    # The two wings catch the lamp. The inner folds turn away from it.
+    for face, tone in (
+        ([far, valley, tip], 0.06 + 0.18 * ease(18, 38, s.Y)),
+        ([valley, keel, ridge, tip], 0.25 + 0.34 * ease(64, 35, s.Y)),
+        ([keel, ridge, seam], 0.77),
+        ([ridge, wing, tip], 0.06 + 0.27 * ease(97, 51, s.X)),
+    ):
+        depth = s.inside([face])
+        s.shade(depth, tone + 0.12 * ease(2.5, 0, depth))
+    for a, b in ((far, valley), (valley, keel), (keel, ridge), (keel, seam), (ridge, wing)):
+        s.line([a, b], 0.58, 0.72, wobble=0.21, overshoot=0.8)
+    for point in (far, valley, ridge, wing):
+        s.line([point, tip], 0.55, 0.65, wobble=0.27, overshoot=1.1)
+    s.save('plane', 'src/styles')
 
 
 def trident():
@@ -159,5 +181,5 @@ def corner(shape, i, reach=2.2):
 
 
 if __name__ == '__main__':
-    for draw in (utak, trident):
+    for draw in (utak, trident, plane):
         draw()

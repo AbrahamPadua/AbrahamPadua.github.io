@@ -42,7 +42,7 @@ The [browser test](../../tests/browser.mjs) also checks whether the grooves stil
 2. **Edges.** The lower fan initially looked like parallel slats. The 28 sheets now gather along a recessed crease. Compare the [resting fan](fan-rest.png) and [opened cut](fan-turn.png). Only the sheets around the contact separate.
 3. **Paper.** Pale faces lost their grain under direct light, and the close crop looked too dark. A broader highlight, warm reflected light between sheets and fibre detail anchored to the surface keep the stock consistent through a turn. The [earlier picture](../../assets/plates/brain.webp) is a test reference outside the public site.
 4. **Bookmarks.** Neighboring sheets could cross the foot of the orange Audiosweep page. The cut now follows the depth of the binding through the tip. The printed strip and bookmark share material coordinates as the sheet bends.
-5. **Timing.** The first frame is black. A folded note hovers until the first WebGL frame is ready. The full sculpture assembles from the sides and above. Entering an article and returning both use the bookmark’s position and print, with the typography held back until the paper settles.
+5. **Timing.** The first frame is black. A page from the brain hovers until the quote has appeared and the first WebGL frame is ready. The full sculpture assembles from the sides and above. Entering an article and returning both use the bookmark’s position and print, with the typography held back until the paper settles.
 
 ## Light on the cut edge
 

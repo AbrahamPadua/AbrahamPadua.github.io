@@ -9,7 +9,7 @@ import { unpackRelief } from '../src/scripts/sculpture/relief.ts';
 import { cutLeaves } from '../src/scripts/sculpture/sections.ts';
 
 const file = (path) => fileURLToPath(new URL('../' + path, import.meta.url));
-const pages = { '.leaf, .leaf-shade': utakPage, '.trident': 22 };
+const pages = { '.leaf, .leaf-shade': utakPage, '.trident': 22, '.note-sheet': 42 };
 
 /** Each page as it looks once it is out of the binding. */
 export async function outlines() {
@@ -50,6 +50,11 @@ async function stock() {
       pixels.set([light, light - 0.52 * warm, light - warm].map((c) => Math.round(255 * c)), (y * size + x) * 3);
     }
   await sharp(pixels, { raw: { width: size, height: size, channels: 3 } }).webp({ quality: 55 }).toFile(file('public/art/stock.webp'));
+  // The loader needs just one small sheet at first paint. Keep the same
+  // fibre density as the 720 CSS pixel tile on a 300px wide page.
+  await sharp(pixels, { raw: { width: size, height: size, channels: 3 } })
+    .extract({ left: 0, top: 0, width: 425, height: 510 })
+    .webp({ quality: 55 }).toFile(file('src/styles/note-stock.webp'));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

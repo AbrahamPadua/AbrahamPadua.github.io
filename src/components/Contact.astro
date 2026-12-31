@@ -10,7 +10,7 @@ const [address, domain] = person.email.split('@');
   </header>
   <div class="cat-run">
     <button class="cat" aria-label="Pet Tommy, the cat" type="button" hidden>
-      <span class="cat-frame" aria-hidden="true"></span>
+      <span class="cat-frame" aria-hidden="true"><canvas width="700" height="253"></canvas></span>
     </button>
     <em class="landing" aria-live="polite"></em>
   </div>
@@ -28,12 +28,13 @@ const [address, domain] = person.email.split('@');
     <summary>Colophon <span aria-hidden="true">+</span></summary>
     <div>
       <p>Set in Instrument Sans, Newsreader, Geist and IBM Plex Mono. Built with Astro, TypeScript, Three.js and GSAP.</p>
-      <p>The paper brain opens like a book. Its bookmarks are a way to browse. The images of paper, headphones and the leaping white cat are AI-generated illustrations. Pierre in the library and Tommy above are my own cats, modeled in Blender. The book jackets belong to their publishers.</p>
+      <p>The paper brain opens like a book. Its bookmarks are a way to browse. The images of paper, headphones and the leaping white cat are AI-generated illustrations. Pierre in the library and Tommy above are my own cats. Tommy, and Pierre on a desktop, play from AI-generated films based on them. On a phone Pierre is a model made in Blender. The book jackets belong to their publishers.</p>
     </div>
   </details>
 </footer>
 <script>
   import { person } from '../content/profile';
+  import film from './tommy.json';
   const copy = document.querySelector<HTMLButtonElement>('.copy')!;
   const status = document.querySelector<HTMLElement>('.contact-line [role=status]')!;
   let reset = 0;
@@ -62,60 +63,108 @@ const [address, domain] = person.email.split('@');
   const landing = document.querySelector<HTMLElement>('.landing')!;
   const quiet = matchMedia('(prefers-reduced-motion: reduce)');
   cat.hidden = false;
-  // Tommy, from scripts/cats.py. He only wants food and rubs, and lies down
-  // a little further with each one.
-  const calm = 0, shut = 1, hopeful = 3, back = 5;
-  const closed: Record<number, number> = { [calm]: shut, [hopeful]: 9, [back]: 10 };
-  const rubs = [[calm, ''], [2, 'Purring.'], [back, 'The belly, too.'], [6, 'Again.']] as const;
-  // Over onto his back, the heavy end last, and up again.
-  const over = [[7, 90], [4, 120], [8, 130]], up = [[8, 140], [4, 150], [7, 160]];
-  let rubbed = 0, near = false, timer = 0, rolling = 0, pose = calm;
-  function show(frame: number) {
-    pose = frame;
-    cat.style.setProperty('--col', String(frame % 3));
-    cat.style.setProperty('--row', String(Math.floor(frame / 3)));
+  // Tommy, cut out of short films of him. He only wants food and rubs, and
+  // goes over a little further with each one. An action opens with a whole
+  // picture; each later one is only the parts of him that moved.
+  type Action = keyof typeof film.actions;
+  const picture = cat.querySelector('canvas')!, brush = picture.getContext('2d')!;
+  const { blink, tail, look, away } = film.parts;
+  const words = ['', 'Purring.', 'The belly, too.', 'Again.'];
+  const sheets: Partial<Record<Action, ImageBitmap>> = {}, asked: Partial<Record<Action, Promise<void>>> = {};
+  // near: a pointer that could be food. hopeful: his head is up for it.
+  let rubbed = 0, near = false, hopeful = false, more = false, playing = 0, timer = 0, wait = 0;
+  /** As a bitmap, so no frame has to wait to be decoded. */
+  const open = (action: Action) => asked[action] ??= fetch(`/art/tommy-${action}.webp`)
+    .then((file) => file.blob()).then(createImageBitmap).then((sheet) => { sheets[action] = sheet; })
+    .catch(() => { delete asked[action]; });
+  const first: Action = matchMedia('(hover: hover)').matches ? 'lean' : 'rub';
+  /** Opens what can come next and lets the rest go: open, a sheet takes tens of megabytes. */
+  function ready(action: Action, ...next: Action[]) {
+    for (const name of Object.keys(sheets) as Action[]) if (name !== action && !next.includes(name)) {
+      sheets[name]?.close();
+      delete sheets[name];
+      delete asked[name];
+    }
+    for (const name of next) void open(name);
   }
-  function rest() {
-    rolling = 0;
-    show(rubbed ? rubs[rubbed][0] : near ? hopeful : calm);
+  function show(action: Action, frame: number) {
+    const sheet = sheets[action];
+    if (!sheet) return;
+    cat.dataset.frame = `${action} ${frame}`;
+    for (const i of frame ? [0, frame] : [0]) {
+      for (const [u, v, w, h, x, y] of film.actions[action][i].boxes) {
+        brush.clearRect(x, y, w, h);
+        brush.drawImage(sheet, u, v, w, h, x, y, w, h);
+      }
+    }
   }
-  function roll([[frame, ms], ...left]: number[][]) {
-    show(frame);
-    rolling = window.setTimeout(() => (left.length ? roll(left) : rest()), ms);
+  /** Some frames of an action at the times they were filmed, then whatever is next. */
+  async function play(action: Action, [from, to]: number[] = [0, film.actions[action].length - 1]) {
+    playing = -1;
+    await open(action);
+    const frames = film.actions[action];
+    let shown = -1, last = performance.now(), gone = 0;
+    const step = (now: number) => {
+      // With another rub waiting he hurries.
+      gone += (now - last) * (more ? 3 : 1);
+      last = now;
+      let due = from;
+      while (due < to && frames[due + 1].t - frames[from].t <= gone) due++;
+      if (quiet.matches || !sheets[action]) due = to;
+      if (due !== shown) show(action, shown = due);
+      if (due < to) return void (playing = requestAnimationFrame(step));
+      playing = 0;
+      settle();
+    };
+    step(last);
   }
-  const say = () => { landing.textContent = near && !rubbed ? 'Food?' : rubs[rubbed][1]; };
-  cat.addEventListener('click', () => {
-    rubbed = (rubbed + 1) % rubs.length;
-    clearTimeout(rolling);
-    if (rubbed === 3 || quiet.matches) rest();
-    // At the first one his eyes close before his chin comes up.
-    else roll(rubbed === 1 ? [[closed[pose] ?? shut, 120]] : rubbed ? over : up);
+  function settle() {
+    if (playing) return;
+    clearTimeout(wait);
+    if (more) pet();
+    else if (!rubbed && near !== hopeful) {
+      // Nothing came of it. He hopes a little longer.
+      wait = window.setTimeout(() => { hopeful = near; say(); void play('food', near ? look : away); }, near ? 0 : 900);
+    }
+  }
+  const say = () => { landing.textContent = near && !rubbed ? 'Food?' : words[rubbed]; };
+  function pet() {
+    // One rub at a time. The next one waits for him to finish.
+    more = playing !== 0;
+    if (more) return;
+    clearTimeout(wait);
+    rubbed = (rubbed + 1) % words.length;
+    const action = (['up', hopeful ? 'lean' : 'rub', 'roll', 'belly'] as const)[rubbed];
+    hopeful = false;
+    void play(action);
+    if (rubbed) ready(action, (['roll', 'belly', 'up'] as const)[rubbed - 1]);
+    else ready(action, 'food', first);
     say();
-  });
-  // A pointer coming close could be food.
+  }
+  cat.addEventListener('click', pet);
   for (const type of ['pointerenter', 'pointerleave'] as const)
     cat.addEventListener(type, ({ pointerType }) => {
       near = type === 'pointerenter' && pointerType !== 'touch';
-      if (rubbed) return;
-      // Nothing came of it. He hopes a little longer.
-      if (!near && pose === hopeful && !quiet.matches) roll([[hopeful, 900], [closed[hopeful], 170]]);
-      else if (!rolling) rest();
       say();
+      settle();
     });
-  // He blinks now and then while he is in view and his eyes are open.
-  function blink() {
-    if (!rolling && closed[pose]) roll([[closed[pose], 170]]);
-    timer = window.setTimeout(blink, 2600 + Math.random() * 4200);
+  // Now and then, while he is in view, he blinks, and once in a while his tail stirs.
+  function idle() {
+    if (!playing && !rubbed && !near && !hopeful && sheets.food) void play('food', Math.random() < .8 ? blink : tail);
+    timer = window.setTimeout(idle, 5000 + Math.random() * 6000);
   }
   new IntersectionObserver((entries) => {
     clearTimeout(timer);
-    if (entries.at(-1)!.isIntersecting && !quiet.matches) timer = window.setTimeout(blink, 1500);
+    if (entries.at(-1)!.isIntersecting && !quiet.matches) timer = window.setTimeout(idle, 2500);
   }).observe(cat);
-  // His picture waits until the foot of the page is near.
-  const approach = new IntersectionObserver((entries) => {
+  // His pictures wait until the foot of the page is near.
+  const approach = new IntersectionObserver(async (entries) => {
     if (!entries.at(-1)!.isIntersecting) return;
-    cat.classList.add('here');
     approach.disconnect();
+    await open('food');
+    if (!playing && !rubbed) show('food', 0);
+    cat.classList.add('here');
+    void open(first);
   }, { rootMargin: '100% 0px' });
   approach.observe(cat);
 </script>

@@ -260,6 +260,7 @@ void main() {
   color *= 1. - shadow*vec3(.94,1.,1.04);
 #endif
 #ifdef HOME
+  color=pencilled(color,vFree);
   color=looseLeaf(color,vHull.xyz);
 #endif
   gl_FragColor = vec4(color, 1.);

@@ -32,7 +32,7 @@ async function testPage(phone = false) {
       if (!loc.has(program))
         loc.set(
           program,
-          ['uProbe', 'uPull', 'uGrip', 'uBend', 'uSize', 'uHand', 'uRun', 'uCurl'].map((name) =>
+          ['uProbe', 'uPull', 'uGrip', 'uBend', 'uSize', 'uHand', 'uRun', 'uCurl', 'uDrawn'].map((name) =>
             this.getUniformLocation(program, name)
           )
         );
@@ -58,6 +58,7 @@ async function testPage(phone = false) {
             size: [...get(4)],
             grip: [...get(2)],
             roll: get(7)[2],
+            drawn: get(8),
           });
         } else report.remaining = args[1];
       }
@@ -213,6 +214,15 @@ try {
     .toBuffer();
   assert.ok(patch.filter((x) => x > 161).length / patch.length > 0.88, 'Held paper never opened');
   await travel(p, { u: 292, v: 491, dx: -215, dy: -70, id: inGroup(0, 27) });
+  // The two sheets with a drawing show it, and no other sheet does.
+  assert.equal((await last(p)).drawn, 0);
+  for (const [u, sheet] of [[307.5, 22], [409, 31]]) {
+    // Come from outside, so no bookmark has parted the sheets.
+    await p.mouse.move(64, 515);
+    await settle(p);
+    await travel(p, { u, v: 420, dx: 230, dy: -30, id: (n) => n === sheet });
+    assert.equal((await last(p)).drawn, 1, `Sheet ${sheet} came out blank`);
+  }
   await travel(p, { u: 1187, v: 700, dx: 141, dy: 105, id: inGroup(153, 181) });
   await travel(p, { u: 915, v: 816, dx: -232, dy: -69, id: inGroup(126, 153) });
   await travel(p, { from: 418, u: 340, v: 299, dx: -265, dy: 40, id: (n) => n === 181 });

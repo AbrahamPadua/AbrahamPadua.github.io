@@ -1,4 +1,4 @@
-import { type Matrix4, Vector3, Vector4 } from 'three';
+import { type Matrix4, type Texture, Vector3, Vector4 } from 'three';
 import type { PaperSheet } from './geometry';
 import { smooth } from './smooth.ts';
 
@@ -29,6 +29,8 @@ export function paperUniforms() {
     uSize: { value: new Vector3() },
     uRim: { value: new Float32Array(65 * 3) },
     uProbe: { value: false },
+    uPencil: { value: null as Texture | null },
+    uDrawn: { value: 0 },
   };
 }
 

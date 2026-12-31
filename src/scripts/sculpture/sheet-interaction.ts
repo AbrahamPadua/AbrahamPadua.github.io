@@ -8,6 +8,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { width, height, type PaperStack } from './geometry';
+import { pencilDrawings } from './drawings';
 import { takeSheet, type Pin, type paperUniforms } from './paper-spring';
 import paper from './paper.glsl?raw';
 import pull from './pull.glsl?raw';
@@ -145,6 +146,7 @@ export function sheetInteraction({
   hold.frustumCulled = shadow.frustumCulled = false;
   hold.renderOrder = 1;
   const picker = makePicker(renderer, scene, camera, shadow, data, book, area);
+  const pencil = pencilDrawings(data, request);
   let press: { id: number; x: number; y: number; pin: Pin; dx: number; dy: number } | undefined;
   let active: ReturnType<typeof takeSheet> | undefined;
   let blockClick = false;
@@ -158,6 +160,7 @@ export function sheetInteraction({
     book.detach();
     active = undefined;
     data.uPull.value.set(0, 0, 0, -1);
+    pencil.hold(-1);
     host.removeAttribute('data-pulling');
     button.setAttribute('aria-pressed', 'false');
     keys = false;
@@ -171,6 +174,7 @@ export function sheetInteraction({
     hold.geometry = shadow.geometry = pin.sheet.geometry;
     volume.add(hold, shadow);
     active = takeSheet(pin, data, volume.modelViewMatrix);
+    pencil.hold(pin.sheet.id);
     previous = performance.now();
     host.dataset.pulling = String(pin.sheet.id);
     onChange();
@@ -199,6 +203,7 @@ export function sheetInteraction({
       return;
     const pin = picker.at(e.clientX, e.clientY);
     if (!pin) return;
+    pencil.fetch(pin.sheet.id);
     const regrab = active?.pin.sheet === pin.sheet;
     const current = data.uPull.value;
     press = {
@@ -365,6 +370,7 @@ export function sheetInteraction({
       reset();
       button.hidden = true;
       picker.dispose();
+      pencil.dispose();
       shade.dispose();
     },
   };

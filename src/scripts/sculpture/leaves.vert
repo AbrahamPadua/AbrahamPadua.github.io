@@ -158,6 +158,7 @@ void main() {
     vec3 face;
     vWorld=inHand(vWorld,leaf>.5 ? vWorld : slotMouth(vWorld.xy,i,leaf),face);
     vWorld=throughSlot(vWorld,slotMouth(vWorld.xy,i,leaf),face,vFree);
+    vLeaf.xy=cutUV;
     vHull.xyz=mix(vHull.z<0. ? -vHull.xyz : vHull.xyz,face,vFree);
     // Folded into the slot, a page is narrow enough to pass for a cut edge.
     if (leaf<.5) vPage.z+=1e5*vFree*smoothstep(.0,.06,sheetUV.x);

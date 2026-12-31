@@ -47,6 +47,45 @@ try {
   // Near a box that stands elsewhere his moves go along, and at the window they do not.
   assert.ok(Math.abs(beside(lead[0][1].list[13], 5.55676).x - lead[0][1].list[13].x) > 0.9);
   assert.equal(beside(REST[1], 5.55676), REST[1]);
+  // On a phone, and on a tablet held upright. The small set has every film he
+  // needs there, he never jumps in sight, and he ends where he then sits.
+  const { createHouse, waist } = await load('phone'), { few } = await load('films');
+  const { Lens, arrange } = await vite.ssrLoadModule('/src/scripts/library/layout.ts');
+  for (const [w, h] of [[390, 844], [820, 1180]]) {
+    const lens = new Lens();
+    lens.resize(w, h);
+    const plan = arrange(lens.inner, lens.high, lens.lead, lens.apart), house = createHouse(plan), last = plan.bays.length - 1;
+    const at = ({ film, f, x, y }) => [x + (few[film][picture(film, f, few)][1] + CELLS[film].wide / 2) * CELLS[film].unit * house.s, y + waist(film) * house.s];
+    const follow = (name, { list, core }, to, slide) => {
+      let before;
+      assert.ok(core > 0 && core <= list.length, name);
+      for (const [i, tick] of list.entries()) {
+        const where = `${name} at ${w} px, tick ${i}`;
+        for (const value of [tick.f, tick.x, tick.y, tick.z, tick.roll ?? 0]) assert.ok(Number.isFinite(value), where);
+        if (tick.film) assert.ok(few[tick.film] && tick.f >= 0, where);
+        if (tick.slide !== undefined) {
+          assert.ok(Math.abs(tick.slide - slide) < 0.1, `The view jumps in ${where}`);
+          slide = tick.slide;
+        }
+        if (tick.film && before?.film && !head(tick) && !head(before)) {
+          const [x, y] = at(tick), [x0, y0] = at(before);
+          assert.ok(Math.hypot(x - x0, y - y0) < 0.5, `He jumps in ${where}`);
+        }
+        before = tick;
+      }
+      assert.ok(Math.abs(slide - to) < 0.02, `${name} leaves the view at ${slide}`);
+      if (to) assert.ok(Math.hypot(at(before)[0] - at(house.rest(to))[0], at(before)[1] - at(house.rest(to))[1]) < 0.3, `${name} ends beside his place`);
+      else assert.ok(head(before), `${name} ends in his box`);
+    };
+    for (let from = 0; from <= last; from++) for (let to = 0; to <= last; to++) {
+      if (from === to) continue;
+      const lead = house.lead(from, to);
+      assert.equal(!!lead, to === from - 1 || (!from && to === 1));
+      if (lead) follow(`${from} to ${to}`, lead, to, from);
+      follow(`${from} to ${to}, behind the view`, house.arrive(from, to), to, to);
+    }
+    for (const name of ['blink', 'ear', 'tail', 'flinch']) follow(name, { list: house.small(name, 1), core: 1 }, 1, 1);
+  }
   console.log("Pierre's moves passed: no jumps in sight, and he ends in his place");
 } finally {
   await vite.close();

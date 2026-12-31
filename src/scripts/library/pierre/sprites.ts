@@ -1,19 +1,21 @@
 // Draws Pierre: one flat plane for each of his films.
 import * as THREE from 'three';
 import { BOX, clamp } from '../layout';
-import { CELLS, UNIT, picture, pictures, type Film, type Tick } from './films';
+import { CELLS, UNIT, few, fewColumns, picture, pictures, type Film, type Reel, type Tick } from './films';
+import { waist } from './phone';
 
-const films = Object.keys(CELLS) as Film[];
-
-/** upload hands a sheet to the graphics card and waits for it. */
-export async function loadSprites(shade: THREE.Texture, upload: (map: THREE.Texture) => Promise<void>) {
+/** A small set is for a phone. upload hands a sheet to the graphics card and
+    waits for it. */
+export async function loadSprites(small: boolean, shade: THREE.Texture, upload: (map: THREE.Texture) => Promise<void>) {
+  const reel: Reel = small ? few : pictures, films = (Object.keys(CELLS) as Film[]).filter((film) => reel[film]);
+  const across = (film: Film) => (small ? fewColumns[film]! : CELLS[film].columns);
   const files = await Promise.all(films.map(async (film) => {
-    const answer = await fetch(`/art/pierre-${film}.webp`);
+    const answer = await fetch(`/art/${small ? 'small-' : ''}pierre-${film}.webp`);
     if (!answer.ok) throw Error(`Pierre's ${film} did not load`);
     return answer.blob();
   }));
   const group = new THREE.Group(), maps: THREE.Texture[] = [];
-  // Unpacked, the sheets take about 370 MB. So they go to the graphics card one
+  // Unpacked, the sheets take about 370 MB, or 70 MB on a phone. So they go to the graphics card one
   // at a time, and the page keeps no copy.
   for (const file of files) {
     const bitmap = await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), map = new THREE.Texture(bitmap);
@@ -28,7 +30,7 @@ export async function loadSprites(shade: THREE.Texture, upload: (map: THREE.Text
     maps.push(map);
   }
   const sprites = Object.fromEntries(films.map((film, i) => {
-    const { wide, tall, columns, foot, unit } = CELLS[film], rows = Math.ceil(pictures[film].length / columns);
+    const { wide, tall, foot, unit } = CELLS[film], columns = across(film), rows = Math.ceil(reel[film]!.length / columns);
     const map = maps[i], head = film === 'peek' || film === 'watch';
     // A bitmap counts its rows from the top. His head fills its cell to the
     // foot, so the top few rows are left out: the cell above would show there.
@@ -68,13 +70,14 @@ export async function loadSprites(shade: THREE.Texture, upload: (map: THREE.Text
   group.add(under);
 
   return {
-    group,
-    show(tick: Tick, tint: THREE.Color, nook: { x: number; y: number }) {
+    group, small,
+    /** scale is his size next to a desktop. His head in the box is the same everywhere. */
+    show(tick: Tick, tint: THREE.Color, nook: { x: number; y: number }, scale = 1) {
       for (const film of films) sprites[film].mesh.visible = film === tick.film;
       under.visible = false;
       if (!tick.film) return;
-      const { film, f, x, y, z, floor, drop = 0 } = tick, { map, fur, mesh, low, den, rows } = sprites[film];
-      const { wide, columns, unit } = CELLS[film], n = picture(film, f);
+      const { film, f, x, y, z, floor, drop = 0, roll = 0 } = tick, { map, fur, mesh, low, den, rows } = sprites[film];
+      const { wide, unit } = CELLS[film], columns = across(film), n = picture(film, f, reel);
       map.offset.set((n % columns) / columns, (Math.floor(n / columns) + 1) / rows);
       fur.color.copy(tint);
       if (film === 'peek' || film === 'watch') {
@@ -83,13 +86,30 @@ export async function loadSprites(shade: THREE.Texture, upload: (map: THREE.Text
         return;
       }
       low.value = floor ?? -99;
-      const inside = film === 'dash' ? f > 86 : film === 'out' && x < nook.x + 0.84;
+      const inside = tick.den ?? (film === 'dash' ? f > 86 : film === 'out' && x < nook.x + 0.84);
       den.value.set(nook.x, nook.y + BOX / 2, BOX * 0.345 - 0.008, Number(inside));
-      mesh.position.set(x + (pictures[film][n][1] + wide / 2) * unit, y, z);
+      // In the air he turns about the middle of his body.
+      const mid = waist(film) * scale, middle = x + (reel[film]![n][1] + wide / 2) * unit * scale;
+      mesh.scale.setScalar(scale);
+      mesh.rotation.z = roll;
+      mesh.position.set(middle + Math.sin(roll) * mid, y + (1 - Math.cos(roll)) * mid, z);
       // On his feet only: it fades as he leaves the sill and comes back as he lands.
       soft.opacity = floor !== undefined ? 0 : 0.8 * (film === 'dash' ? clamp((86 - f) / 14, 0, 1) : film === 'out' ? clamp((f - 97) / 10, 0, 1) : 1);
       under.visible = soft.opacity > 0;
-      under.position.set(mesh.position.x, y, z - 0.01);
+      under.scale.setScalar(scale);
+      under.position.set(middle, y, z - 0.01);
+    },
+    dispose() {
+      group.removeFromParent();
+      for (const map of maps) map.dispose();
+      for (const film of films) {
+        const { mesh, fur } = sprites[film];
+        mesh.geometry.dispose();
+        mesh.customDepthMaterial!.dispose();
+        fur.dispose();
+      }
+      under.geometry.dispose();
+      soft.dispose();
     },
   };
 }

@@ -96,6 +96,8 @@ export function createCat(film: ImageBitmap, glint: THREE.Texture, shade: THREE.
   }
   return {
     group, show,
+    /** Free his sheet on the graphics card while he is not in the room. */
+    rest() { strip.dispose(); },
     // Where it is looking from.
     eyeAt(pose: CatPose, size: number): Point {
       const { eyes: [[x, y]], ground } = frames[pose.frame];

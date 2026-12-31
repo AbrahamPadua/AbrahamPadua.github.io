@@ -66,6 +66,9 @@ import Contact from '../components/Contact.astro';
       const entry = window.paperEntry = new AbortController();
       entry.compact = innerWidth < 768 || (navigator.hardwareConcurrency || 4) < 5;
       root.dataset.assembly = 'waiting';
+      // Leave the layout of the sections below for later, see opening.css.
+      // A reload may return to one of them and needs their real heights.
+      if (nav?.type === 'navigate') root.dataset.later = '';
       const stop = () => entry.abort();
       const waiting = () => root.dataset.assembly === 'waiting';
       // The files of the sculpture. scripts/preload.mjs fills in the hashed
@@ -100,13 +103,14 @@ import Contact from '../components/Contact.astro';
         gl.getExtension('WEBGL_lose_context')?.loseContext();
         files.forEach(ask);
       }));
-      for (const event of ['keydown','pointerdown','wheel','touchstart','focusin','pagehide']) {
+      for (const event of ['keydown','pointerdown','click','wheel','touchstart','focusin','pagehide']) {
         window.addEventListener(event,stop,{capture:true,passive:true,signal:entry.signal});
       }
       window.addEventListener('scroll', () => { if (scrollY) stop(); }, {passive:true,signal:entry.signal});
       entry.signal.addEventListener('abort', () => {
         clearTimeout(limit);
         delete root.dataset.assembly;
+        delete root.dataset.later;
         delete window.paperEntry;
       }, {once:true});
     })();

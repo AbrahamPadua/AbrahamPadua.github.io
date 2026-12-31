@@ -127,6 +127,15 @@ export function setupOpening(opening: HTMLElement) {
   }
   opening.dataset.renderer = 'starting';
   entry?.signal.addEventListener('abort', poster, { once: true });
+  // Lay out the sections that opening.css left for later, one in each pause.
+  const below = [...document.querySelectorAll<HTMLElement>('.turn ~ section, .closing')];
+  function layOut() {
+    const next = below.shift();
+    if (!next?.closest('[data-later]')) return;
+    next.style.contentVisibility = 'visible';
+    requestIdleCallback(layOut);
+  }
+  if ('requestIdleCallback' in window) requestIdleCallback(layOut);
   // A first arrival at the top of the page is visible by construction.
   if (arriving() && !window.scrollY) {
     inView = true;

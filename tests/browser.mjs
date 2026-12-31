@@ -526,6 +526,58 @@ test('on a slow connection the note hovers until the first frame and leaves befo
   assert.equal(new Set(files).size,files.length,'A file was fetched twice: '+files.join());
 });
 
+test('on a fresh visit the sections below wait for the paper, and for nothing else',async t=>{
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const hold=page=>page.route('**/relief*.bin',async route=>{ await gate; await route.continue().catch(()=>{}); });
+  // Without a pause, only the end of the wait lets the sections in.
+  const busy=async page=>{ await hold(page); await page.addInitScript(()=>{ window.requestIdleCallback=()=>0; }); };
+  const phase=p=>attr(p,'html','data-assembly');
+  const options={...phone,...motion};
+  const heights=p=>p.evaluate(async ()=>{
+    const list=[...document.querySelectorAll('.turn ~ section, .closing')], height=el=>Math.round(el.getBoundingClientRect().height);
+    // The first layout of a section asks for its fonts.
+    list.forEach(height);
+    await document.fonts.ready;
+    return list.map(height);
+  });
+  const laid=async p=>new Set(await p.locator(':is(.turn ~ section, .closing) h2').evaluateAll(list=>list.map(el=>el.closest('section,footer').offsetHeight>0 && el.checkVisibility({contentVisibilityAuto:true}))));
+  const [yes,no]=[new Set([true]),new Set([false])];
+  try {
+    const real=await heights(await tab(t,'/?subject=music',options));
+    const p=await tab(t,'/',options,chrome,busy);
+    assert.equal(await phase(p),'waiting');
+    assert.deepEqual(await laid(p),no);
+    await p.emulateMedia({media:'print'});
+    assert.deepEqual(await laid(p),yes,'A section was missing on paper');
+    await p.emulateMedia({media:'screen'});
+    await p.keyboard.press('Shift');
+    assert.deepEqual(await laid(p),yes,'A key left a section out');
+    assert.deepEqual(await heights(p),real);
+    await p.reload();
+    assert.equal(await phase(p),'waiting');
+    assert.deepEqual(await laid(p),yes,'A reload may return to a place further down');
+    // A screen reader may send a click and nothing before it.
+    const link=await tab(t,'/',options,chrome,busy);
+    await link.locator('.index-list a[href="#toolbox"]').evaluate(el=>el.click());
+    await link.waitForFunction(()=>Math.abs(document.querySelector('#toolbox').getBoundingClientRect().top)<2);
+    assert.deepEqual(await heights(link),real);
+    const idle=await tab(t,'/',options,chrome,hold);
+    await idle.waitForFunction(()=>[...document.querySelectorAll(':is(.turn ~ section, .closing) h2')].every(el=>el.checkVisibility({contentVisibilityAuto:true})));
+    assert.equal(await phase(idle),'waiting');
+    // The archive fonts come only after the wait.
+    await idle.keyboard.press('Shift');
+    assert.deepEqual(await heights(idle),real);
+    const late=await tab(t,'/',options,chrome,busy);
+    assert.deepEqual(await laid(late),no);
+    release();
+    // The archive fonts lay the page out again. They have to be in use before the flight.
+    await late.waitForFunction(()=>document.documentElement.dataset.assembly==='waiting' && getComputedStyle(document.documentElement).getPropertyValue('--serif').includes('Newsreader'),null,{timeout:22000});
+    await late.locator('html[data-assembly=flying]').waitFor({state:'attached',timeout:22000});
+    assert.deepEqual(await laid(late),yes,'The flight has to stop for a section');
+  } finally {release();}
+});
+
 test('an entrance opened in the background waits for its first visible frame',async t=>{
   const p=await tab(t,'/',motion,chrome,async page=>{
     await pauseEntry(page);
@@ -1422,6 +1474,7 @@ test('the cats load only once their sections are near',async t=>{
   const loaded=()=>p.evaluate(()=>performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname).filter(name=>/pierre|tommy/.test(name)));
   await p.waitForTimeout(1500);
   assert.deepEqual(await loaded(),[]);
+  await p.keyboard.press('Shift');
   await p.evaluate(()=>document.querySelector('#contact').scrollIntoView({behavior:'instant'}));
   await p.waitForFunction(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('/art/tommy-food.webp')),undefined,staged);
   // A pointer near Tommy could be food.
@@ -1617,6 +1670,7 @@ test('reduced motion chosen before the library is ready keeps the photograph',as
   const far=await tab(t,'/',{...motion,viewport:{width:1440,height:400}});
   assert.equal(await far.locator('.night-view canvas').count(),0);
   await far.emulateMedia({reducedMotion:'reduce'});
+  await far.keyboard.press('Shift');
   await far.locator('#library').evaluate(el=>el.scrollIntoView());
   await visible(far,'.night-still img');
   await far.waitForTimeout(1200);
@@ -1693,6 +1747,8 @@ test('a visitor who is there before the room sees the photograph, then the room 
 
 test('a room that is ready first is dark until the visitor gets there',async t=>{
   const p=await tab(t,'/',motion);
+  // A script scrolls here with no input before it. A key lays out the whole page first.
+  await p.keyboard.press('Shift');
   await p.evaluate(()=>{
     scrollTo({top:document.querySelector('.library').offsetTop-innerHeight*1.5,behavior:'instant'});
   });

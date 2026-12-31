@@ -1474,6 +1474,24 @@ test('Pierre plays from his films only where there is memory for them, and the m
   }
 });
 
+test('on a phone Pierre leads from his box to the first bookcase and back',async t=>{
+  for (const [memory,count] of [[2,0],[4,7]]) {
+    const p=await tab(t,'/#library',{...phone,...motion},chrome,page=>page.addInitScript(memory=>Object.defineProperty(navigator,'deviceMemory',{value:memory}),memory));
+    await p.locator('.library[data-stage=ready]').waitFor(staged);
+    await p.waitForTimeout(4000);
+    assert.equal(await p.evaluate(()=>performance.getEntriesByType('resource').filter(r=>/\/art\/(small-)?pierre-/.test(r.name)).length),count);
+    for (const k of [1,2,0]) {
+      await p.locator('.paws button').nth(k).tap(slow);
+      // The button to reach for him comes along to wherever he sits.
+      await p.waitForFunction(k=>{
+        const {left,right,top}=document.querySelector('.library .cat').getBoundingClientRect(), view=document.querySelector('.library').getBoundingClientRect();
+        return document.querySelectorAll('.paws button')[k].getAttribute('aria-current')==='true' && left>=-4 && right<=innerWidth+4 && (k ? top-view.top<120 : top-view.top>250);
+      },k,staged);
+    }
+    await p.close();
+  }
+});
+
 test('on a phone a tap brings a book out and opens one with notes',async t=>{
   const p=await tab(t,'/#library',{...phone,...motion},chrome,noted);
   await p.locator('.library[data-stage=ready]').waitFor(staged);
@@ -1481,8 +1499,9 @@ test('on a phone a tap brings a book out and opens one with notes',async t=>{
   const files=await p.evaluate(()=>performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname));
   assert.ok(files.includes('/covers/sheet-small.webp'));
   assert.ok(!files.includes('/covers/sheet.webp') && !files.includes('/art/bed.bin'));
-  // Pierre's films are for a desktop.
-  assert.deepEqual(files.filter(name=>name.startsWith('/art/pierre-')),[]);
+  // It also gets the small set of Pierre's films, and none of the large ones.
+  await p.waitForFunction(()=>performance.getEntriesByType('resource').filter(r=>r.name.includes('/art/small-pierre-')).length===7,undefined,staged);
+  assert.equal(await p.evaluate(()=>performance.getEntriesByType('resource').filter(r=>r.name.includes('/art/pierre-')).length),0);
   const book=p.locator('.hits [data-book=homo-deus]');
   await book.tap(slow);
   await p.locator('.hits .out[data-book=homo-deus]').waitFor(staged);

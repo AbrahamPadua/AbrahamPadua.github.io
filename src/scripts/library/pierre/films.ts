@@ -1,6 +1,7 @@
 // Pierre as he was filmed: eight sheets of pictures. A tick says which picture
 // is up and where it stands. The page loads this at once, so it must not import
 // three.
+import phone from './phone.json';
 import sheets from './sheets.json';
 
 export type Film = 'dash' | 'out' | 'turn' | 'off' | 'land' | 'idle' | 'peek' | 'watch';
@@ -14,12 +15,19 @@ export interface Tick {
   drop?: number; // How far he is down behind the front of his box.
   slide?: number; // Where the view is, while he leads it.
   bump?: number; // He lands on the carton, or pushes off from it.
+  roll?: number; // How far his body is turned up or down in the air, in radians.
+  den?: boolean; // On a phone: whether he is on his way through the hole.
 }
 /** For each picture its frame and how far it was moved over in its cell. */
-export const pictures = sheets as unknown as Record<Film, [frame: number, over: number][]>;
+export type Reel = Partial<Record<Film, [frame: number, over: number][]>>;
+export const pictures = sheets as unknown as Required<Reel>;
+/** A phone gets fewer and smaller pictures, and does without one film.
+    scripts/pierre-phone.mjs picks them. */
+export const few = phone.pictures as unknown as Reel;
+export const fewColumns = phone.columns as Partial<Record<Film, number>>;
 /** The picture that is up at frame f. */
-export function picture(film: Film, f: number) {
-  const list = pictures[film];
+export function picture(film: Film, f: number, reel: Reel = pictures) {
+  const list = reel[film]!;
   let n = 0;
   while (n + 1 < list.length && list[n + 1][0] <= f + 1e-6) n++;
   return n;

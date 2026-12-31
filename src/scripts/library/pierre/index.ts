@@ -1,10 +1,12 @@
-// Pierre on a desktop, from his films. He sits in his box, at the window or in
-// the carton, and does one small thing now and then. Where the room is not the
-// one he was filmed for, as on a phone, antics.ts plays him instead.
+// Pierre, from his films. He sits in his box, at the window or in the carton,
+// and does one small thing now and then. On a phone he sits on top of the
+// bookcases instead, as phone.ts says. Where the room is neither of the two,
+// antics.ts plays him.
 import { linear, type Drive } from '../drive';
 import { clamp, type Rect } from '../layout';
 import { REST, ROOM, arrive, beside, facing, lead, small, type Move, type Place } from './moves';
 import type { Tick } from './films';
+import { createHouse, type House } from './phone';
 
 interface Act extends Move {
   i: number; // Which tick he is at.
@@ -19,23 +21,35 @@ const between = (from: number, to: number) => from + Math.random() * (to - from)
     his films did not come. */
 export function createPierre(drive: Drive, moved: (rect: Rect) => void, carry: (slide: number) => void, show: (k: number) => void, lost: () => void) {
   const { aim } = drive, stage = () => drive.stage!;
-  let at: Place = 0, due: Place | null = null, act: Act | null = null;
+  let at = 0, due: number | null = null, act: Act | null = null;
   let met = false, gaze = 0, before = 0, next = 0, calm = 0, missing = false;
   let loading = false;
+  let house: House | null = null; // Only on a phone.
   const light = { x: 0, y: 0, at: 0 };
 
   // shortcut: his films need about 370 MB of graphics memory, so a small
-  // computer keeps the model. Compressed textures would lift this.
-  const roomy = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) >= 8;
+  // computer keeps the model. Compressed textures would lift this. The set for
+  // a phone needs 70 MB. Safari does not say how much memory there is.
+  const memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
   function fits() {
     const { perches, pieces, plan } = stage();
     const same = (a: number, b: number) => Math.abs(a - b) < 0.01;
-    return !missing && roomy && !drive.lens.tall && pieces.length === 2 && pieces[0].kind === 'window' && pieces[1].kind === 'box' && same(plan.nook.y, ROOM.nook)
+    if (missing) return false;
+    if (drive.lens.tall) return memory >= 4;
+    return memory >= 8 && pieces.length === 2 && pieces[0].kind === 'window' && pieces[1].kind === 'box' && same(plan.nook.y, ROOM.nook)
       && ROOM.places.every(([x, y], k) => same(perches[k + 1][0].x, x) && same(perches[k + 1][0].y, y));
   }
-  const draw = (tick: Tick | null) => { stage().tick = tick && beside(tick, stage().plan.nook.x); };
+  const draw = (tick: Tick | null) => { stage().tick = tick && (house ? tick : beside(tick, stage().plan.nook.x)); };
+  const rest = () => (house && at ? house.rest(at) : REST[at as Place]);
+  /** The middle of him, where he sits. */
+  function heart(): [x: number, y: number] {
+    const { nook: { x, y }, bays, inner } = stage().plan;
+    if (!at) return [x, y + 1.05];
+    return house ? [bays[at].x + inner - 1.2, 0.9] : at === 1 ? [12.2, -5.5] : [26.9, -6.1];
+  }
   function report() {
     const { x, y } = stage().plan.nook;
+    if (house && at) return moved([heart()[0] - 1.1, 1.75, 2.2, 1.6]);
     moved(([[x - 0.8, y + 1.85, 1.6, 1.6], [10.9, -4.3, 2.7, 2.3], [25.7, -5.1, 2.4, 2.2]] as Rect[])[at]);
   }
   function play({ list, core }: Move, still = false) {
@@ -46,7 +60,9 @@ export function createPierre(drive: Drive, moved: (rect: Rect) => void, carry: (
       drive.kick();
     });
   }
-  const little = (name: keyof typeof small) => void play({ list: small[name], core: 0 }, at === 1);
+  const little = (name: keyof typeof small) =>
+    void play({ list: house && at ? house.small(name as 'blink', at) : small[name], core: 0 }, house ? at > 0 : at === 1);
+  const coming = (from: number, to: number) => (house ? house.arrive(from, to) : arrive(from as Place, to as Place));
   function stop() {
     act?.cored(false);
     act = null;
@@ -66,29 +82,30 @@ export function createPierre(drive: Drive, moved: (rect: Rect) => void, carry: (
   /** Where he was left, without a move. */
   function settle(k: number) {
     stop();
-    at = clamp(k, 0, 2) as Place;
+    house = drive.lens.tall ? createHouse(stage().plan) : null;
+    at = clamp(k, 0, stage().perches.length - 1);
     due = null;
     gaze = 0;
     next = performance.now() + between(3000, 5000);
     // The room does not wait for his films. Until they are here he is hiding.
     load();
     met ||= at > 0 && stage().filmed;
-    draw(met ? REST[at] : null);
+    draw(met ? rest() : null);
     report();
   }
   /** The view is on its way there by itself. He comes after it. */
   function follow(k: number) {
-    due = k as Place;
+    due = k;
     if (act) act.loose = true;
     drive.kick();
   }
   /** He takes the view along, if he is ready to. Resolves once it is there. */
   function go(k: number) {
-    const film = lead[at][k as Place];
+    const film = house ? house.lead(at, k) : lead[at as Place][k as Place];
     if (!film || busy() || Math.abs(stage().state.slide - at) > 0.01) return;
     return play(film).then((arrived) => {
       if (!arrived) return false;
-      at = k as Place;
+      at = k;
       report();
       return true;
     });
@@ -116,12 +133,12 @@ export function createPierre(drive: Drive, moved: (rect: Rect) => void, carry: (
       report();
       if (from !== at) {
         met = true;
-        void play(arrive(from, at));
+        void play(coming(from, at));
       }
     }
     if (!met) {
       met = true;
-      void play(at ? arrive(at === 1 ? 2 : 1, at) : { list: small.emerge, core: 0 });
+      void play(at ? coming(house || at === 2 ? at - 1 : 2, at) : { list: small.emerge, core: 0 });
     }
     if (act) {
       const { list, core, seen, loose, cored } = act, i = Math.min(list.length - 1, Math.floor(act.i += dt * 0.06));
@@ -134,7 +151,7 @@ export function createPierre(drive: Drive, moved: (rect: Rect) => void, carry: (
       act = null;
       gaze = 0;
       next = now + between(5000, 9000);
-      draw(REST[at]);
+      draw(rest());
     }
     if (due !== null) return true;
     if (at === 0) {
@@ -145,7 +162,7 @@ export function createPierre(drive: Drive, moved: (rect: Rect) => void, carry: (
       draw(facing(gaze));
       return moving;
     }
-    if (now > next) little(at === 2 ? 'peer' : (['blink', 'ear', 'tail'] as const)[Math.floor(Math.random() * 3)]);
+    if (now > next) little(at === 2 && !house ? 'peer' : (['blink', 'ear', 'tail'] as const)[Math.floor(Math.random() * 3)]);
     return !!act || Math.max(120, next - now);
   }
   const busy = () => !stage().filmed || !met || due !== null || (act && !act.still);
@@ -156,7 +173,8 @@ export function createPierre(drive: Drive, moved: (rect: Rect) => void, carry: (
     /** Someone reaches for him. At the window he bolts for his box. */
     tease() {
       if (busy()) return;
-      if (at === 1) show(0);
+      if (house && at) little('flinch');
+      else if (at === 1) show(0);
       else little(at ? 'hide' : 'startle');
     },
     /** The light moved. Anything quick and close is danger. */
@@ -164,10 +182,10 @@ export function createPierre(drive: Drive, moved: (rect: Rect) => void, carry: (
       const now = performance.now(), speed = (Math.hypot(aim.beamX - light.x, aim.beamY - light.y) / Math.max(8, now - light.at)) * 1000;
       Object.assign(light, { x: aim.beamX, y: aim.beamY, at: now });
       if (speed < 5 || busy() || now < calm) return;
-      const { x, y } = stage().plan.nook, [cx, cy] = [[x, y + 1.05], [12.2, -5.5], [26.9, -6.1]][at];
+      const [cx, cy] = heart();
       if (Math.hypot(aim.beamX - cx, aim.beamY - cy) > 1.6) return;
       calm = now + 3500;
-      little((['startle', 'flinch', 'hide'] as const)[at]);
+      little(!at ? 'startle' : house || at === 1 ? 'flinch' : 'hide');
     },
   };
 }

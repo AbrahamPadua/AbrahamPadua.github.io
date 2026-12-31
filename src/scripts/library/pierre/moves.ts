@@ -10,15 +10,16 @@ export interface Move { list: Tick[]; core: number }
 /** His box, the window and the carton. */
 export type Place = 0 | 1 | 2;
 
-const ease = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+export const ease = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 /** From a to b, leaving at speed m and arriving at speed n. */
 const curve = (a: number, b: number, m: number, n: number, u: number) =>
   (2 * u ** 3 - 3 * u * u + 1) * a + (u ** 3 - 2 * u * u + u) * m + (3 * u * u - 2 * u ** 3) * b + (u ** 3 - u * u) * n;
-const ticks = (n: number, tick: (u: number, i: number) => Tick) => Array.from({ length: n }, (_, i) => tick(i / n, i));
+export const ticks = (n: number, tick: (u: number, i: number) => Tick) => Array.from({ length: n }, (_, i) => tick(i / n, i));
 
 /* The room he was filmed for. He sits still in these places, at the left edge
    of his film. In the carton he looks out on either side. */
-const NOOK = 4.55676, WINDOW = 10.6, RIGHT = 25.3, LEFT = 25.94, SILL = -6.7, FLOOR = -7.3, Z = 0.47;
+export const WINDOW = 10.6, SILL = -6.7;
+const NOOK = 4.55676, RIGHT = 25.3, LEFT = 25.94, FLOOR = -7.3, Z = 0.47;
 const UP = 0.3, EARS = -0.36, GONE = -1.7; // How high he sits in the carton.
 export const ROOM = { nook: -5.66, places: [[12.15, SILL], [27.53, FLOOR]] } as const;
 
@@ -26,7 +27,7 @@ const sill = (film: Film, n: number, from: number, to = from) => ticks(n, (u) =>
 const carton = (film: Film, n: number, [f, g = f]: number[], [from, to = from]: number[], pace = ease) =>
   ticks(n, (u) => ({ film, f: mix(f, g, u), x: film === 'idle' ? LEFT : RIGHT, y: FLOOR + mix(from, to, pace(u)), z: 0, floor: FLOOR }));
 const box = (film: Film, f: number, drop = 0): Tick => ({ film, f, drop, x: 0, y: 0, z: 0 });
-const unseen = (n: number) => ticks(n, () => ({ film: null, f: 0, x: 0, y: 0, z: 0 }));
+export const unseen = (n: number) => ticks(n, () => ({ film: null, f: 0, x: 0, y: 0, z: 0 }));
 const peek = (from: number, to: number, step = 1) => (paths.peek as [number, number][]).slice(from, to).filter((_, i) => i % step === 0).map(([f, drop]) => box('peek', f, drop));
 
 export const REST: Record<Place, Tick> = { 0: box('watch', sheets.front), 1: sill('idle', 1, 1)[0], 2: carton('out', 1, [236], [UP])[0] };
@@ -59,12 +60,12 @@ const slid = (list: Tick[], slide: (i: number) => number) => list.map((tick, i) 
 const move = (list: Tick[], core: number): Move => ({ core, list: list.map((tick, i) => (i < core ? tick : { ...tick, slide: undefined })) });
 const alone = (list: Tick[], core: number) => move(slid(list, () => 0).map((tick) => ({ ...tick, slide: undefined })), core);
 
-const dash = (from: number, shift = 0.651) => (paths.dash as number[][]).slice(from).map(([f, x, up, slide]): Tick =>
+export const dash = (from: number, shift = 0.651) => (paths.dash as number[][]).slice(from).map(([f, x, up, slide]): Tick =>
   ({ film: 'dash', f, x: x - shift * clamp((x - 2.4) / 6.767, 0, 1), y: SILL + up, z: 0.475 - Math.min(1, up / 0.5) * 0.2, slide }));
-const inside = [...unseen(50), ...emerge];
-const leap = (paths.leap as number[][]).map(([f, x, up, z, slide]): Tick => ({ film: 'out', f, x, y: SILL + up, z: z + 0.05, slide }));
-const turned = paths.turn.map((f): Tick => ({ film: 'turn', f, x: WINDOW, y: SILL, z: Z }));
-const crouch = ticks(13, (u) => ({ ...box('peek', mix(153, 191, u), 0.5 * ease(u)), slide: 0 }));
+export const inside = [...unseen(50), ...emerge];
+export const leap = (paths.leap as number[][]).map(([f, x, up, z, slide]): Tick => ({ film: 'out', f, x, y: SILL + up, z: z + 0.05, slide }));
+export const turned = paths.turn.map((f): Tick => ({ film: 'turn', f, x: WINDOW, y: SILL, z: Z }));
+export const crouch = ticks(13, (u) => ({ ...box('peek', mix(153, 191, u), 0.5 * ease(u)), slide: 0 }));
 
 // Off the sill, over the books in one arc, and down into the carton.
 const wind = [...sill('off', 73, 22, 92), ...sill('off', 30, 92, 134), ...sill('off', 6, 134, 196), ...sill('off', 17, 196, 206), ...sill('off', 43, 206, 240)];
@@ -93,7 +94,7 @@ const back = (z: number) => ticks(54, (u) => {
     x, y: curve(-5.9, SILL - 0.0107, 5.6, -1.9, u), z: mix(0, z, ease(u * 1.6)) + 0.5 * Math.sin(Math.PI * u), floor: x > 24 ? FLOOR : undefined,
   };
 });
-const landing = ([[8, 1, 7], [22, 7, 22], [28, 22, 40], [74, 40, 96], [60, 96, 130], [80, 130, 240], [20, 240, 240]] as const).flatMap(([n, from, to]) => sill('land', n, from, to));
+export const landing = ([[8, 1, 7], [22, 7, 22], [28, 22, 40], [74, 40, 96], [60, 96, 130], [80, 130, 240], [20, 240, 240]] as const).flatMap(([n, from, to]) => sill('land', n, from, to));
 
 /* Over two shelves at once. The view overtakes him, so he leaves on one flight
    and comes in on another. They change places where nobody sees it. */

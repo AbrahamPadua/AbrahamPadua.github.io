@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { paperContext } from '../sculpture/context';
 import { createCat } from './cat';
+import { scaleOf } from './pierre/phone';
 import { BOARD, DEPTH, FOV, PITCH, catSize, clamp, hash, mix, type Bedside, type Lens, type Placed, type Plan, type Pose, type Rect } from './layout';
 import type { Tick } from './pierre/films';
 import { grain, lettering, printJackets, printSpines, sheet, type Prints, type Sheet } from './paper';
@@ -159,7 +160,7 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
   const glint = radial(32, [[0, '#fff'], [0.25, '#e9ffc0'], [1, '#0000']]);
   const dusk = radial(64, [[0, '#000'], [1, '#0000']]), cat = createCat(film, glint, dusk), pet = sitting({ x: 0, y: 0, z: 0 });
   scene.add(cat.group);
-  // Pierre from his films, once they are here. Only a desktop asks for them.
+  // Pierre from his films, once they are here. A phone has a smaller set of them.
   let sprites: Awaited<ReturnType<typeof import('./pierre/sprites').loadSprites>> | undefined, tick: Tick | null = null, filming = false, linked = false, restored = 0;
   canvas.addEventListener('webglcontextrestored', () => {
     restored++;
@@ -167,12 +168,18 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
     sprites = undefined;
   });
   async function loadFilms(): Promise<void> {
-    const { loadSprites } = await import('./pierre/sprites'), before = restored;
-    const loaded = await loadSprites(dusk, (map) => {
+    const { loadSprites } = await import('./pierre/sprites'), before = restored, small = lens.tall;
+    // The set for another shape of window goes first, to make room.
+    sprites?.dispose();
+    sprites = undefined;
+    const loaded = await loadSprites(small, dusk, (map) => {
       renderer.initTexture(map);
       return caught();
     });
-    if (before !== restored) return loadFilms();
+    if (before !== restored || small !== lens.tall) {
+      loaded.dispose();
+      return loadFilms();
+    }
     scene.add(loaded.group);
     // Link his shaders for every light he is seen in.
     await warm(...looks.slice(2), [0, 1], [0, 1, 1]);
@@ -473,13 +480,18 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
       // Only a draw links the shader of his shadow. He is far outside the room for it.
       linked = sprites.group.visible = true;
       sprites.show({ film: 'dash', f: 1, x: -99, y: 0, z: 0 }, tint, plan.nook);
+      // The model's sheet can go meanwhile. It is uploaded again if he comes back.
+      cat.rest();
       lampShadow();
       renderer.render(scene, camera);
       lampShadow();
     }
     if (sprites) {
-      sprites.group.visible = filming && !!tick;
-      if (filming && tick) sprites.show(tick, tint, plan.nook);
+      const now = filming && sprites.small === lens.tall ? tick : null;
+      sprites.group.visible = !!now;
+      // On a phone nothing stands behind him, and his coat is black.
+      if (now && lens.tall) tint.multiplyScalar(1 + night * 0.7);
+      if (now) sprites.show(now, tint, plan.nook, lens.tall ? scaleOf(plan.inner) : 1);
     }
     renderer.render(scene, camera);
   }
@@ -495,7 +507,7 @@ export async function createStage(canvas: HTMLCanvasElement, lens: Lens, pixels:
     state, books, bedside, nightstand, lampAt: lamp.position, cat, pet, pieces, perches,
     build, move, resize, place, draw, lampShadow, warm, rehearse,
     loadFilms,
-    get filmed() { return !!sprites; },
+    get filmed() { return sprites?.small === lens.tall; },
     /** Whether the films play Pierre here, and not the model. */
     set filming(on: boolean) { filming = on; },
     set tick(next: Tick | null) {

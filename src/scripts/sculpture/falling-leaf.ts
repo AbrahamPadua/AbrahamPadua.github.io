@@ -3,6 +3,8 @@ import { smooth } from './smooth.ts';
 
 /** The page of the brain that Utak is drawn on. Its outline comes from scripts/loose-pages.mjs. */
 export const utakPage = 31;
+/** The page with the UC San Diego trident, beside the Curriculum title. */
+export const tridentPage = 22;
 /** Seconds from the binding to rest. */
 export const fallTime = 1.9;
 
@@ -97,8 +99,9 @@ export function placeLeaf(
 }
 
 // Lay the paper, the drawing and the caption on the sheet as the page does.
-// They are measured where they lie, so the two can change places.
-export function printLeaf(leaf: HTMLElement, ratio: number, stock: HTMLImageElement) {
+// They are measured where they lie, so the two can change places. Without
+// the stock only the drawing is left, on white.
+export function printLeaf(leaf: HTMLElement, ratio: number, stock?: HTMLImageElement) {
   const canvas = document.createElement('canvas');
   const w = leaf.offsetWidth,
     h = leaf.offsetHeight;
@@ -109,10 +112,10 @@ export function printLeaf(leaf: HTMLElement, ratio: number, stock: HTMLImageElem
   // The same paper and fold as in loose.css.
   const fold = ink.createLinearGradient(0, 0, w, 0);
   for (const [at, tone] of [[0.3, '#fff'], [0.496, '#ece8e2'], [0.504, '#fff'], [1, '#f8f6f3']] as const) fold.addColorStop(at, tone);
-  ink.fillStyle = fold;
+  ink.fillStyle = stock ? fold : '#fff';
   ink.fillRect(0, 0, w, h);
   ink.globalCompositeOperation = 'multiply';
-  if (stock.naturalWidth) {
+  if (stock?.naturalWidth) {
     const paper = ink.createPattern(stock, 'repeat')!;
     paper.setTransform(new DOMMatrix().scale(720 / stock.naturalWidth));
     ink.fillStyle = paper;

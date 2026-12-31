@@ -4,12 +4,12 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { utakPage } from '../src/scripts/sculpture/falling-leaf.ts';
+import { tridentPage, utakPage } from '../src/scripts/sculpture/falling-leaf.ts';
 import { unpackRelief } from '../src/scripts/sculpture/relief.ts';
 import { cutLeaves } from '../src/scripts/sculpture/sections.ts';
 
 const file = (path) => fileURLToPath(new URL('../' + path, import.meta.url));
-const pages = { '.leaf, .leaf-shade': utakPage, '.trident': 22, '.note-sheet': 42 };
+const pages = { '.leaf, .leaf-shade': utakPage, '.trident': tridentPage, '.note-sheet': 42 };
 
 /** Each page as it looks once it is out of the binding. */
 export async function outlines() {

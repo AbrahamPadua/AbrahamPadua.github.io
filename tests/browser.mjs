@@ -1423,7 +1423,7 @@ test('the cats load only once their sections are near',async t=>{
   await p.waitForTimeout(1500);
   assert.deepEqual(await loaded(),[]);
   await p.evaluate(()=>document.querySelector('#contact').scrollIntoView({behavior:'instant'}));
-  await p.waitForFunction(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('/art/tommy.webp')),undefined,staged);
+  await p.waitForFunction(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('/art/tommy-food.webp')),undefined,staged);
   // A pointer near Tommy could be food.
   await p.locator('.closing .cat').hover();
   assert.equal(await p.locator('.landing').textContent(),'Food?');
@@ -1887,13 +1887,14 @@ test('contact includes the PDF, responsive cat, email fallback, colophon and ret
   await p.evaluate(()=>{ Object.defineProperty(navigator.clipboard,'writeText',{value:async()=>{throw Error('Denied');}}); });
   await p.locator('.copy').click();
   assert.equal(await p.locator('.copy').textContent(),email.slice(7));
-  // Tommy lies down a little further with each rub, then sits up again.
-  for (const answer of ['Purring.','The belly, too.','Again.','']) {
+  // Tommy goes over a little further with each rub, then gets up again.
+  // A tap while he moves waits for him to finish.
+  await p.locator('.closing .cat.here').waitFor(staged);
+  for (const [answer,action] of [['Purring.','rub'],['The belly, too.','roll'],['Again.','belly'],['','up']]) {
     await p.locator('.closing .cat').tap();
-    assert.equal(await p.locator('.landing').textContent(),answer);
+    await p.waitForFunction(([answer,action])=>document.querySelector('.landing').textContent===answer
+      && document.querySelector('.closing .cat').dataset.frame?.startsWith(action),[answer,action],staged);
   }
-  // The roll ends in the pose he started from.
-  await p.waitForFunction(()=>{ const {style}=document.querySelector('.closing .cat'); return style.getPropertyValue('--row')==='0' && style.getPropertyValue('--col')==='0'; });
   await p.locator('.colophon summary').tap();
   await visible(p,'.colophon[open] p');
   const file=await p.request.get(base+await attr(p,'.contact-line a[href$=pdf]','href'));

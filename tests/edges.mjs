@@ -20,7 +20,7 @@ try {
   await page.goto(root+'/?subject='+subject);
   await page.locator('[data-renderer=three] canvas').waitFor({timeout:25000});
   await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-assembly'));
-  const {x,y,width,height} = await page.locator('canvas').boundingBox();
+  const {x,y,width,height} = await page.locator('[data-renderer=three] canvas').boundingBox();
   const cdp = await page.context().newCDPSession(page);
   const comparison = async() => {
     // Chrome can redraw the edges of the large letters one level lighter.
